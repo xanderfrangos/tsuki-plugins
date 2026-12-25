@@ -1,9 +1,17 @@
 // Sound output with the fork's adjustable buffer and fades. Tsuki decodes the
 // stream in a separate worker process and hands over 16-bit samples here.
 // Nothing may be written to stdout, which that worker uses to talk to Tsuki.
+//
+// On Linux it takes the place of Tsuki's own sound output, which goes by that ID
+// and has no settings page. The Gamepad UI keeps the settings, see file_settings.h.
 #define SDL_MAIN_HANDLED
+#ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
+#else
+#include <time.h>
+#include "file_settings.h"
+#endif
 #include <SDL.h>
 #include <atomic>
 #include <cstdio>
@@ -15,12 +23,24 @@
 #include "buffer.h"
 
 namespace {
+#ifdef _WIN32
+constexpr const char *Id = "core.audio-output.xanderfrangos.buffer";
+constexpr const char *Backends[][2] = {{"WASAPI", "wasapi"}, {"DirectSound", "directsound"}, {"WinMM", "winmm"}};
 uint64_t nowUs() { // the clock Tsuki compares audio reports with
   LARGE_INTEGER t, hz;
   QueryPerformanceCounter(&t);
   QueryPerformanceFrequency(&hz);
   return uint64_t(t.QuadPart / hz.QuadPart) * 1000000 + uint64_t(t.QuadPart % hz.QuadPart) * 1000000 / hz.QuadPart;
 }
+#else
+constexpr const char *Id = "core.opus-sdl";
+constexpr const char *Backends[][2] = {{"PipeWire", "pipewire"}, {"PulseAudio", "pulseaudio"}, {"ALSA", "alsa"}};
+uint64_t nowUs() {
+  timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return uint64_t(t.tv_sec) * 1000000 + uint64_t(t.tv_nsec) / 1000;
+}
+#endif
 
 class Output {
 public:
@@ -30,10 +50,17 @@ public:
       std::fprintf(stderr, "[audio buffer] can't play %d channels at %d Hz\n", channels, rate);
       return false;
     }
-    const char *ms = m7_setting(info.settings, "buffer"), *backend = m7_setting(info.settings, "backend");
+#ifdef _WIN32
+    const M7SettingV1 *settings = info.settings;
+#else
+    const FileSettings file("core.audio-output.xanderfrangos.buffer");
+    const M7SettingV1 *settings = file.get();
+    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_APP_NAME, "Tsuki"); // in the volume settings, as Tsuki does
+    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_NAME, "Tsuki");
+#endif
+    const char *ms = m7_setting(settings, "buffer"), *backend = m7_setting(settings, "backend");
     bufferMs = ms ? std::atoi(ms) : 0; // "Automatic" is 0
-    driver = !backend ? "" : !std::strcmp(backend, "WASAPI") ? "wasapi" : !std::strcmp(backend, "DirectSound") ? "directsound" :
-             !std::strcmp(backend, "WinMM") ? "winmm" : "";
+    for (const auto &b : Backends) if (backend && !std::strcmp(backend, b[0])) driver = b[1];
     if (SDL_AudioInit(*driver ? driver : nullptr)) {
       std::fprintf(stderr, "[audio buffer] could not start %s: %s\n", *driver ? driver : "audio", SDL_GetError());
       if (!*driver || SDL_AudioInit(nullptr)) return false;
@@ -143,7 +170,7 @@ extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_media_v1() {
   static const M7AudioOutputV2 table = [] {
     M7AudioOutputV2 t{};
     t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t);
-    t.base.id = "core.audio-output.xanderfrangos.buffer"; t.base.contract = "audio-output/1";
+    t.base.id = Id; t.base.contract = "audio-output/1";
     t.base.capabilities = M7_ROLE_V2;
     t.base.open = open;
     t.base.close = [](void *p) { delete static_cast<Output *>(p); };

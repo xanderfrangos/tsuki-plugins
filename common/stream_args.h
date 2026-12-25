@@ -1,9 +1,12 @@
 #pragma once
 // What this stream was started with, from Tsuki's command line, and for a stream
 // from our Gamepad UI, from a note that launcher leaves in the environment.
+#ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
+#endif
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 #include "json.h"
@@ -16,12 +19,17 @@ struct StreamArgs {
   bool swapFaces = false, background = false, padMouse = false; // Tsuki's controller options
   // From the Gamepad UI. Changing one of these means connecting again, which
   // it does when the stream ends with an answer in this file.
+#ifdef _WIN32
   std::wstring answer;
+#else
+  std::string answer;
+#endif
   int bitrate = 0, defaultBitrate = 0, minBitrate = 500, maxBitrate = 150000; // kbps
   bool vrrPossible = false;
 
   static StreamArgs read() {
     StreamArgs a;
+#ifdef _WIN32
     int count = 0;
     if (LPWSTR *all = CommandLineToArgvW(GetCommandLineW(), &count)) {
       std::vector<std::string> v;
@@ -32,6 +40,22 @@ struct StreamArgs {
     wchar_t note[8192];
     const DWORD n = GetEnvironmentVariableW(L"TSUKI_GAMEPAD_UI_STREAM", note, 8192);
     if (n && n < 8192) a.takeNote(Json::parse(narrow(note)));
+#else
+    std::vector<std::string> v;
+    if (std::FILE *f = std::fopen("/proc/self/cmdline", "rb")) {
+      std::string one;
+      bool first = true;
+      for (int c; (c = std::fgetc(f)) != EOF;) {
+        if (c) { one += char(c); continue; }
+        if (!first) v.push_back(one);
+        first = false;
+        one.clear();
+      }
+      std::fclose(f);
+    }
+    a.take(v);
+    if (const char *note = std::getenv("TSUKI_GAMEPAD_UI_STREAM")) a.takeNote(Json::parse(note));
+#endif
     return a;
   }
   void take(const std::vector<std::string> &v) {
@@ -50,7 +74,11 @@ struct StreamArgs {
   void takeNote(const Json &j) {
     if (j["app"].text != app || app.empty()) return; // about another stream
     name = j["name"].text;
+#ifdef _WIN32
     answer = wide(j["answer"].text);
+#else
+    answer = j["answer"].text;
+#endif
     defaultBitrate = j["default_bitrate"].number(bitrate);
     minBitrate = j["min_bitrate"].number(minBitrate); maxBitrate = j["max_bitrate"].number(maxBitrate);
     vrrPossible = j["vrr_possible"].on();

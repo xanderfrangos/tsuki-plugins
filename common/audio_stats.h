@@ -2,8 +2,15 @@
 // Sound is played in a separate process, a child of the one with the picture.
 // The Audio Buffer plugin writes its numbers to shared memory named after that
 // parent, for the graphs. One writer, on the sound device's thread.
+#ifdef _WIN32
 #include <windows.h>
 #include <tlhelp32.h>
+#else
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -26,6 +33,7 @@ class AudioStatsMap {
 public:
   ~AudioStatsMap() { close(); }
   // The writer passes its parent, the reader itself.
+#ifdef _WIN32
   bool open(DWORD viewer, bool create) {
     if (stats) return true;
     wchar_t name[64];
@@ -52,8 +60,36 @@ public:
     }
     return found;
   }
+#else
+  bool open(pid_t viewer, bool create) {
+    if (stats) return true;
+    std::snprintf(name, sizeof name, "/tsuki-xanderfrangos-audio-%ld", long(viewer));
+    const int file = shm_open(name, (create ? O_CREAT | O_RDWR : O_RDONLY) | O_CLOEXEC, 0600);
+    owner = create && file >= 0;
+    struct stat info{};
+    if (file >= 0 && (create ? !ftruncate(file, sizeof(AudioStats)) : !fstat(file, &info) && info.st_size >= off_t(sizeof(AudioStats)))) {
+      void *at = mmap(nullptr, sizeof(AudioStats), create ? PROT_READ | PROT_WRITE : PROT_READ, MAP_SHARED, file, 0);
+      if (at != MAP_FAILED) stats = static_cast<AudioStats *>(at);
+    }
+    if (file >= 0) ::close(file);
+    if (!stats) close();
+    else if (create) stats->version = AudioStats::Version;
+    return stats != nullptr;
+  }
+  void close() { // the writer takes the name with it. A reader keeps what it has
+    if (stats) munmap(stats, sizeof(AudioStats));
+    if (owner) shm_unlink(name);
+    stats = nullptr; owner = false;
+  }
+  static pid_t parent() { return getppid(); }
+#endif
   AudioStats *stats = nullptr;
 
 private:
+#ifdef _WIN32
   HANDLE map = nullptr;
+#else
+  char name[64] = "";
+  bool owner = false;
+#endif
 };

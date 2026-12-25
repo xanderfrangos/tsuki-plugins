@@ -4,12 +4,19 @@
 // in-stream menu can list and change them. Values are text, as Tsuki passes them.
 //
 //   LiveSettings live{"core.video-draw.xanderfrangos.scaler"};
-//   TSUKI_LIVE(live)      // exports it, once per DLL
+//   TSUKI_LIVE(live)      // exports it, once per plugin file
 //   live.load(settings);  // when the stream starts
 //   live.version()        // changes with every change, so read the values again
+#ifdef _WIN32
 #include <windows.h>
+#define TSUKI_EXPORT extern "C" __declspec(dllexport)
+#else
+#include <dlfcn.h>
+#define TSUKI_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
 #include <atomic>
 #include <cstdlib>
+#include <cstring>
 #include <map>
 #include <mutex>
 #include <string>
@@ -74,11 +81,20 @@ private:
   std::atomic<uint32_t> changes{0};
   bool running = false;
 };
-#define TSUKI_LIVE(name) extern "C" __declspec(dllexport) const TsukiLiveV1 *tsuki_live_v1() { return &name.table; }
+#define TSUKI_LIVE(name) TSUKI_EXPORT const TsukiLiveV1 *tsuki_live_v1() { return &name.table; }
 
 // For the reader: another plugin's settings, or null if it isn't in this stream
+#ifdef _WIN32
 inline const TsukiLiveV1 *liveSettings(const wchar_t *dll) {
   const HMODULE module = GetModuleHandleW(dll);
   const auto get = module ? reinterpret_cast<TsukiGetLiveV1>(reinterpret_cast<void *>(GetProcAddress(module, "tsuki_live_v1"))) : nullptr;
   return get ? get() : nullptr;
 }
+#else
+inline const TsukiLiveV1 *liveSettings(const char *file) {
+  void *module = dlopen(file, RTLD_NOW | RTLD_NOLOAD);
+  const auto get = module ? reinterpret_cast<TsukiGetLiveV1>(dlsym(module, "tsuki_live_v1")) : nullptr;
+  if (module) dlclose(module); // only gives back what this call took
+  return get ? get() : nullptr;
+}
+#endif
