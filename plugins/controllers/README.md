@@ -17,11 +17,28 @@ Several controllers at once in Tsuki, the Steam Controller (2026), and a menu ov
 
 `core.video-draw.xanderfrangos.moonlight-menu` and `core.desktop-input.xanderfrangos.moonlight-menu`
 
-- Opens with **Start+Select+L1+R1** or **Ctrl+Alt+O**. Works with controllers, the keyboard and the mouse.
-- Stats, performance graphs, full screen, minimize, mouse mode, press Guide and disconnect.
-- The game gets nothing while it is open. A button still held when it closes stays hidden until it is let go.
-- With the menu turned off, those four buttons disconnect, as in Tsuki.
-- Opening it takes about 3 ms of drawing at 1080p, and nothing after that until the selection moves.
+Opens with a controller shortcut or **Ctrl+Alt+Shift+O**, and works with controllers, keyboard, mouse and touch. The game gets nothing while it is open. A button still held when it closes stays hidden until it is let go.
+
+| Page | Has |
+| --- | --- |
+| Main | Disconnect, End Session, gamepad mouse mode, Press Guide Button |
+| Advanced | Toggle Stream Statistics, Change Settings, full screen, minimize, desktop mouse mode |
+| Change Settings | At the side, so the picture stays visible. Each setting has a list of choices |
+
+**Change Settings** only shows what applies to the stream and what is installed:
+- With *Upscalers and Picture Effects*: downscaling filter, FSR1, LS1 and MAKO with sharpness, dithering, blue noise grain and banding
+- With *Timestamp Pacing*: Timestamp pacing
+- Started from our Gamepad UI: bitrate, V-Sync and VRR, which reconnect the stream
+
+Changes apply at once and are saved in Tsuki's plugin settings.
+
+**Settings**
+- **Controller shortcut:** Start+Select+L1+R1, Start+Select, Hold Select or Hold Start, with the fork's timing. A button that might open the menu reaches the game a moment later. Start+Select+L1+R1 always works too.
+- **Style:** Automatic (matches the launcher), Desktop or Gamepad UI.
+
+**Gamepad mouse mode** needs Tsuki's setting for it. It is turned on from the menu or by holding Start, and works at the fork's speed.
+
+With the menu turned off, Start+Select+L1+R1 disconnects, as in Tsuki.
 
 ## Known gaps
 
@@ -31,13 +48,13 @@ Several controllers at once in Tsuki, the Steam Controller (2026), and a menu ov
 - Tsuki tells the game PC what kind of controller player one is once per stream. Swapping to a different kind works, but the game keeps seeing the first one.
 - No live controller list, so no picking single controllers and no Identify. Tsuki's plugin settings can't show one.
 - A stream starts about 0.3 s later while a Steam Controller or puck is plugged in.
-- **Menu:** the fork's Ctrl+Alt+Shift+O can't work, because Tsuki keeps every Ctrl+Alt+Shift combination from plugins. The first three of the four buttons still reach the game before the fourth is pressed.
-- **Menu:** Tsuki has no way for a plugin to end the game on the PC, or to change bitrate, codec, scaling or pacing during a stream. Windows with Tsuki's D3D11 renderer only.
-- **Menu:** full screen, minimize and mouse mode need the stream window to have focus. Disconnect works without it.
+- **Menu:** when the four buttons are pressed one by one, the first three reach the game before the fourth. The fork does the same.
+- **Menu:** audio settings can't change during a stream, because Tsuki plays sound in a separate program. Tsuki's text stats stay on top of the menu. Windows with Tsuki's D3D11 renderer only.
+- **Menu:** gamepad mouse mode, stats, full screen and minimize need the stream window to have focus. Disconnect works without it.
 
 ## Tests
 
-`stick-merge` and `steam-controller` are the fork's tests, unchanged. `players` checks who is which player. `controllers` runs the finished plugin with SDL's virtual controllers and a made-up Steam Controller. `menu` opens and uses the menu with virtual controllers, keys and a mouse, and checks that nothing reaches the game. It saves pictures to `build/pictures`.
+`stick-merge` and `steam-controller` are the fork's tests, unchanged. `players` checks who is which player. `controllers` runs the finished plugin with SDL's virtual controllers and a made-up Steam Controller. `menu-pages` goes through every page, shortcut and setting with stand-ins for the other plugins and `moonlight-7.exe`. `menu-card` draws every page in both styles. `menu` runs the finished plugin with virtual controllers and keys, and checks that nothing reaches the game. Pictures go to `build/pictures`, and `tools/compare.py menu` compares them to the fork's.
 
 **Not tested:** a real Steam Controller, a real DualSense's touchpad and gyro, and a stream. The plugin did find and open the wireless puck on the PC it was made on, but no controller was turned on.
 

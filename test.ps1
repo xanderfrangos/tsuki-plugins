@@ -9,9 +9,12 @@ $copy = "$PSScriptRoot\build\tsuki"
 $plugins = (Get-ChildItem "$PSScriptRoot\build\plugins" -Directory).Name
 if (!(Test-Path "$copy\moonlight-7.exe")) { & "$PSScriptRoot\test-copy.ps1" | Out-Null }
 
-Write-Host '== Test programs'
-& "$Msys2\ucrt64\bin\ctest.exe" --test-dir "$PSScriptRoot\build\cmake" -j 8 --output-on-failure | Where-Object { $_ -match 'Passed|Failed|FAILED|tests passed' }
-if ($LASTEXITCODE) { $failed += 'test programs' }
+# The one that measures the graphics card runs alone. The rest don't use the
+# test copy, so they run while the plugins are loaded there.
+$ctest = "$Msys2\ucrt64\bin\ctest.exe"
+$programs = { param($ctest, $folder, $pick) & $ctest --test-dir $folder -j 8 --output-on-failure @pick | Where-Object { $_ -match 'Passed|Failed|FAILED|tests passed' }; "exit $LASTEXITCODE" }
+$first = & $programs $ctest "$PSScriptRoot\build\cmake" @('-R', '^scaler-cost$')
+$rest = Start-ThreadJob $programs -ArgumentList $ctest, "$PSScriptRoot\build\cmake", @('-E', '^scaler-cost$')
 
 Write-Host "`n== Loading in Tsuki"
 & "$PSScriptRoot\install.ps1" -Tsuki $copy -Remove 6>$null
@@ -68,6 +71,11 @@ try {
     & "$PSScriptRoot\install.ps1" -Tsuki $copy -Remove 6>$null
     if ($was) { Set-Content $store $was -NoNewline } else { Remove-Item $store }
 
+    $said = @($first) + @($rest | Receive-Job -Wait)
+    Write-Host "`n== Results of the test programs"
+    $said | Where-Object { $_ -notmatch '^exit' } | Write-Host
+    if (@($said) -match '^exit [^0]') { $failed += 'test programs' }
+
     if ($Play) {
         Write-Host "`n== Playing with everything installed"
         & "$PSScriptRoot\install.ps1" -Tsuki $copy 6>$null
@@ -77,6 +85,6 @@ try {
         Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) demo clip, see $log"
         if (!$ok) { $failed += 'demo clip' }
     }
-} finally { Pop-Location; & "$PSScriptRoot\install.ps1" -Tsuki $copy 6>$null }
+} finally { Pop-Location; $rest | Remove-Job -Force; & "$PSScriptRoot\install.ps1" -Tsuki $copy 6>$null }
 if ($failed) { Write-Host "`nFAILED: $($failed -join ', ')"; exit 1 }
 Write-Host "`nEverything passed."

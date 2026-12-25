@@ -8,7 +8,7 @@ Features from the `moonlight-qt-cui` fork, as plugins for [Tsuki](https://github
 | [scaler](plugins/scaler/README.md) | FSR1, MAKO and LS1 upscaling, better downscaling, debanding, dithering, grain |
 | [audio-buffer](plugins/audio-buffer/README.md) | Adjustable sound buffer with fades instead of clicks |
 | [controllers](plugins/controllers/README.md) | Several controllers, the Steam Controller (2026), and an in-stream menu |
-| [graphs](plugins/graphs/README.md) | Eight performance graphs over the stream |
+| [graphs](plugins/graphs/README.md) | The fork's 26 performance graphs over the stream |
 | [gamepad-ui](plugins/gamepad-ui/README.md) | A launcher for controllers and TVs. `install.ps1 -Launcher gamepad` switches to it |
 
 Each page lists the settings, results and known gaps.
@@ -30,7 +30,7 @@ Settings are on Tsuki's plugin page, and apply to the next stream. Rebuilding Ts
 
 ```powershell
 .\build.ps1          # into build\plugins
-.\test.ps1 -Play     # every check, in about a minute. Shows a fullscreen clip for a few seconds
+.\test.ps1 -Play     # every check, in about half a minute. Shows a fullscreen clip for a few seconds
 ```
 
 Tests use a separate copy of Tsuki in `build\tsuki`, so your Tsuki isn't touched.
@@ -50,5 +50,6 @@ Last tested with Tsuki `96b5b3e`, Streaming SDK `62170b4` and the fork at `3d9f1
 - [notes/images](notes/images): test pictures from the scaler proof. Left is Tsuki alone, right is the plugin
 - [scaler-proof](scaler-proof): the first test that scaling works as a plugin. `plugins/scaler` replaces it. Run it with `scaler-proof\run.cmd`
 - `common`: code shared by the plugins
+- `tools`: draws the fork's graphs and menu with the fork's code, to compare ours against
 
 The code uses GPLv3 code and shaders from the fork, so it is under the same license.

@@ -1,60 +1,75 @@
 // The in-stream menu: opened by a controller or the keyboard, drawn over the
-// stream, and in between the controllers and the game while it is open.
+// stream, and in between the controllers and the game while it is open. Its
+// pages and behavior are the fork's (session.cpp and gamepad.cpp there).
 #pragma once
 #include <functional>
-#include <map>
 #include <mutex>
-#include "canvas.h"
-#include "players.h"
-#include "provider_extensions.h"
+#include "background.h"
+#include "hands.h"
+#include "pages.h"
 
 class Menu {
 public:
-  enum Action { Resume, Stats, Graphs, FullScreen, Minimize, MouseMode, PressGuide, Disconnect };
-  struct Item { Action action; std::wstring label; };
-  struct Glyphs { const wchar_t *yes, *no; };
-
   // The halves say when they run. Without the picture there is no menu, and the
   // buttons that open it disconnect, as they do in Tsuki.
-  void drawing(bool on) { hold h(lock); canDraw = on; if (!on) shut(); }
-  void listening(bool on) { hold h(lock); canAct = on; actions = 0; }
-  void playing(bool on) { hold h(lock); hasPads = on; hands.clear(); leaving = false; guideUntil = 0; }
+  void drawing(bool on, Shortcut how = Shortcut::FourButtons) {
+    hold h(lock);
+    canDraw = on; shortcut = how;
+    if (on) { rows.stream = StreamArgs::read(); game = wide(rows.stream.name); findName(); } else shut();
+    ended(h, on);
+  }
+  void listening(bool on) { hold h(lock); canAct = on; actions = 0; mouse.drop(); ended(h, on); }
+  void playing(bool on) { hold h(lock); hasPads = on; hands.clear(); leaving = closed = false; guideUntil = 0; ended(h, on); }
   bool isOpen() { hold h(lock); return open; }
+  // Called after every change, with our lock held
+  void tell(std::function<void()> who) { hold h(lock); onChange = std::move(who); }
 
   // Takes the menu's input out of what the controllers sent.
   void filter(std::vector<Pad> &pads, uint64_t ms) {
     hold h(lock);
-    for (auto it = hands.begin(); it != hands.end();) // gone controllers
-      it = std::any_of(pads.begin(), pads.end(), [&](const Pad &p) { return p.device == it->first; }) ? std::next(it) : hands.erase(it);
+    count = int(pads.size());
+    for (auto it = hands.begin(); it != hands.end();) { // gone controllers
+      if (std::any_of(pads.begin(), pads.end(), [&](const Pad &p) { return p.device == it->first; })) { ++it; continue; }
+      if (it->second.mouse) { mouse.letGo(it->second); changed(); }
+      it = hands.erase(it);
+    }
+    const StreamArgs &s = rows.stream;
+    // A look before the first press, so that nothing held at the start counts
     for (Pad &pad : pads) {
       Hand &hand = hands[pad.device];
-      const uint32_t down = pad.state.buttons, pressed = down & ~hand.before;
-      if (canDraw && (down & CHORD) == CHORD && (hand.before & CHORD) != CHORD) {
-        family = pad.family; keyboard = false;
-        open ? shut() : show();
-      } else if (open) {
-        const int to = way(pad.state);
-        if (to && (to != hand.way || ms >= hand.again)) { move(to); hand.again = ms + (to != hand.way ? 400 : 120); }
-        hand.way = to;
-        if (pressed || to) { if (keyboard || family != pad.family) changed = true; family = pad.family; keyboard = false; }
-        if (pressed & 0x1000) pick(ms);
-        else if (pressed & (0x2000 | START)) shut();
+      const uint32_t now = pad.state.buttons, pressed = now & ~hand.before;
+      hand.hidden &= now;
+      if (open) steer(hand, pad, pressed, ms);
+      else if (canDraw && hand.opens(now, shortcut, ms)) show(&pad);
+      else holdStart(hand, now, pressed, ms);
+      hand.before = now;
+    }
+    for (Pad &pad : pads) {
+      Hand &hand = hands[pad.device];
+      const uint32_t now = pad.state.buttons;
+      if (open || closed) { // what was pressed for the menu stays hidden until it is let go
+        hand.hidden |= now; hand.held = hand.tap = 0; hand.startAt = 0;
+        if (open) { mouse.letGo(hand); pad.state = M7PadV1{}; continue; }
       }
-      hand.before = down;
+      const uint32_t buttons = hand.visible(now);
+      // Guide is pressed alone, or the PC could take it for a combination.
+      if (ms < guideUntil && (pad.device == guideFor || !guideFor)) { pad.state = M7PadV1{}; pad.state.buttons = GUIDE; if (!guideFor) guideFor = pad.device; continue; }
+      if (hand.mouse) {
+        mouse.drive(hand, pad.state, s.swapFaces ? swapped(buttons) : buttons, ms);
+        pad.state = M7PadV1{};
+      } else pad.state.buttons = buttons;
+      // Tsuki shows its stats on these four, and keeps them from the game. The
+      // game doesn't get what is left of them either.
+      if ((buttons & STATS) == STATS) { pad.state = M7PadV1{}; pad.state.buttons = STATS; hand.stats = true; mouse.letGo(hand); }
+      else if (hand.stats) { hand.stats = false; hand.hidden |= now; pad.state.buttons = 0; }
     }
-    for (Pad &pad : pads) {
-      Hand &hand = hands[pad.device];
-      if (open) { pad.state = M7PadV1{}; continue; }
-      // What was pressed for the menu stays hidden until it is let go.
-      hand.hidden = pad.state.buttons & (closed ? ~0u : hand.hidden);
-      pad.state.buttons &= ~hand.hidden;
-    }
-    if (!open) closed = false;
+    closed = false;
+    if (canAct && ms > askedAt + 500) mouse.drop();
   }
-  // The buttons the menu presses for player one.
-  uint32_t presses(uint64_t ms) {
+  // The buttons the menu presses for player one
+  uint32_t presses(uint64_t) {
     hold h(lock);
-    const uint32_t extra = (ms < guideUntil ? uint32_t(GUIDE) : 0) | (leaving ? uint32_t(CHORD) : 0);
+    const uint32_t extra = leaving ? uint32_t(CHORD) : 0;
     leaving = false; // Tsuki remembers it from a single read
     return extra;
   }
@@ -66,135 +81,313 @@ public:
     const M7DesktopEventV1 &e = event.base;
     if (e.kind == M7_FOCUSED_POLL) {
       absolute = e.flags & M7_ABSOLUTE_POINTER;
+      askedAt = ms;
       uint32_t n = 0;
       for (int id = 1; id <= M7_LOCAL_KEYBOARD_GRAB && n < capacity; ++id) {
         if (!(actions & (1u << id))) continue;
         out[n] = M7InputReportV1{}; out[n].base.kind = M7_LOCAL_ACTION; out[n].base.x = id; ++n;
       }
       actions = 0;
-      return int32_t(n);
-    }
-    enum { KEY_O = 18, ENTER = 40, ESCAPE = 41, SPACE = 44, DOWN = 81, UP = 82, PAD_ENTER = 88 };
-    const bool down = e.kind == M7_KEY_DOWN;
-    if ((down || e.kind == M7_KEY_UP) && e.code == KEY_O) {
-      if (down && canDraw && (e.modifiers & 7) == 6) { // Ctrl and Alt. Tsuki keeps Ctrl+Alt+Shift for itself
-        if (!ours) { keyboard = true; open ? shut() : show(); }
-        ours = true;
-        return 0;
-      }
-      if (ours) { ours = down; return 0; }
+      return int32_t(n + mouse.take(out + n, capacity - n));
     }
     if (!(e.flags & M7_INPUT_LAYER)) return M7_DESKTOP_DEFAULT;
     if (!open) return 0; // the end of a press that closed it
-    if (down) {
-      if (!keyboard) { keyboard = true; changed = true; }
-      if (e.code == UP) move(-1);
-      else if (e.code == DOWN) move(1);
-      else if (e.code == ENTER || e.code == PAD_ENTER || e.code == SPACE) pick(ms);
-      else if (e.code == ESCAPE) shut();
+    if (e.kind == M7_KEY_DOWN) {
+      if (opener) { opener = 0; changed(); } // the hints follow what is used
+      key(e.code, false);
     } else if (e.kind == M7_MOUSE_WHEEL && e.dy) move(e.dy > 0 ? -1 : 1);
+    else if (e.kind == M7_MOUSE_DOWN && e.code == 3) back();
     else if (e.kind == M7_MOUSE_MOVE || e.kind == M7_MOUSE_DOWN || e.kind == M7_TOUCH_DOWN) {
-      const bool placed = e.kind == M7_TOUCH_DOWN || e.flags & M7_ABSOLUTE_POINTER;
-      int at = placed ? rowAt(e) : row;
-      if (!placed) { // no pointer to see, so pushing the mouse moves the selection
+      const bool placed = e.kind == M7_TOUCH_DOWN || e.flags & M7_ABSOLUTE_POINTER, press = e.kind == M7_TOUCH_DOWN || (e.kind == M7_MOUSE_DOWN && e.code == 1);
+      int at = level().index;
+      if (placed) at = rowAt(e);
+      else { // no pointer to see, so pushing the mouse moves the selection
         pushed += e.dy;
         if (std::abs(pushed) >= 40) { move(pushed < 0 ? -1 : 1); pushed = 0; }
-      } else if (at >= 0 && at != row) { row = at; changed = true; }
-      if (at >= 0 && e.kind != M7_MOUSE_MOVE && (e.kind == M7_TOUCH_DOWN || e.code == 1)) pick(ms);
+        at = level().index;
+      }
+      if (at < -1 && press) { level().index = at == -2 ? level().first - 1 : level().first + MOST; rebuild(); }
+      else if (at >= 0) { if (at != level().index) { level().index = at; changed(); } if (press) pick(ms); }
     }
     return 0;
   }
+  // Every key press in Tsuki's window, before Tsuki sees it. It keeps
+  // Ctrl+Alt+Shift combinations from plugins and leaves out repeats.
+  void watch(uint32_t code, bool shortcutKeys, bool repeat) {
+    enum { KEY_O = 18 };
+    hold h(lock);
+    if (!canDraw || !canAct) return;
+    if (code == KEY_O && shortcutKeys && !repeat) open ? shut() : show(nullptr);
+    else if (repeat && open && !opener) key(code, true);
+  }
+
+  static void *graphs(const char *name) { // our Performance Graphs plugin, if it is in this stream
+    const HMODULE dll = GetModuleHandleW(L"core.video-draw.xanderfrangos.graphs.dll");
+    return dll ? reinterpret_cast<void *>(GetProcAddress(dll, name)) : nullptr;
+  }
 
   // For the drawing half.
-  bool take(bool fresh) { hold h(lock); const bool now = open && (changed || fresh); if (now) changed = false; return now; }
-  bool stale() { hold h(lock); return changed; }
-  std::unique_ptr<Canvas> paint(float scale, int maxHeight) {
+  struct Shown {
+    enum Kind { Nothing, Card, Notice } kind = Nothing;
+    bool left = false; // beside the picture instead of in front of it
+    uint32_t opening = 0;
+    MenuView view;
+    std::wstring title, text;
+  };
+  uint32_t version() { hold h(lock); return changes; }
+  uint32_t opening() { hold h(lock); return open ? openings : 0; }
+  bool pointing() { hold h(lock); return std::any_of(hands.begin(), hands.end(), [](const auto &one) { return one.second.mouse; }); }
+  Shown look() {
     hold h(lock);
-    constexpr float WIDTH = 420, PAD = 28, ROW = 52, HEAD = 42, FOOT = 46;
-    constexpr Colour SURFACE = 0xf0181a1f, EDGE = 0x24ffffff, INK = 0xfff2f2f2, QUIET = 0xffa0a3a8, PICK = 0xff338ced;
-    const float height = PAD * 2 + HEAD + ROW * items.size() + FOOT;
-    scale = std::min(scale, maxHeight / height);
-    std::unique_ptr<Canvas> c(new Canvas(int(WIDTH * scale), int(height * scale), scale));
-    c->box(0, 0, WIDTH, height, 18, SURFACE);
-    c->outline(0.75f, 0.75f, WIDTH - 1.5f, height - 1.5f, 17, 1.5f, EDGE);
-    c->text(WIDTH / 2, PAD - 2, L"STREAM MENU", 15, true, QUIET, Canvas::Centre);
-    first = (PAD + HEAD) / height; each = ROW / height;
-    for (size_t i = 0; i < items.size(); ++i) {
-      const float y = PAD + HEAD + ROW * float(i);
-      if (int(i) == row) c->box(PAD, y + 3, WIDTH - PAD * 2, ROW - 6, 10, PICK);
-      c->text(PAD + 20, y + 11, items[i].label, 20, int(i) == row, int(i) == row ? 0xffffffff : INK);
+    Shown s;
+    if (open) {
+      rebuild(false);
+      s.kind = Shown::Card; s.opening = openings;
+      const Page page = level().page;
+      s.left = page == Page::Settings || page == Page::Vsync || page == Page::Choices;
+      s.view = view;
+    } else if (std::any_of(hands.begin(), hands.end(), [](const auto &one) { return one.second.mouse; })) {
+      s.kind = Shown::Notice;
+      s.title = L"Gamepad mouse mode is on";
+      s.text = shortcut == Shortcut::HoldStart ? L"Turn it off from the Tsuki menu" : L"Hold Start to turn it off";
     }
-    const Glyphs g = keyboard ? Glyphs{L"Enter", L"Esc"} : family == PlayStationPad ? Glyphs{L"\u2715", L"\u25cb"} : Glyphs{L"A", L"B"};
-    float x = PAD + 20;
-    const float y = height - PAD - 24;
-    for (auto &hint : {std::make_pair(g.yes, L"Select"), std::make_pair(g.no, L"Back to the game")}) {
-      const float w = std::max(24.0f, c->textWidth(hint.first, 13, true) + 14);
-      c->outline(x, y, w, 24, 12, 1.5f, QUIET);
-      c->text(x + w / 2, y + 3, hint.first, 13, true, INK, Canvas::Centre);
-      x += w + 8;
-      x += c->text(x, y + 2, hint.second, 14, false, QUIET) + 24;
-    }
-    return c;
+    return s;
   }
-  void placed(const float at[4]) { hold h(lock); std::copy(at, at + 4, area); }
+  // Where the card is in the window, in parts of it, so a pointer can find the rows
+  void placed(const MenuPlace &p, float x, float y, float width, float height) { hold h(lock); place = p; cardX = x; cardY = y; windowW = width; windowH = height; }
 
 private:
-  using hold = std::lock_guard<std::mutex>;
-  struct Hand { uint32_t before = 0, hidden = 0; int way = 0; uint64_t again = 0; };
+  using hold = std::unique_lock<std::mutex>;
+  enum class Page { Main, Advanced, Settings, Vsync, Choices };
+  struct Level { Page page; Item setting = Item::None; int index = 0, first = 0; };
+  struct Row { Item item; std::string value; };
+  static constexpr int MOST = 8;
   std::mutex lock;
-  bool canDraw = false, canAct = false, hasPads = false, open = false, changed = false, keyboard = false, absolute = false, ours = false, leaving = false,
-       closed = false; // since the controllers were last read
-  std::vector<Item> items;
-  int row = 0, pushed = 0;
-  uint32_t family = UnknownPad, actions = 0;
-  uint64_t guideUntil = 0;
+  std::function<void()> onChange;
+  LiveRows rows;
+  std::wstring game;
+  Background background;
+  Shortcut shortcut = Shortcut::FourButtons;
+  bool canDraw = false, canAct = false, hasPads = false, open = false, absolute = false, leaving = false,
+       closed = false, // since the controllers were last read
+       quitting = false;
+  int count = 0; // controllers
+  uint32_t opener = 0, family = UnknownPad; // the controller in use, or 0 for the keyboard
+  std::vector<Level> levels;
+  std::vector<Row> items;
+  MenuView view;
+  int pushed = 0;
+  uint32_t actions = 0, changes = 0, openings = 0, guideFor = 0;
+  uint64_t guideUntil = 0, askedAt = 0;
   std::map<uint32_t, Hand> hands;
-  float area[4] = {}, first = 0, each = 1; // where it was drawn, for the pointer
+  PadMouse mouse;
+  MenuPlace place;
+  float cardX = 0, cardY = 0, windowW = 0, windowH = 0;
 
-  static int (*graphs())(int) {
-    const HMODULE dll = GetModuleHandleW(L"core.video-draw.xanderfrangos.graphs.dll");
-    return dll ? reinterpret_cast<int (*)(int)>(reinterpret_cast<void *>(GetProcAddress(dll, "tsuki_graphs_show_v1"))) : nullptr;
+  Level &level() { return levels.back(); }
+  void changed() { ++changes; if (onChange) onChange(); }
+  static uint32_t swapped(uint32_t b) { return (b & ~uint32_t(A | B | X | Y)) | (b & A ? uint32_t(B) : 0) | (b & B ? uint32_t(A) : 0) | (b & X ? uint32_t(Y) : 0) | (b & Y ? uint32_t(X) : 0); }
+
+  void show(const Pad *pad) {
+    opener = pad ? pad->device : 0; family = pad ? pad->family : uint32_t(UnknownPad);
+    open = true; pushed = 0; ++openings; place = {};
+    levels.assign(1, {Page::Main});
+    rebuild();
   }
-  void show() {
+  void shut() { if (!open) return; open = false; closed = true; changed(); }
+  void back() { if (levels.size() <= 1) return shut(); levels.pop_back(); rebuild(); }
+  void push(Page page, Item setting = Item::None) {
+    Level next{page, setting};
+    if (page == Page::Choices) { // opens on the one in use
+      const std::string now = rows.value(setting);
+      const auto all = rows.choices(setting);
+      for (size_t i = 0; i < all.size(); ++i) if (all[i].value == now) next.index = int(i);
+    }
+    levels.push_back(next);
+    rebuild();
+  }
+  void move(int by) { const int n = int(items.size()); if (n) { level().index = (level().index + by + n) % n; rebuild(); } }
+  void key(uint32_t code, bool repeat) {
+    enum { KEY_A = 4, KEY_D = 7, KEY_E = 8, KEY_Q = 20, KEY_S = 22, KEY_W = 26, ENTER = 40, ESCAPE = 41, BACKSPACE = 42, DOWN_ARROW = 81, UP_ARROW = 82, PAD_ENTER = 88 };
+    if (code == UP_ARROW || code == KEY_W) move(-1);
+    else if (code == DOWN_ARROW || code == KEY_S) move(1);
+    else if (repeat) return;
+    else if (code == ENTER || code == PAD_ENTER || code == KEY_E) pick(SDL_GetTicks64());
+    else if (code == BACKSPACE || code == ESCAPE || code == KEY_Q) back();
+  }
+  void steer(Hand &hand, const Pad &pad, uint32_t pressed, uint64_t ms) {
+    if (rows.stream.swapFaces) pressed = swapped(pressed);
+    const int to = pad.state.buttons & UP || pad.state.ly > 16384 ? -1 : pad.state.buttons & DOWN || pad.state.ly < -16384 ? 1 : 0;
+    if ((pressed || to) && opener != pad.device) { opener = pad.device; family = pad.family; changed(); }
+    if (to && (to != hand.way || ms >= hand.again)) { move(to); hand.again = ms + (to != hand.way ? 400 : 120); }
+    hand.way = to;
+    if ((pad.state.buttons & CHORD) == CHORD && (hand.before & CHORD) != CHORD) shut();
+    else if (pressed & A) pick(ms);
+    else if (pressed & B) back();
+  }
+  // Holding Start turns gamepad mouse mode on and off, if Tsuki's setting allows
+  // it. The game has seen Start by then, so it is let go a moment before Tsuki
+  // would switch to a mouse mode of its own.
+  bool canPoint() const { return canAct && (rows.stream.padMouse || rows.stream.address.empty()); }
+  void holdStart(Hand &hand, uint32_t now, uint32_t pressed, uint64_t ms) {
+    if (!canPoint() || shortcut == Shortcut::HoldStart) return;
+    if (pressed & START) hand.startAt = ms;
+    if (!hand.startAt) return;
+    if (now & START) { if (ms - hand.startAt >= 700) hand.hidden |= START; return; }
+    if (ms - hand.startAt > Hand::LONG) point(hand, ms);
+    hand.startAt = 0;
+  }
+  void point(Hand &hand, uint64_t ms) {
+    hand.mouse = !hand.mouse;
+    mouse.letGo(hand);
+    hand.movedAt = ms;
+    changed();
+  }
+
+  // The rows of the page on screen. Other plugins' settings decide some of them.
+  void rebuild(bool tell = true) {
+    if (levels.empty()) return;
+    Level &l = level();
     items.clear();
-    items.push_back({Resume, L"Back to the game"});
-    if (canAct) items.push_back({Stats, L"Show or hide stats"});
-    if (auto g = graphs()) items.push_back({Graphs, g(-1) ? L"Hide performance graphs" : L"Show performance graphs"});
-    if (canAct) {
-      items.push_back({FullScreen, L"Full screen on or off"});
-      items.push_back({Minimize, L"Minimize"});
-      items.push_back({MouseMode, absolute ? L"Mouse mode for games" : L"Mouse mode for the desktop"});
+    view = MenuView();
+    const auto add = [&](Item item, const wchar_t *label, bool submenu = false) { items.push_back({item, ""}); view.rows.push_back({label, L"", submenu, false}); };
+    const auto setting = [&](Item item) { items.push_back({item, ""}); view.rows.push_back({LiveRows::label(item), rows.shown(item), !rows.toggles(item), false}); };
+    const auto pointing = [&] { const auto at = hands.find(opener); return at != hands.end() && at->second.mouse; };
+    switch (l.page) {
+      case Page::Main:
+        view.title = L"Tsuki"; view.subtitle = game;
+        add(Item::Disconnect, L"Disconnect");
+        if (!rows.stream.address.empty()) add(Item::EndSession, L"End Session");
+        if (canPoint() && opener) add(Item::PadMouse, pointing() ? L"Turn Off Gamepad Mouse Mode" : L"Turn On Gamepad Mouse Mode");
+        if (hasPads && count) add(Item::Guide, L"Press Guide Button");
+        if (canAct || !rows.settings().empty()) add(Item::Advanced, L"Advanced", true);
+        break;
+      case Page::Advanced:
+        view.title = L"Tsuki"; view.subtitle = L"Advanced";
+        if (canAct) add(Item::Stats, L"Toggle Stream Statistics");
+        if (!rows.settings().empty()) add(Item::Settings, L"Change Settings", true);
+        if (canAct) {
+          add(Item::FullScreen, L"Toggle Full Screen");
+          add(Item::Minimize, L"Minimize");
+          add(Item::MouseMode, absolute ? L"Use Mouse Mode for Games" : L"Use Mouse Mode for the Desktop");
+        }
+        break;
+      case Page::Settings:
+        view.title = L"Advanced"; view.subtitle = L"Change Settings";
+        view.footnote = L"Changes apply now and are saved for later streams.";
+        for (const Item i : rows.settings()) setting(i);
+        break;
+      case Page::Vsync:
+        view.title = L"Change Settings"; view.subtitle = L"V-Sync";
+        view.footnote = L"Changing V-Sync or VRR reconnects the stream.";
+        for (const Item i : rows.vsyncPage()) setting(i);
+        break;
+      case Page::Choices: {
+        view.title = L"Change Settings"; view.subtitle = LiveRows::label(l.setting);
+        if (l.setting == Item::Bitrate) view.footnote = L"Changing the bitrate reconnects the stream.";
+        const std::string now = rows.value(l.setting);
+        for (const Choice &c : rows.choices(l.setting)) { items.push_back({Item::Choice, c.value}); view.rows.push_back({c.label, c.note, false, c.value == now}); }
+      }
     }
-    if (hasPads) items.push_back({PressGuide, L"Press the Guide button"});
-    items.push_back({Disconnect, L"Disconnect"});
-    row = 0; pushed = 0; open = changed = true;
+    const int n = int(items.size());
+    if (!n) return back();
+    // Rows come and go, so keep the selection on one, and in view
+    l.index = std::clamp(l.index, 0, n - 1);
+    l.first = std::clamp(std::clamp(l.first, l.index - MOST + 1, l.index), 0, std::max(0, n - MOST));
+    view.selected = l.index; view.first = l.first; view.most = MOST;
+    view.align = l.page != Page::Main && l.page != Page::Advanced;
+    if (!opener) view.hints = {{L"Enter", KEYS, L"Select"}, {L"Backspace", KEYS, L"Back"}};
+    else for (const bool yes : {true, false}) view.hints.push_back(glyph(yes != rows.stream.swapFaces, yes ? L"Select" : L"Back"));
+    if (tell) changed();
   }
-  void shut() { if (open) changed = closed = true; open = false; }
-  void move(int by) { row = (row + by + int(items.size())) % int(items.size()); changed = true; }
+  static constexpr Colour KEYS = 0xffe6e8ee;
+  // SDL names Nintendo's buttons by their labels, so A and B are right there too.
+  MenuHint glyph(bool a, const wchar_t *text) const {
+    if (family == PlayStationPad) return {a ? L"\u2715" : L"\u25cb", a ? 0xff7cb2e8 : 0xfff06a6a, text};
+    if (family == NintendoPad) return {a ? L"A" : L"B", 0xffe6e8ee, text};
+    return {a ? L"A" : L"B", a ? 0xff6cc24a : 0xffe5534b, text};
+  }
+
   void pick(uint64_t ms) {
-    const Action what = items[size_t(row)].action;
+    if (level().index >= int(items.size())) return;
+    const Row row = items[size_t(level().index)];
+    switch (row.item) {
+      case Item::Advanced: return push(Page::Advanced);
+      case Item::Settings: return push(Page::Settings);
+      case Item::VsyncPage: return push(Page::Vsync);
+      case Item::Choice: { // back to the setting, which shows the new value
+        const Item setting = level().setting;
+        levels.pop_back();
+        return change(setting, row.value);
+      }
+      default: break;
+    }
+    if (level().page == Page::Settings || level().page == Page::Vsync) {
+      if (rows.toggles(row.item)) return change(row.item, rows.other(row.item));
+      return push(Page::Choices, row.item);
+    }
     shut();
-    switch (what) {
-      case Stats: actions |= 1u << M7_LOCAL_STATS; break;
-      case FullScreen: actions |= 1u << M7_LOCAL_FULLSCREEN; break;
-      case Minimize: actions |= 1u << M7_LOCAL_MINIMIZE; break;
-      case MouseMode: actions |= 1u << M7_LOCAL_MOUSE_MODE; break;
-      case Graphs: if (auto g = graphs()) g(!g(-1)); break;
-      case PressGuide: guideUntil = ms + 100; break;
-      // Tsuki only takes actions while its window is focused. The buttons that
-      // mean disconnect work from the couch either way.
-      case Disconnect: leaving = hasPads; if (canAct) actions |= 1u << M7_LOCAL_DISCONNECT; break;
-      case Resume: break;
+    const auto local = [&](int id) { actions |= 1u << id; };
+    switch (row.item) {
+      case Item::EndSession: quitting = true; leave(); break;
+      case Item::Disconnect: leave(); break;
+      case Item::PadMouse: { const auto at = hands.find(opener); if (at != hands.end()) point(at->second, ms); break; }
+      case Item::Guide: guideFor = opener; guideUntil = ms + 300; break;
+      case Item::Stats: {
+        const auto also = reinterpret_cast<int (*)()>(graphs("tsuki_graphs_toggle_v1"));
+        if (!also || also()) local(M7_LOCAL_STATS);
+        break;
+      }
+      case Item::FullScreen: local(M7_LOCAL_FULLSCREEN); break;
+      case Item::Minimize: local(M7_LOCAL_MINIMIZE); break;
+      case Item::MouseMode: local(M7_LOCAL_MOUSE_MODE); break;
+      default: break;
     }
   }
-  static int way(const M7PadV1 &s) {
-    if (s.buttons & 1 || s.ly > 18000) return -1;
-    return s.buttons & 2 || s.ly < -18000 ? 1 : 0;
+  // Tsuki only takes actions while its window is focused. The buttons that mean
+  // disconnect work from the couch either way.
+  void leave() { leaving = hasPads; if (canAct) actions |= 1u << M7_LOCAL_DISCONNECT; }
+  void change(Item item, const std::string &to) {
+    const LiveRows::Change c = rows.change(item, to);
+    if (!c.page.empty()) background.save(c.page, c.key, c.value);
+    if (!c.again.empty()) { // the Gamepad UI saves it and starts the stream again
+      const HANDLE f = CreateFileW(rows.stream.answer.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+      DWORD n = 0;
+      const bool ok = f != INVALID_HANDLE_VALUE && WriteFile(f, c.again.data(), DWORD(c.again.size()), &n, nullptr);
+      if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+      if (ok) { shut(); return leave(); }
+    }
+    rebuild();
+  }
+  // Without our Gamepad UI only the host knows the name. That can take a moment.
+  void findName() {
+    if (!game.empty() || rows.stream.address.empty()) return;
+    const std::string address = rows.stream.address, id = rows.stream.app;
+    background.run([this, address, id](const std::wstring &program) {
+      const std::string all = "\n" + runProgram(program, {"list-apps", address}, 10000, nullptr, &background.stopping);
+      const size_t at = all.find("\n" + id + "\t");
+      if (at == std::string::npos) return;
+      const size_t from = at + id.size() + 2;
+      const Json name = Json::parse(all.substr(from, all.find_first_of("\r\n", from) - from));
+      hold h(lock);
+      game = wide(name.text);
+      if (open) rebuild();
+    });
+  }
+  // The stream is over once every half has closed. Saves what is left, and then
+  // ends the game on the PC if that was picked.
+  void ended(hold &h, bool on) {
+    if (on || canDraw || canAct || hasPads) return;
+    const bool quit = quitting && !rows.stream.address.empty();
+    const std::string address = rows.stream.address;
+    quitting = false;
+    h.unlock();
+    if (quit) background.run([address](const std::wstring &program) { runProgram(program, {"quit", address}, 6000); });
+    background.finish();
+    h.lock();
   }
   int rowAt(const M7DesktopEventV1 &e) const {
-    if (!e.width || !e.height || area[2] <= 0) return -1;
-    const float x = (float(e.x) / e.width - area[0]) / area[2], y = (float(e.y) / e.height - area[1]) / area[3];
-    const int at = int(std::floor((y - first) / each));
-    return x >= 0 && x <= 1 && at >= 0 && at < int(items.size()) ? at : -1;
+    if (!e.width || !e.height) return -1;
+    return place.at(float(e.x) / e.width * windowW - cardX, float(e.y) / e.height * windowH - cardY);
   }
 };

@@ -43,6 +43,10 @@ public:
       // The game asked for motion once. A different controller has to be told.
       if (steam(primary)) for (int kind = 0; kind < 2; ++kind) steamPads.rate(primary, kind, rates.hz[kind]);
     }
+    // Tsuki shows or hides its stats when player one presses these, if it is listening.
+    const bool chord = (players.out[0].state.buttons & STATS) == STATS, listening = background || !SDL_WasInit(SDL_INIT_VIDEO) || SDL_GetKeyboardFocus();
+    if (chord && !statsHeld && listening) if (auto tell = reinterpret_cast<void (*)()>(Menu::graphs("tsuki_graphs_stats_toggled_v1"))) tell();
+    statsHeld = chord;
     const int n = std::min(players.count, capacity);
     std::copy(players.out, players.out + n, out);
     if (const uint32_t extra = capacity > 0 ? menu.presses(ms) : 0) {
@@ -106,7 +110,7 @@ private:
   std::vector<Pad> pads;
   Rates rates;
   uint32_t primary = 0, shaking = 0; // devices
-  bool guide = true;
+  bool guide = true, statsHeld = false, background = StreamArgs::read().background;
 
   static bool steam(uint32_t device) { return device && device % 2 == 0; }
 };

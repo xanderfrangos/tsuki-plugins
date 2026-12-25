@@ -1,11 +1,12 @@
 {
   "contract": "video-draw/1",
   "id": "core.video-draw.xanderfrangos.moonlight-menu",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "name": "In-Stream Menu (xanderfrangos)",
   "library": "core.controller-source.xanderfrangos.pads",
   "settings": [
-    {"key": "enabled", "kind": "boolean", "label": "In-stream menu", "default": true,
-     "help": "Opens with Start+Select+L1+R1 or Ctrl+Alt+O. While it is off, those four buttons disconnect, as in Tsuki."}
+    {"key": "enabled", "kind": "boolean", "label": "In-stream menu", "default": true, "help": "While it is off, Start+Select+L1+R1 disconnects, as in Tsuki."},
+    {"key": "shortcut", "kind": "choice", "label": "Controller shortcut", "choices": ["Start+Select+L1+R1", "Start+Select", "Hold Select", "Hold Start"], "default": "Start+Select+L1+R1", "help": "Start+Select+L1+R1 always opens it too, and so does Ctrl+Alt+Shift+O on a keyboard. With Hold Start, gamepad mouse mode is turned on from the menu."},
+    {"key": "look", "kind": "choice", "label": "Style", "choices": ["Automatic", "Desktop", "Gamepad UI"], "default": "Automatic", "help": "Automatic matches the launcher that Tsuki starts with."}
   ]
 }

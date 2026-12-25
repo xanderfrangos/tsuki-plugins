@@ -8,8 +8,12 @@
 #include <SDL.h>
 #include <cmath>
 #include <cstdio>
+#include <condition_variable>
 #include <functional>
+#include <thread>
 #include "controllers.h"
+#include "look.h"
+#include "menu_card.h"
 #include "overlay.h"
 
 namespace {
@@ -49,14 +53,19 @@ const M7PadSourceV2 *source() {
   return &table;
 }
 
+int SDLCALL watch(void *, SDL_Event *e) {
+  const Uint16 m = e->key.keysym.mod;
+  if (e->type == SDL_KEYDOWN) menu.watch(uint32_t(e->key.keysym.scancode), m & KMOD_CTRL && m & KMOD_ALT && m & KMOD_SHIFT, e->key.repeat != 0);
+  return 0;
+}
 const M7MapperV1 *keys() {
   static const M7MapperV1 table = [] {
     M7MapperV1 t{};
     t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t);
     t.base.id = "core.desktop-input.xanderfrangos.moonlight-menu"; t.base.contract = "desktop-input/1";
     t.base.capabilities = M7_EXTENDED_ROLE;
-    t.base.open = [](const M7OpenV1 *) -> void * { menu.listening(true); return &menu; };
-    t.base.close = [](void *) { menu.listening(false); };
+    t.base.open = [](const M7OpenV1 *) -> void * { menu.listening(true); SDL_AddEventWatch(watch, nullptr); return &menu; };
+    t.base.close = [](void *) { SDL_DelEventWatch(watch, nullptr); menu.listening(false); };
     t.base.reset = [](void *) {};
     t.map = [](void *, const M7FocusedEventV1 *e, M7InputReportV1 *out, uint32_t capacity) -> int32_t { return menu.input(*e, out, capacity, SDL_GetTicks64()); };
     return t;
@@ -64,22 +73,99 @@ const M7MapperV1 *keys() {
   return &table;
 }
 
-struct Card {
-  Gdi gdi;
-  Overlay *overlay = nullptr;
-  ~Card() { menu.drawing(false); overlay_close(overlay); }
+// Shows the menu. A thread of ours paints it, so the stream never waits.
+class Card {
+public:
+  bool open(const M7OpenV1 *info) {
+    const char *look = m7_setting(info->settings, "look"), *keys = m7_setting(info->settings, "shortcut");
+    ink.reset(new Ink(tvLook(look)));
+    overlay = overlay_open(info);
+    if (!overlay || !ink->ok) return false;
+    const auto is = [&](const char *v) { return keys && !std::strcmp(keys, v); };
+    menu.tell([this] { { std::lock_guard<std::mutex> hold(lock); asked = true; } wake.notify_one(); });
+    menu.drawing(true, is("Start+Select") ? Shortcut::StartSelect : is("Hold Select") ? Shortcut::HoldSelect : is("Hold Start") ? Shortcut::HoldStart : Shortcut::FourButtons);
+    painter = std::thread([this] { work(); });
+    return true;
+  }
+  ~Card() {
+    menu.drawing(false);
+    menu.tell(nullptr);
+    { std::lock_guard<std::mutex> hold(lock); stopping = true; }
+    wake.notify_one();
+    if (painter.joinable()) painter.join();
+    overlay_close(overlay);
+  }
   int32_t draw(const M7DrawFrameV1 &f, M7LayerV1 &out) {
-    out.flags = M7_LAYER_POINTER | M7_LAYER_FOCUS;
-    if (!menu.isOpen() || !f.height) { menu.take(false); out.area[2] = out.area[3] = 0; return 0; }
-    if (!menu.take(f.fresh || out.area[2] <= 0)) return 0;
-    const auto c = menu.paint(std::clamp(f.height / 1080.0f, 0.75f, 3.0f), int(f.height));
-    const int x = (int(f.width) - c->width) / 2, y = (int(f.height) - c->height) / 2;
-    if (!overlay_upload(overlay, &f, c->pixels(), c->width, c->height)) return -1;
-    overlay_draw(overlay, &f, x, y);
-    out.area[0] = std::max(0.0f, float(x) / f.width); out.area[1] = std::max(0.0f, float(y) / f.height);
-    out.area[2] = std::min(1 - out.area[0], float(c->width) / f.width); out.area[3] = std::min(1 - out.area[1], float(c->height) / f.height);
-    menu.placed(out.area);
+    const uint32_t opening = menu.opening(); // the menu's lock is never taken while ours is held
+    const bool pointing = menu.pointing();
+    std::unique_lock<std::mutex> hold(lock); // the painter only holds it to swap images
+    if (int(f.width) != width || int(f.height) != height) { width = int(f.width); height = int(f.height); asked = true; wake.notify_one(); }
+    const bool card = opening && front.kind == Menu::Shown::Card && front.opening == opening;
+    const bool notice = !opening && front.kind == Menu::Shown::Notice && pointing;
+    const bool was = out.area[2] > 0;
+    showing = card || notice;
+    out.flags = card ? M7_LAYER_POINTER | M7_LAYER_FOCUS : 0;
+    if (!showing) { out.area[2] = out.area[3] = 0; return 0; }
+    const Canvas &c = *front.canvas;
+    const int x = card && !front.left ? (width - c.width) / 2 : card ? width / 32 : 0, y = card ? (height - c.height) / 2 : height - c.height;
+    // The menu takes the whole window, so that no click gets past it.
+    const float at[4] = {card ? 0 : float(x) / width, card ? 0 : std::max(0.0f, float(y) / height), card ? 1 : std::min(1.0f, float(c.width) / width), card ? 1 : std::min(1.0f, float(c.height) / height)};
+    std::copy(at, at + 4, out.area);
+    if (!fresh && !f.fresh && was) return 0;
+    if (!overlay_upload(overlay, &f, c.pixels(), c.width, c.height)) return -1;
+    overlay_draw_over(overlay, &f, x, y, card && !front.left ? DIM / 255.0f : 0);
+    fresh = false;
+    const MenuPlace place = front.place;
+    hold.unlock();
+    menu.placed(place, float(x), float(y), float(f.width), float(f.height));
     return 1;
+  }
+  bool stale() {
+    const bool wanted = menu.opening() || menu.pointing();
+    std::lock_guard<std::mutex> hold(lock);
+    return fresh || wanted != showing;
+  }
+
+private:
+  static constexpr uint8_t DIM = 0xa8;
+  struct Image {
+    std::unique_ptr<Canvas> canvas;
+    Menu::Shown::Kind kind = Menu::Shown::Nothing;
+    bool left = false;
+    uint32_t opening = 0;
+    MenuPlace place;
+  };
+  std::unique_ptr<Ink> ink; // before everything that draws with it
+  Overlay *overlay = nullptr;
+  std::thread painter;
+  std::mutex lock;
+  std::condition_variable wake;
+  Image front;
+  bool stopping = false, asked = false, fresh = false, showing = false;
+  int width = 0, height = 0;
+
+  void work() {
+    MenuCard card(*ink);
+    Image back;
+    back.canvas.reset(new Canvas(*ink));
+    std::unique_lock<std::mutex> hold(lock);
+    front.canvas.reset(new Canvas(*ink));
+    for (;;) {
+      wake.wait(hold, [&] { return stopping || (asked && height); });
+      if (stopping) break;
+      asked = false;
+      const int tall = height;
+      hold.unlock();
+      const Menu::Shown s = menu.look();
+      back.kind = s.kind; back.left = s.left; back.opening = s.opening;
+      const bool ok = s.kind == Menu::Shown::Card ? card.paint(*back.canvas, s.view, back.place, tall) : s.kind == Menu::Shown::Notice && card.notice(*back.canvas, s.title, s.text, tall);
+      if (ok && s.kind == Menu::Shown::Card && !s.left) back.canvas->darken(DIM); // the rest of the window is darkened by the GPU
+      hold.lock();
+      if (!ok) back.kind = Menu::Shown::Nothing;
+      std::swap(front, back);
+      fresh = ok;
+    }
+    front.canvas.reset();
   }
 };
 const M7DrawMediaV1 *picture() {
@@ -89,14 +175,11 @@ const M7DrawMediaV1 *picture() {
     t.base.id = "core.video-draw.xanderfrangos.moonlight-menu"; t.base.contract = "video-draw/1";
     t.base.open = [](const M7OpenV1 *info) -> void * {
       std::unique_ptr<Card> c(new Card);
-      c->overlay = overlay_open(info);
-      if (!c->overlay || !c->gdi.ok) return nullptr;
-      menu.drawing(true);
-      return c.release();
+      return c->open(info) ? c.release() : nullptr;
     };
     t.base.close = [](void *p) { delete static_cast<Card *>(p); };
     t.layer = [](void *p, const M7DrawFrameV1 *f, M7LayerV1 *out) -> int32_t { return static_cast<Card *>(p)->draw(*f, *out); };
-    t.redraw = [](void *, uint64_t) -> int32_t { return menu.stale(); };
+    t.redraw = [](void *p, uint64_t) -> int32_t { return static_cast<Card *>(p)->stale(); };
     return t;
   }();
   return &table;
