@@ -12,10 +12,13 @@ Window {
     required property var launcherUpdates
     property bool gamepadConnected: false
     readonly property bool sessionOwnsInput: task === "stream" || playing
+    property var helper: native.item // the native half, or null without it
     property bool startFullScreen: true
 
-    property string route: "pcs" // pcs, games or settings
-    property string previous: "pcs"
+    property var trail: ["pcs"] // the page on screen, after the ones that back goes to
+    readonly property string route: trail[trail.length - 1] // pcs, games, settings or controllers
+    readonly property string pads: "core.controller-source.xanderfrangos.pads"
+    readonly property bool hasControllersPage: !!helper && store.runs(pads)
     property string task: "" // what the backend is working on
     property string note: ""
     property bool playing: false // the stream has the screen, and this window is hidden
@@ -40,9 +43,11 @@ Window {
 
     // What Tsuki's launcher program calls
     function markPhysicalInput(method) { if (!sessionOwnsInput) Tsuki.LauncherNavigation.inputMethod = method; }
-    function routePadButton(family, button) {
-        if (sessionOwnsInput || !visible || !active) return 0;
-        const action = Tsuki.LauncherNavigation.padAction(family, button, options.swapPad);
+    function routePadButton(family, button) { return helper?.readsControllers ? 0 : padKey(family, button); }
+    function padKey(family, button) {
+        if (playing || !visible || !active) return 0;
+        const action = button === "start" ? "done" : Tsuki.LauncherNavigation.padAction(family || Tsuki.LauncherNavigation.family, button, options.swapPad);
+        if (task === "stream" && action !== "back") return 0; // only the helper still reads controllers now
         return ({confirm: Qt.Key_Return, back: Qt.Key_Escape, options: Qt.Key_Menu, done: Qt.Key_F2,
                  up: Qt.Key_Up, down: Qt.Key_Down, left: Qt.Key_Left, right: Qt.Key_Right,
                  l: Qt.Key_PageUp, r: Qt.Key_PageDown})[action] || 0;
@@ -54,9 +59,24 @@ Window {
             "disconnectLocal", "cancelPair"].filter(name => typeof backend[name] !== "function");
         if (uses.length) console.error("Tsuki's launcher no longer has", uses.join(", "));
         library.sync([{appid: "4294967294", name: "Fixture", running: false, hidden: false, boxart: ""}]);
+        if (native.status !== Loader.Ready) console.error("The Gamepad UI runs without its helper");
         return !uses.length && gameGrid.view.count === 1 && options.args("1", false).length > 8 &&
             Theme.sora.status === FontLoader.Ready && Theme.figtree.status === FontLoader.Ready;
     }
+
+    Loader { id: native; source: "Native.qml" }
+    Binding { target: app.helper; property: "active"; value: app.visible && app.active; when: !!app.helper }
+    Binding { target: app.helper; property: "released"; value: app.playing; when: !!app.helper }
+    Binding { target: app.helper; property: "rules"; value: store.values(app.pads); when: !!app.helper }
+    Connections {
+        target: app.helper
+        function onPressed(family, button, again) { const key = app.padKey(family, button); if (key) app.helper.send(app, key, again); }
+    }
+    readonly property alias plugins: store
+    // The control with focus. In a list that is the list, not the row.
+    readonly property Item held: { let item = activeFocusItem; while (item && item.hint === undefined) item = item.parent; return item; }
+    PluginStore { id: store; manager: backend.plugins; onFailed: why => app.note = why }
+    onActiveChanged: if (active) store.load()
 
     // PCs
     ListModel { id: pcs }
@@ -139,7 +159,7 @@ Window {
         catalog = []; library.clear(); runningId = ""; note = "";
         hostName = pcs.get(pcAt(endpoint)).label;
         artwork.reset("", "");
-        route = "games";
+        trail = ["pcs", "games"];
         run("ui-library-v3", []);
         Qt.callLater(focusPage);
     }
@@ -190,21 +210,37 @@ Window {
         else if (keypad.visible) keypad.forceActiveFocus();
         else if (starting.visible) starting.forceActiveFocus();
         else if (route === "settings") settingsList.forceActiveFocus();
+        else if (route === "controllers") controllersPage.forceActiveFocus();
         else if (route === "games") gameGrid.view.forceActiveFocus();
         else if (pcs.count) pcGrid.view.forceActiveFocus();
         else addButton.forceActiveFocus();
     }
     function openSettings() {
-        if (task || route === "settings") return;
-        previous = route; route = "settings"; note = "";
         settingsList.currentIndex = 0;
+        go("settings");
+    }
+    function go(page) { // or back to it, if it is further up the trail
+        if (task || route === page) return;
+        if (page === "controllers") controllersPage.open();
+        const at = trail.indexOf(page);
+        trail = at >= 0 ? trail.slice(0, at + 1) : trail.concat([page]);
+        note = "";
         focusPage();
+    }
+    readonly property var pageNames: ({pcs: qsTr("Computers"), games: hostName, settings: qsTr("Stream settings"), controllers: qsTr("Controllers")})
+    function help() {
+        const pad = Tsuki.LauncherNavigation.inputMethod === "controller", at = action => Tsuki.LauncherNavigation.label(action, options.swapPad);
+        sheet.show({title: qsTr("Help"), text: (pad ? [
+                qsTr("%1  Select").arg(at("confirm")), qsTr("%1  Back").arg(at("back")), qsTr("%1  Options for a PC or game").arg(at("options")),
+                qsTr("%1 or Start  Settings").arg(at("done")), qsTr("%1  Two rows up or down").arg(at("sections"))] : [
+                qsTr("Enter  Select"), qsTr("Esc  Back"), qsTr("Menu  Options for a PC or game"), qsTr("F2  Settings"), qsTr("F5  Look for PCs"),
+                qsTr("F11  Full screen"), qsTr("Page Up / Page Down  Two rows up or down")]).join("\n"),
+            rows: [{label: qsTr("Close")}, {label: qsTr("Setup guide in the browser"), run: () => launcherUpdates.openSetupGuide()}]});
     }
     function back() {
         if (task) return;
         note = "";
-        if (route === "settings") route = previous;
-        else if (route === "games") { route = "pcs"; wantPlay = ""; }
+        if (trail.length > 1) { if (route === "games") wantPlay = ""; trail = trail.slice(0, -1); }
         else { sheet.show({title: qsTr("Exit Tsuki?"), rows: [{label: qsTr("Exit"), run: () => { leaving = true; close(); }}, {label: qsTr("Cancel")}]}); return; }
         focusPage();
     }
@@ -273,7 +309,7 @@ Window {
                 else app.openPc(ep);
             } else if (app.wantOpen) backend.checkAddress(app.wantOpen);
             else if (app.route === "games" && ep === app.endpoint && !sheet.visible && (state !== "paired" || id !== backend.libraryIdentity())) {
-                app.route = "pcs";
+                app.trail = ["pcs"];
                 app.note = qsTr("%1 is no longer available.").arg(app.hostName);
                 app.focusPage();
             }
@@ -363,6 +399,7 @@ Window {
             if (event.key === Qt.Key_F11) app.toggleFullScreen();
             else if (menu) return;
             else if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) app.back();
+            else if (event.key === Qt.Key_F1) app.help();
             else if (event.key === Qt.Key_F2) app.openSettings();
             else if (event.key === Qt.Key_F5 && app.route === "pcs") app.scan();
             else if (event.key === Qt.Key_Menu && grid) { if (grid.activeFocus && grid.currentIndex >= 0) grid.optionsRequested(grid.currentIndex); }
@@ -373,42 +410,82 @@ Window {
         }
 
         Backdrop {
+            objectName: "backdrop"
             anchors.fill: parent
-            art: app.route === "pcs" || gameGrid.currentIndex < 0 || gameGrid.currentIndex >= library.count ? "" : library.get(gameGrid.currentIndex).boxart
+            helped: native.status === Loader.Ready; unit: scene.unit
+            art: !app.trail.includes("games") || gameGrid.currentIndex < 0 || gameGrid.currentIndex >= library.count ? "" : library.get(gameGrid.currentIndex).boxart
         }
 
         FocusScope {
             id: top
+            readonly property list<Item> pills: [backButton, helpButton, addButton, controllersButton, settingsButton, pluginButton]
+            property Item last: null // where focus was before
             x: scene.side; y: 34; width: parent.width - 2 * x; height: 60
+            function enter() {
+                const usual = app.route === "pcs" ? addButton : app.route === "games" ? settingsButton : backButton;
+                (last?.visible ? last : usual).forceActiveFocus();
+            }
+            function step(by) {
+                for (let i = pills.findIndex(pill => pill.activeFocus) + by; i >= 0 && i < pills.length; i += by)
+                    if (pills[i].visible) { last = pills[i]; last.forceActiveFocus(); return; }
+            }
+            Connections { target: app; function onRouteChanged() { top.last = null; } }
+            Keys.onLeftPressed: step(-1)
+            Keys.onRightPressed: step(1)
             Keys.onDownPressed: app.focusPage()
-            Label {
+            Pill { id: backButton; visible: app.trail.length > 1; anchors.verticalCenter: parent.verticalCenter; icon: "art/arrow.svg"; Accessible.name: qsTr("Back"); onClicked: app.back() }
+            Text { // where this is, with the way here in gray
+                id: title
+                objectName: "title"
+                readonly property var names: app.trail.map(page => app.pageNames[page].replace(/&/g, "&amp;").replace(/</g, "&lt;"))
                 anchors.verticalCenter: parent.verticalCenter
-                width: buttons.x - 32
-                text: app.route === "pcs" ? qsTr("Computers") : app.route === "games" ? app.hostName : qsTr("Stream settings")
-                font.family: Theme.display; font.pixelSize: 39
+                x: backButton.visible ? backButton.width + 20 : 0; width: bar.x - x - 32
+                textFormat: Text.StyledText
+                text: names.length > 1 ? "<font color=\"" + Theme.secondary + "\">" + names.slice(0, -1).join("  ›  ") + "  ›  </font>" + names[names.length - 1] : names[0]
+                font.family: Theme.display; font.pixelSize: 39; color: Theme.text; elide: Text.ElideRight
             }
             Row {
-                id: buttons
-                anchors.right: clock.left; anchors.rightMargin: 32
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 16
-                Pill { id: addButton; visible: app.route === "pcs"; focus: true; text: qsTr("Add PC"); onClicked: if (!app.task) keypad.show(); KeyNavigation.right: settingsButton }
-                Pill { id: settingsButton; visible: app.route !== "settings"; text: qsTr("Settings"); onClicked: app.openSettings(); KeyNavigation.right: pluginButton }
-                Pill { id: pluginButton; text: qsTr("Plugins"); onClicked: backend.plugins.showSettings() }
-            }
-            Label {
-                id: clock
+                id: bar
+                readonly property bool compact: scene.width < 1700
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: 28; color: Theme.secondary
-                function tell() { text = new Date().toLocaleTimeString(Qt.locale(), Locale.ShortFormat); }
-                Timer { interval: 5000; repeat: true; triggeredOnStart: true; running: app.visible; onTriggered: clock.tell() }
+                spacing: 16
+                Pill { id: helpButton; icon: "art/help.svg"; Accessible.name: qsTr("Help"); onClicked: app.help() }
+                Pill { id: addButton; visible: app.route === "pcs"; focus: true; icon: "art/add_pc.svg"; text: qsTr("Add PC"); compact: bar.compact; onClicked: if (!app.task) keypad.show() }
+                Pill {
+                    id: controllersButton
+                    readonly property var pads: app.helper?.controllers || []
+                    readonly property var levels: pads.map(pad => pad.battery).filter(level => level >= 0 && level <= 3)
+                    visible: app.hasControllersPage && app.route !== "controllers"
+                    icon: "art/gamepad.svg"; text: qsTr("Controllers"); compact: bar.compact
+                    onClicked: app.go("controllers")
+                    Label { visible: controllersButton.pads.length > 0; anchors.verticalCenter: parent.verticalCenter; text: controllersButton.pads.length; font.weight: Font.DemiBold; color: controllersButton.ink }
+                    Battery { anchors.verticalCenter: parent.verticalCenter; level: controllersButton.levels.length ? Math.min(...controllersButton.levels) : -1; ink: controllersButton.lit ? Theme.accentText : Theme.secondary }
+                }
+                Pill { id: settingsButton; visible: app.route !== "settings"; icon: "art/settings.svg"; text: qsTr("Settings"); compact: bar.compact; onClicked: app.openSettings() }
+                Pill { id: pluginButton; icon: "art/plugin.svg"; text: qsTr("Plugins"); compact: bar.compact; onClicked: backend.plugins.showSettings() }
+                Label {
+                    id: clock
+                    anchors.verticalCenter: parent.verticalCenter
+                    leftPadding: 16
+                    font.pixelSize: 28; color: Theme.secondary
+                    function tell() { text = new Date().toLocaleTimeString(Qt.locale(), Locale.ShortFormat); }
+                    Timer { interval: 5000; repeat: true; triggeredOnStart: true; running: app.visible; onTriggered: clock.tell() }
+                }
             }
         }
 
         Item {
             id: page
             anchors { left: parent.left; right: parent.right; top: top.bottom; bottom: foot.top }
-            Keys.onUpPressed: (app.route === "pcs" ? addButton : app.route === "games" ? settingsButton : pluginButton).forceActiveFocus()
+            Keys.onUpPressed: top.enter()
+            ControllersPage {
+                id: controllersPage
+                objectName: "controllersPage"
+                visible: app.route === "controllers"
+                x: scene.side - 24; width: parent.width - 2 * x; height: parent.height
+                helper: app.helper; rules: store.values(app.pads)
+                onLeftTop: top.enter()
+            }
 
             CardGrid {
                 id: pcGrid
@@ -416,6 +493,7 @@ Window {
                 visible: app.route === "pcs"
                 x: scene.side - bleed; width: parent.width - 2 * x; height: parent.height
                 cardWidth: 312; cardHeight: 354; gap: 46
+                hint: currentIndex >= 0 && currentIndex < pcs.count ? ({paired: qsTr("Open"), candidate: qsTr("Pair"), unverified: qsTr("Pair")})[pcs.get(currentIndex).status] || qsTr("Select") : ""
                 model: pcs
                 onActivated: index => app.openPc(pcs.get(index).endpoint)
                 onOptionsRequested: index => app.pcMenu(pcs.get(index).endpoint)
@@ -424,7 +502,8 @@ Window {
                     required property string label
                     required property string status
                     grid: pcGrid
-                    PcCard { name: pcCell.label; status: pcCell.status; picked: pcCell.picked }
+                    required property string endpoint
+                    PcCard { name: pcCell.label; address: pcCell.endpoint; status: pcCell.status; picked: pcCell.picked }
                 }
             }
             Column {
@@ -441,6 +520,7 @@ Window {
                 visible: app.route === "games"
                 x: scene.side - bleed; width: parent.width - 2 * x; height: parent.height
                 below: 44
+                hint: currentIndex >= 0 && currentIndex < library.count && library.get(currentIndex).appid === app.runningId ? qsTr("Open") : qsTr("Play")
                 model: library
                 onActivated: index => { const id = library.get(index).appid; id === app.runningId ? app.gameMenu(index) : app.play(id); }
                 onOptionsRequested: index => app.gameMenu(index)
@@ -465,6 +545,8 @@ Window {
             ListView {
                 id: settingsList
                 objectName: "settingsList"
+                readonly property Item ringItem: currentItem
+                readonly property string hint: qsTr("Change")
                 visible: app.route === "settings"
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: 24; width: Math.min(1100, parent.width - 2 * scene.side); height: parent.height - 24
@@ -491,7 +573,6 @@ Window {
                     readonly property bool picked: ListView.isCurrentItem && settingsList.activeFocus
                     width: settingsList.width; height: 72; radius: 19
                     color: picked ? Theme.raised : "transparent"
-                    border.width: picked ? 3 : 0; border.color: Theme.accent
                     MouseArea { anchors.fill: parent; onClicked: { settingsList.currentIndex = setting.index; settingsList.forceActiveFocus(); } }
                     Label { x: 28; anchors.verticalCenter: parent.verticalCenter; text: setting.row.label; font.pixelSize: 28; opacity: setting.row.off ? 0.5 : 1 }
                     Row {
@@ -528,13 +609,14 @@ Window {
                 spacing: 32
                 opacity: Tsuki.LauncherNavigation.pointer || starting.visible ? 0 : 1
                 Behavior on opacity { NumberAnimation { duration: Theme.normal } }
-                Hint { action: "confirm"; swapped: options.swapPad; text: hints.menu || top.activeFocus ? qsTr("Select") : app.route === "pcs" ? qsTr("Open") : app.route === "games" ? qsTr("Play") : qsTr("Change") }
-                Hint { action: "options"; swapped: options.swapPad; visible: !hints.menu && app.route !== "settings" && !top.activeFocus; text: qsTr("Options") }
+                Hint { action: "confirm"; swapped: options.swapPad; text: app.held?.hint || qsTr("Select") }
+                Hint { action: "options"; swapped: options.swapPad; visible: !hints.menu && (app.held === pcGrid.view || app.held === gameGrid.view); text: qsTr("Options") }
                 Hint { action: "done"; swapped: options.swapPad; visible: !hints.menu && app.route !== "settings"; text: qsTr("Settings") }
-                Hint { action: "back"; swapped: options.swapPad; text: hints.menu ? qsTr("Close") : app.route === "pcs" ? qsTr("Exit") : qsTr("Back") }
+                Hint { action: "back"; swapped: options.swapPad; text: hints.menu ? qsTr("Close") : app.trail.length > 1 ? qsTr("Back") : qsTr("Exit") }
             }
         }
 
+        FocusRing { holder: app.held; on: !Tsuki.LauncherNavigation.pointer }
         Sheet { id: sheet; objectName: "sheet"; onVisibleChanged: if (!visible) Qt.callLater(app.focusPage) }
         Keypad {
             id: keypad
@@ -556,7 +638,7 @@ Window {
             function show(game, text) { name = game.name; art = game.boxart || ""; stage = text; warning = ""; stopping = false; visible = true; forceActiveFocus(); }
             Keys.onEscapePressed: if (app.task === "stream" && !stopping) { stopping = true; stage = qsTr("Stopping..."); backend.disconnectLocal(); }
             MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
-            Backdrop { anchors.fill: parent; art: starting.art }
+            Backdrop { anchors.fill: parent; helped: native.status === Loader.Ready; unit: scene.unit; art: starting.art }
             Column {
                 anchors.centerIn: parent
                 width: parent.width - 4 * scene.side

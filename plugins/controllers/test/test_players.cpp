@@ -51,6 +51,18 @@ int main() {
     check(p.device(0) == 3 && p.count == 1, "leaving out one kind");
   }
   {
+    Players p; p.listed = {"xbox", "nintendo", "gone"};
+    p.update({sony, nintendo, xbox});
+    check(p.device(0) == 1 && p.device(1) == 5 && p.device(2) == 3, "the Gamepad UI's order goes first, and others follow");
+    Players q; q.listed = {"nintendo"}; q.off = {"sony"};
+    q.update({xbox, sony, nintendo});
+    check(q.count == 2 && q.device(0) == 5 && q.device(1) == 1 && q.leftOut({xbox, sony, nintendo}, 3), "a controller turned off there stays out");
+    q.leaveOut = Players::SpareXbox;
+    q = Players(); q.off = {"sony"}; q.leaveOut = Players::SpareXbox;
+    q.update({xbox, sony});
+    check(q.count == 1 && q.device(0) == 1, "and doesn't count as another controller");
+  }
+  {
     Players p; p.merge = true;
     p.update({pad(1, XboxPad, "xbox", 0x1000, 30000, 0), pad(3, PlayStationPad, "sony", 0x2000, 3000, -4000)});
     check(p.count == 1 && p.out[0].state.buttons == 0x3000, "merged buttons add up");

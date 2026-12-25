@@ -48,7 +48,9 @@ foreach(name stick-merge steam-controller players controllers menu-card menu-pag
     set(arguments stream 10.0.0.5 42 --launch --bitrate=80000 --presentation=borderless,1,1 --vrr=0 --pad=0,0,0,1)
   endif()
   add_test(NAME ${name} COMMAND ${name}-test ${arguments})
-  set_tests_properties(${name} PROPERTIES TIMEOUT 60 ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${SDL2_LIBRARY_DIRS}/../bin")
+  set_tests_properties(${name} PROPERTIES TIMEOUT 60 ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${SDL2_LIBRARY_DIRS}/../bin"
+    # Only made-up controllers. A real one would change the results, or rumble.
+    ENVIRONMENT "SDL_XINPUT_ENABLED=0;SDL_DIRECTINPUT_ENABLED=0;SDL_JOYSTICK_HIDAPI=0;SDL_JOYSTICK_RAWINPUT=0;SDL_JOYSTICK_WGI=0")
 endforeach()
 # Both write down what they ask of the stand-in for moonlight-7.exe
 set_tests_properties(menu-pages menu PROPERTIES RESOURCE_LOCK fake-moonlight)

@@ -33,14 +33,14 @@ public:
   static constexpr int MAX = 16;
   Order order = OthersBeforeXbox;
   LeaveOut leaveOut = Nobody;
+  std::vector<std::string> listed, off; // from the Gamepad UI's Controllers page, by key
   bool merge = false; // every controller plays as player one
 
   void update(const std::vector<Pad> &all) {
     std::vector<const Pad *> pads = wanted(all);
     for (Slot &slot : slots)
       if (slot.device && !find(pads, slot.device)) slot.device = 0; // keeps its key, so the controller can come back to it
-    if (order == OthersBeforeXbox)
-      std::stable_sort(pads.begin(), pads.end(), [](const Pad *a, const Pad *b) { return rank(a) > rank(b); });
+    std::stable_sort(pads.begin(), pads.end(), [this](const Pad *a, const Pad *b) { return place(*a) < place(*b); });
     for (const Pad *pad : pads) {
       if (slotOf(pad->device) >= 0 || (order == FirstPressed && !inUse(pad->state))) continue;
       const int i = seat(*pad);
@@ -56,6 +56,13 @@ public:
       if (pad) { out[i].state = pad->state; count = i + 1; }
     }
   }
+  // Lower goes first when several controllers join at once
+  size_t place(const Pad &pad) const {
+    if (order == FirstPressed) return 0;
+    const size_t at = size_t(std::find(listed.begin(), listed.end(), pad.key) - listed.begin());
+    return at < listed.size() || order == FirstConnected || rank(&pad) ? at : at + 1;
+  }
+  bool leftOut(const std::vector<Pad> &all, uint32_t device) const { return !find(wanted(all), device); }
   // The controller behind this player, or 0. Merged, it is the one last used.
   uint32_t device(int player) const {
     return merge ? (player == 0 ? lead : 0) : player >= 0 && player < MAX ? slots[player].device : 0;
@@ -83,12 +90,13 @@ private:
     return -1;
   }
   std::vector<const Pad *> wanted(const std::vector<Pad> &all) const {
-    const bool other = std::any_of(all.begin(), all.end(), [](const Pad &p) { return p.family != XboxPad; });
+    const bool other = std::any_of(all.begin(), all.end(), [&](const Pad &p) { return p.family != XboxPad && std::find(off.begin(), off.end(), p.key) == off.end(); });
     std::vector<const Pad *> pads;
     for (const Pad &p : all) {
       const bool out = (p.family == XboxPad && (leaveOut == AllXbox || (leaveOut == SpareXbox && other))) ||
                        (p.family == PlayStationPad && leaveOut == AllPlayStation) ||
-                       (p.family == NintendoPad && leaveOut == AllNintendo);
+                       (p.family == NintendoPad && leaveOut == AllNintendo) ||
+                       std::find(off.begin(), off.end(), p.key) != off.end();
       if (!out) pads.push_back(&p);
     }
     return pads;

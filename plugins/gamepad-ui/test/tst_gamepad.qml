@@ -39,12 +39,19 @@ TestCase {
     // What Tsuki's program does with a controller button
     function pad(...buttons) {
         for (const button of buttons) {
-            const key = win.routePadButton("xbox", button);
+            const key = win.helper?.readsControllers ? win.padKey("xbox", button) : win.routePadButton("xbox", button);
             if (key) keyClick(key);
             wait(0);
         }
     }
     function item(name) { return findChild(win.contentItem, name); }
+    // Uses the made-up helper, which reads two controllers
+    function hands() {
+        services.keys = key => keyClick(key);
+        win.helper = services.hands;
+        tryVerify(() => backend.plugins.loaded);
+        return services.hands;
+    }
     function games() {
         return [{appid: "1", name: "Desktop", running: false, boxart: ""}, {appid: "2", name: "Night Signal", running: false, boxart: ""},
                 {appid: "3", name: "Orbit Relay", running: false, boxart: ""}, {appid: "4", name: "Driftline", running: false, boxart: ""}];
@@ -195,6 +202,103 @@ TestCase {
         backend.done(true);
         compare(win.task, "stream", "the chosen game starts with the PC");
         compare(backend.lastArgs[0], "4");
+    }
+    function test_controllers() {
+        compare(win.hasControllersPage, false, "no page before the plugin is known");
+        const pads = hands();
+        verify(win.hasControllersPage);
+        compare(win.routePadButton("xbox", "south"), 0, "Tsuki's controller buttons would come twice");
+        verify(pads.active && !pads.released);
+        win.go("controllers");
+        const list = item("controllersPage").view;
+        verify(list.activeFocus);
+        compare(list.count, 2);
+        const says = () => pads.controllers.map(pad => pad.name.split(" ")[0] + " " + pad.player).join(", ");
+        pads.press("playstation", "south");
+        verify(backend.calls.includes("identify a"));
+        compare(list.hint, "Identify");
+        for (const b of ["right", "right"]) pads.press("playstation", b); // over the switch to the arrow down, since up can't be used
+        compare(item("controllersPage").column, 3);
+        pads.press("playstation", "south");
+        compare(says(), "Xbox 1, DualSense 2");
+        compare(list.currentIndex, 1, "focus goes along with the controller");
+        compare(item("controllersPage").column, 2, "on the button that still works");
+        pads.press("playstation", "left"); pads.press("playstation", "south");
+        compare(says(), "Xbox 1, DualSense 0");
+        compare(list.hint, "Turn on");
+        pads.press("playstation", "up"); pads.press("playstation", "left");
+        compare(item("controllersPage").column, 1, "a controller that can't rumble has no Identify");
+        pads.controllers = [pads.controllers[0]];
+        compare(list.count, 1);
+        pads.controllers = [];
+        compare(list.count, 0);
+        pads.press("playstation", "east");
+        compare(win.route, "pcs");
+        compare(win.trail.length, 1);
+    }
+    function test_helper_while_streaming() {
+        const pads = hands();
+        open();
+        tryVerify(() => item("gameGrid").activeFocus);
+        pads.press("xbox", "right"); pads.press("xbox", "right", true);
+        compare(item("gameGrid").currentIndex, 3, "holding a direction moves on");
+        pads.press("xbox", "south");
+        compare(win.task, "stream");
+        pads.press("xbox", "south");
+        verify(!backend.calls.includes("disconnect"));
+        pads.press("xbox", "east");
+        verify(backend.calls.includes("disconnect"), "B cancels a stream that is starting");
+        backend.streamConnected();
+        verify(pads.released && !pads.active, "the stream gets the controllers");
+        pads.press("xbox", "east");
+        backend.done(true);
+        verify(!pads.released);
+    }
+    function test_top_bar() {
+        open();
+        tryVerify(() => item("gameGrid").activeFocus);
+        compare(item("title").text.replace(/<[^>]*>/g, ""), "Computers  ›  Studio PC");
+        pad("up", "right");
+        pad("down");
+        verify(item("gameGrid").activeFocus);
+        compare(win.held.hint, "Play");
+        pad("up", "left", "left", "left", "left");
+        compare(win.held.hint, "Select");
+        pad("south");
+        compare(win.route, "pcs", "the button at the far left goes back");
+        keyClick(Qt.Key_F1);
+        verify(item("sheet").text.includes("Select"));
+        pad("down", "south");
+        verify(backend.calls.includes("setup guide"));
+    }
+    function test_backdrop() {
+        const backdrop = item("backdrop"), art = Qt.resolvedUrl("../../../../Tsuki/ui/windows/tests/covers/orbit-relay.svg").toString();
+        backdrop.art = art;
+        tryVerify(() => backdrop.front?.art === art);
+        tryVerify(() => backdrop.front.ready && backdrop.front.opacity > 0, 5000, "the picture shows");
+    }
+    function test_saving_plugin_settings() {
+        tryVerify(() => backend.plugins.loaded);
+        const store = win.plugins, scaler = "core.video-draw.xanderfrangos.scaler", menu = "core.video-draw.xanderfrangos.moonlight-menu";
+        verify(store.runs(scaler));
+        store.set(scaler, "upscaler", "MAKO");
+        store.set(scaler, "grain", "Light");
+        store.set(menu, "shortcut", "Hold Select");
+        compare(store.value(scaler, "upscaler"), "MAKO", "shows at once");
+        tryVerify(() => !store.waiting.length && !store.saving.length);
+        compare(backend.plugins.saves.length, 3);
+        compare(JSON.stringify(backend.plugins.saves[1]), JSON.stringify([scaler, {upscaler: "MAKO", grain: "Light"}]), "keeps what was saved before");
+        store.set(scaler, "upscaler", "FSR1");
+        tryCompare(backend.plugins, "busy", false);
+        tryVerify(() => !store.saving.length);
+        compare(JSON.stringify(backend.plugins.saves[3][1]), JSON.stringify({grain: "Light"}), "a default isn't kept");
+        backend.plugins.refuse = true;
+        store.set(scaler, "grain", "Strong");
+        tryVerify(() => win.note.includes("Something else"));
+        tryVerify(() => backend.calls.filter(c => c === "plugins state").length === 2, 1000, "reads again after a refusal");
+        compare(store.value(scaler, "grain"), "Light");
+        store.set(menu, "enabled", false);
+        verify(!store.runs(menu), "a plugin that is off isn't in the stream");
     }
     function test_settings() {
         online();

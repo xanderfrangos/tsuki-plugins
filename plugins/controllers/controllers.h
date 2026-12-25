@@ -4,6 +4,7 @@
 #include "menu.h"
 #include "players.h"
 #include "sdl_pads.h"
+#include "shared_files.h"
 #include "steam_pads.h"
 
 class Controllers {
@@ -17,6 +18,9 @@ public:
     players.leaveOut = is("leave_out", "Xbox, while another kind is connected") ? Players::SpareXbox : is("leave_out", "Xbox") ? Players::AllXbox :
                        is("leave_out", "PlayStation") ? Players::AllPlayStation : is("leave_out", "Nintendo") ? Players::AllNintendo : Players::Nobody;
     guide = !is("guide", "false");
+    const Json chosen = Json::parse(readFile(sharedFolder(programFolder()) + L"controllers.json"));
+    for (const auto &one : chosen["order"].members) players.listed.push_back(one.second.text);
+    for (const auto &one : chosen["off"].members) players.off.push_back(one.second.text);
     const bool steam = is("steam", "true");
     if (!sdl.open(steam)) return false;
     if (steam) {

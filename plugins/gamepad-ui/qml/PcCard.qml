@@ -3,6 +3,7 @@ import QtQuick
 Item {
     id: card
     property string name
+    property string address
     property string status
     property bool picked: false
     readonly property alias says: words.text
@@ -23,19 +24,25 @@ Item {
     Glow { on: card.picked; corner: 24 }
     Image {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 40; width: 132; height: 132
+        y: 36; width: 132; height: 132
         sourceSize: Qt.size(264, 264)
         source: card.status === "unavailable" ? "art/pc_offline.svg" :
                 card.status === "candidate" || card.status === "unverified" ? "art/pc_unpaired.svg" : "art/pc.svg"
     }
     Label {
-        x: 16; y: 218; width: parent.width - 32
+        x: 16; y: 200; width: parent.width - 32
         text: card.name; font.pixelSize: 28; font.weight: Font.DemiBold
+        horizontalAlignment: Text.AlignHCenter
+    }
+    Label {
+        x: 16; y: 238; width: parent.width - 32
+        visible: card.address !== card.name
+        text: card.address; font.pixelSize: 21; color: Theme.secondary
         horizontalAlignment: Text.AlignHCenter
     }
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 280; width: words.implicitWidth + 70; height: 42; radius: 21
+        y: 284; width: words.implicitWidth + 70; height: 42; radius: 21
         color: card.picked ? Theme.background : Theme.raised
         Rectangle { x: 24; anchors.verticalCenter: parent.verticalCenter; width: 12; height: 12; radius: 6; color: card.kind[1] }
         Label { id: words; x: 46; anchors.verticalCenter: parent.verticalCenter; text: card.kind[0]; font.pixelSize: 21; font.weight: Font.DemiBold }

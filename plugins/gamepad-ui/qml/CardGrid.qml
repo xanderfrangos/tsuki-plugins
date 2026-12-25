@@ -8,6 +8,7 @@ FocusScope {
     property real cardHeight: 360
     property real gap: 30
     property real below: 0 // room under each card
+    property string hint
     property alias model: grid.model
     property alias delegate: grid.delegate
     property alias currentIndex: grid.currentIndex
@@ -27,6 +28,7 @@ FocusScope {
     }
     GridView {
         id: grid
+        readonly property string hint: root.hint
         focus: true
         x: root.bleed
         width: root.columns * cellWidth + 1; height: parent.height

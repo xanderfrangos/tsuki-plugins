@@ -4,6 +4,7 @@
 #include <SDL.h>
 #include <memory>
 #include <vector>
+#include "pad_identity.h"
 #include "players.h"
 #include "provider_extensions.h"
 
@@ -108,6 +109,7 @@ public:
   void rumbleTriggers(uint32_t device, uint16_t left, uint16_t right) {
     if (Controller *c = by(device)) SDL_GameControllerRumbleTriggers(c->handle, left, right, 30000);
   }
+  SDL_GameController *handle(uint32_t device) { Controller *c = by(device); return c ? c->handle : nullptr; }
   void stop(uint32_t device) { if (Controller *c = by(device)) stop(*c); }
 
 private:
@@ -153,11 +155,14 @@ private:
     c->handle = h; c->id = id;
     c->pad.device = uint32_t(id) * 2 + 1; // odd here, even for Steam Controllers
     c->pad.family = family(h);
-    const char *name = SDL_GameControllerName(h), *serial = SDL_GameControllerGetSerial(h);
+    const char *name = SDL_GameControllerName(h);
     c->pad.name = name ? name : "Controller";
-    char guid[33];
-    SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(SDL_GameControllerGetJoystick(h)), guid, sizeof(guid));
-    c->pad.key = std::string(guid) + "/" + (serial ? serial : "");
+    // Windows calls some "Controller (Name)", and SDL takes off the first word
+    std::string &n = c->pad.name;
+    if (n.size() > 2 && n.front() == '(' && n.back() == ')') n = n.substr(1, n.size() - 2);
+    const std::string key = padIdentity(h);
+    c->pad.key = key;
+    for (int n = 2; std::any_of(pads.begin(), pads.end(), [&](const auto &p) { return p->pad.key == c->pad.key; }); ++n) c->pad.key = key + "#" + std::to_string(n);
     if (SDL_GameControllerHasRumble(h)) c->can |= CAN_RUMBLE;
     if (SDL_GameControllerHasRumbleTriggers(h)) c->can |= CAN_RUMBLE_TRIGGERS;
     if (c->pad.family == PlayStationPad && SDL_GameControllerGetNumTouchpads(h) > 0) c->can |= HAS_TOUCHPAD;

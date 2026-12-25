@@ -21,29 +21,7 @@ Item {
         property bool idle: true
         property bool exiting: false
         property var calibration: null
-        property var plugins: QtObject {
-            property var settingsPages: []
-            property var installed: []
-            property var available: []
-            property var repositories: []
-            property var providers: []
-            property var choices: []
-            property bool busy: false
-            property bool loaded: false
-            property bool ok: true
-            property string action: ""
-            property string target: ""
-            property string message: ""
-            property string code: ""
-            property string phase: ""
-            property int percent: -1
-            property var preview: ({})
-            property int opened: 0
-            signal changed
-            function showSettings() { ++opened; }
-            function run() {}
-            function cancel() {}
-        }
+        property var plugins: MockPlugins { onAsked: what => client.log(what) }
         property var activePluginIds: []
         property var activePluginNames: []
         property var activePluginRevisions: ({})
@@ -89,6 +67,34 @@ Item {
         function cancelPair() { log("cancel pair"); }
         function reducedMotion() { return false; }
     }
+    // Stands in for the native helper, with two controllers
+    component Hands: QtObject {
+        property bool active: false
+        property bool released: false
+        property bool readsControllers: true
+        property var rules: ({})
+        property var controllers: [
+            {id: "a", name: "DualSense Wireless Controller", family: "playstation", details: "Bluetooth · VID 054C · PID 0CE6", enabled: true, leftOut: false, player: 1, canMoveUp: false, canMoveDown: true, canIdentify: true, battery: 1},
+            {id: "b", name: "Xbox Wireless Controller", family: "xbox", details: "USB · VID 045E · PID 0B12", enabled: true, leftOut: false, player: 2, canMoveUp: true, canMoveDown: false, canIdentify: false, battery: 4}]
+        property var files: ({})
+        property var told: null
+        property var wants: ({})
+        signal pressed(string family, string button, bool repeat)
+        signal used(string id)
+        function press(family, button, again) { pressed(family, button, again === true); }
+        function send(window, key, repeat) { client.log("key " + key + (repeat ? " again" : "")); mocks.keys(key); }
+        function identify(id) { client.log("identify " + id); }
+        function number() { let n = 0; controllers = controllers.map((pad, i) => Object.assign({}, pad, {player: pad.enabled ? ++n : 0, canMoveUp: i > 0, canMoveDown: i + 1 < controllers.length})); }
+        function setEnabled(id, on) { controllers = controllers.map(pad => pad.id === id ? Object.assign({}, pad, {enabled: on}) : pad); number(); }
+        function move(id, by) { const list = controllers.slice(), at = list.findIndex(pad => pad.id === id); list.splice(at + by, 0, list.splice(at, 1)[0]); controllers = list; number(); }
+        function load(name) { return files[name] || ({}); }
+        function save(name, what) { files[name] = JSON.parse(JSON.stringify(what)); return true; }
+        function announce(stream) { told = stream; }
+        function answer() { const w = wants; wants = {}; return w; }
+    }
+    property var keys: key => {}
+    readonly property alias hands: held
+    Hands { id: held }
     QtObject { id: finder; signal candidate(string endpoint, string name); signal finished; function scan() {} function stop() {} }
     QtObject {
         id: covers
@@ -116,6 +122,6 @@ Item {
         property bool notifyPrereleases: false
         property string channel: "stable"
         function check() {}
-        function download() {}
+        function openSetupGuide() { client.log("setup guide"); }
     }
 }

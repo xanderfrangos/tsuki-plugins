@@ -12,7 +12,7 @@ if (!(Test-Path "$copy\moonlight-7.exe")) { & "$PSScriptRoot\test-copy.ps1" | Ou
 # The one that measures the graphics card runs alone. The rest don't use the
 # test copy, so they run while the plugins are loaded there.
 $ctest = "$Msys2\ucrt64\bin\ctest.exe"
-$programs = { param($ctest, $folder, $pick) & $ctest --test-dir $folder -j 8 --output-on-failure @pick | Where-Object { $_ -match 'Passed|Failed|FAILED|tests passed' }; "exit $LASTEXITCODE" }
+$programs = { param($ctest, $folder, $pick) & $ctest --test-dir $folder -j 8 --output-on-failure @pick 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match 'Passed|Failed|FAILED|tests passed' }; "exit $LASTEXITCODE" }
 $first = & $programs $ctest "$PSScriptRoot\build\cmake" @('-R', '^scaler-cost$')
 $rest = Start-ThreadJob $programs -ArgumentList $ctest, "$PSScriptRoot\build\cmake", @('-E', '^scaler-cost$')
 
@@ -45,6 +45,13 @@ try {
             if (!$ok) { $failed += $ids.id }
             & pwsh -NoProfile -File "$PSScriptRoot\plugins\$name\test\run.ps1" -Qt $Qt -Tsuki (Resolve-Path $Tsuki) | Where-Object { $_ -match 'FAIL|Totals' }
             if ($LASTEXITCODE) { $failed += "$name tests" }
+            $helper = "$PSScriptRoot\build\cmake\plugins\$name\helper\helper-test.exe"
+            if (Test-Path $helper) {
+                $path = $env:PATH; $env:PATH = "$Qt\bin;$path"
+                & $helper "$PSScriptRoot\build\plugins\$name\qml" $copy | Where-Object { $_ -match 'FAILED|checks' }
+                if ($LASTEXITCODE) { $failed += "$name helper" }
+                $env:PATH = $path
+            }
         }
         # Checks that need the plugin inside a running Tsuki
         foreach ($script in Get-ChildItem "$PSScriptRoot\plugins\$name\test\worker.py" -ErrorAction SilentlyContinue) {

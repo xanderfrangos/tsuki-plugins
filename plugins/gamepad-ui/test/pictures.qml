@@ -18,8 +18,8 @@ TestCase {
         Gamepad.Main { id: main; startFullScreen: false; width: 1600; height: 900; flags: Qt.FramelessWindowHint; cliRequest: ({}); launcherPreferences: services.prefs; launcherUpdates: services.updates }
       }
     }
-    function key(button) { win.requestActivate(); tryCompare(win, "active", true); keyClick(win.routePadButton("playstation", button)); }
-    function shot(name) { wait(900); grabImage(win.contentItem).save("gamepad-" + name + ".png"); }
+    function key(button) { win.requestActivate(); tryCompare(win, "active", true); keyClick(win.padKey("playstation", button)); }
+    function shot(name) { wait(600); grabImage(win.contentItem).save("gamepad-" + name + ".png"); }
     function test_pictures() {
         mocks = createTemporaryObject(launcher, test);
         win = mocks.window;
@@ -42,6 +42,14 @@ TestCase {
         key("west");
         shot("options");
         key("east");
+        win.helper = mocks.hands;
+        tryVerify(() => win.hasControllersPage);
+        win.go("controllers");
+        key("down");
+        shot("controllers");
+        key("up"); key("up");
+        shot("top-bar");
+        key("down"); key("east");
         key("north");
         for (let i = 0; i < 3; ++i) key("down");
         shot("settings");

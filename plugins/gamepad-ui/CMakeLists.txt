@@ -32,4 +32,17 @@ add_custom_command(OUTPUT "${rcc}" DEPENDS ${sources} "${scene}/scene.qrc" "${CM
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/launcher-ui.json" "${out}/launcher-ui.json"
   COMMAND "${QT_RCC}" --binary scene.qrc -o "${rcc}"
   WORKING_DIRECTORY "${scene}" COMMENT "Packing core.launcher-ui.xanderfrangos.gamepad.rcc" VERBATIM)
-add_custom_target(gamepad-ui ALL DEPENDS "${rcc}")
+# The native half needs the same compiler as Tsuki's Qt. Without it, the launcher still works.
+execute_process(COMMAND "$ENV{ProgramFiles\(x86\)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+  OUTPUT_VARIABLE vs ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(vs)
+  set(helper "${out}/qml/XanderFrangos/Gamepad/xanderfrangos-gamepad.dll")
+  file(GLOB_RECURSE native CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/helper/*")
+  add_custom_command(OUTPUT "${helper}" DEPENDS ${native} "${CMAKE_SOURCE_DIR}/plugins/controllers/players.h" "${CMAKE_SOURCE_DIR}/plugins/controllers/sdl_pads.h"
+      "${CMAKE_SOURCE_DIR}/common/pad_identity.h" "${CMAKE_SOURCE_DIR}/common/shared_files.h"
+    COMMAND pwsh -NoProfile -File "${CMAKE_CURRENT_SOURCE_DIR}/helper/build.ps1" -Qt "${QT}" -Tsuki "${TSUKI}" -Msys2 "${SDL2_LIBRARY_DIRS}/../.." -Work "${CMAKE_CURRENT_BINARY_DIR}/helper" -Out "${out}/qml/XanderFrangos/Gamepad"
+    COMMENT "Building the Gamepad UI's helper" VERBATIM)
+else()
+  message(STATUS "Visual Studio's C++ tools were not found, so gamepad-ui is built without its helper")
+endif()
+add_custom_target(gamepad-ui ALL DEPENDS "${rcc}" ${helper})
