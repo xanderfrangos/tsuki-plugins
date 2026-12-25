@@ -1,16 +1,22 @@
 #!/bin/bash
-# Adds the Gamepad UI to a Tsuki AppImage, or removes it. The AppImage isn't changed.
+# Adds the Gamepad UI, Timestamp Pacing and the Audio Buffer to a Tsuki AppImage,
+# or removes them. The AppImage isn't changed.
 # Everything goes into one folder, which Tsuki uses while Steam's launch options name it.
 #   bash install.sh Tsuki.AppImage                        install or update
 #   bash install.sh Tsuki.AppImage --without-controllers  keep Tsuki's controller input
+#                                  --without-pacing       keep Tsuki's frame smoothing part
+#                                  --without-audio        keep Tsuki's sound output
 #   bash install.sh --remove
 set -euo pipefail
 from=$(cd "$(dirname "$0")" && pwd)
 to=${XDG_DATA_HOME:-$HOME/.local/share}/tsuki-plugins
-image=; pads=1; remove=
+image=; remove=; parts="core.launcher-ui client.input client.frame-repair client.audio"
+without() { parts=$(printf '%s' " $parts " | sed "s/ $1 / /; s/^ //; s/ \$//"); }
 for word in "$@"; do
   case $word in
-    --without-controllers) pads= ;;
+    --without-controllers) without client.input ;;
+    --without-pacing) without client.frame-repair ;;
+    --without-audio) without client.audio ;;
     --remove) remove=1 ;;
     -*) echo "Unknown option $word"; exit 2 ;;
     *) image=$(realpath -- "$word") ;;
@@ -32,13 +38,15 @@ cp -r "$from/feed" "$to/feed"
 cp -r "$from/qml" "$to/qml.new"
 key=$(cat "$from/key.txt")
 {
-  printf '{"core.launcher-ui": {"repository": "%s/feed/core.launcher-ui", "key": "%s"}' "$to" "$key"
-  [ -z "$pads" ] || printf ',\n "client.input": {"native": true, "repository": "%s/feed/client.input", "key": "%s"}' "$to" "$key"
+  between='{'
+  for part in $parts; do
+    printf '%s"%s": {%s"repository": "%s/feed/%s", "key": "%s"}' "$between" "$part" "$([ "$part" != client.input ] || echo '"native": true, ')" "$to" "$part" "$key"
+    between=$',\n '
+  done
   echo '}'
 } >"$to/modules.json"
 export STREAMING_MODULES=$to/modules.json
-"$image" --backend modules update core.launcher-ui
-[ -z "$pads" ] || "$image" --backend modules update client.input
+for part in $parts; do "$image" --backend modules update "$part"; done
 rm -rf -- "$to/qml"; mv -- "$to/qml.new" "$to/qml"
 rm -rf -- "$to/feed" # Tsuki made its copy
 

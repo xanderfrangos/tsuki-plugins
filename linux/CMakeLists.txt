@@ -1,4 +1,4 @@
-# The Gamepad UI for Linux, and the controller half of the Controllers plugin.
+# The Gamepad UI for Linux, and the plugins that take the place of a part of Tsuki.
 # build.sh calls this. It has to be built with the Qt that is in Tsuki's AppImage.
 cmake_minimum_required(VERSION 3.20)
 project(tsuki_plugins_linux LANGUAGES CXX ASM)
@@ -63,7 +63,32 @@ target_link_libraries(controllers PRIVATE PkgConfig::SDL2)
 target_link_options(controllers PRIVATE -Wl,-z,defs)
 set_target_properties(controllers PROPERTIES PREFIX "" AUTOMOC OFF LIBRARY_OUTPUT_DIRECTORY "${OUT}" SKIP_BUILD_RPATH ON)
 
+# Timestamp Pacing and the Audio Buffer, which also take the place of a part of Tsuki
+set(timing "${root}/plugins/timestamp-pacing")
+set(sound "${root}/plugins/audio-buffer")
+add_library(timestamp MODULE "${timing}/linux.cpp")
+target_include_directories(timestamp PRIVATE "${timing}/fork" "${root}/common" "${TSUKI}/sdk/client/include")
+target_link_libraries(timestamp PRIVATE ${CMAKE_DL_LIBS})
+add_library(audio MODULE "${sound}/plugin.cpp")
+target_include_directories(audio PRIVATE "${root}/common" "${TSUKI}/sdk/client/include" ${SDL2_INCLUDE_DIRS})
+target_link_libraries(audio PRIVATE PkgConfig::SDL2)
+foreach(part timestamp audio)
+  target_link_options(${part} PRIVATE -Wl,-z,defs)
+  set_target_properties(${part} PROPERTIES PREFIX "" AUTOMOC OFF LIBRARY_OUTPUT_DIRECTORY "${OUT}" SKIP_BUILD_RPATH ON)
+endforeach()
+
 # Tests
+add_executable(timestamp-policy-test "${timing}/test/tst_timestamppacing.cpp")
+target_include_directories(timestamp-policy-test PRIVATE "${timing}/fork")
+add_executable(timestamp-linux-test "${timing}/test/test_linux.cpp")
+target_include_directories(timestamp-linux-test PRIVATE "${timing}" "${timing}/fork")
+target_link_libraries(timestamp-linux-test PRIVATE ${CMAKE_DL_LIBS})
+add_executable(audio-buffer-test "${sound}/test/test_buffer.cpp")
+target_include_directories(audio-buffer-test PRIVATE "${sound}")
+add_executable(display-probe "${timing}/test/display_probe.cpp") # run by hand on a device
+target_include_directories(display-probe PRIVATE "${timing}")
+target_link_libraries(display-probe PRIVATE ${CMAKE_DL_LIBS})
+set_target_properties(display-probe PROPERTIES AUTOMOC OFF)
 add_executable(players-test "${pads}/test/test_players.cpp")
 add_executable(stick-merge-test "${pads}/fork/tests/input/tst_gamepadstickmerge.cpp")
 add_executable(steam-controller-test "${pads}/fork/tests/steamcontroller/tst_steamcontroller.cpp" ${driver} "${steam}/steamcontrollerhost.cpp")
@@ -79,7 +104,7 @@ target_include_directories(helper-test PRIVATE ${SDL2_INCLUDE_DIRS})
 target_compile_definitions(helper-test PRIVATE SDL_MAIN_HANDLED QT_NO_KEYWORDS)
 target_link_libraries(helper-test PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick PkgConfig::SDL2)
 add_dependencies(helper-test xanderfrangos-gamepad)
-foreach(name players stick-merge steam-controller controllers helper)
+foreach(name players stick-merge steam-controller controllers helper timestamp-policy timestamp-linux audio-buffer)
   set_target_properties(${name}-test PROPERTIES AUTOMOC OFF)
   target_include_directories(${name}-test PRIVATE "${root}/common" "${pads}" "${TSUKI}/sdk/client/include")
   set(arguments)

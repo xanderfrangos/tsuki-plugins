@@ -76,7 +76,7 @@ Window {
     readonly property alias plugins: store
     // The control with focus. In a list that is the list, not the row.
     readonly property Item held: { let item = activeFocusItem; while (item && item.hint === undefined) item = item.parent; return item; }
-    PluginStore { id: store; manager: backend.plugins; onFailed: why => app.note = why }
+    PluginStore { id: store; manager: backend.plugins; helper: app.helper; onFailed: why => app.note = why }
     onActiveChanged: if (active) store.load()
 
     // PCs

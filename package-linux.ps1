@@ -1,4 +1,4 @@
-# Builds the Gamepad UI for Tsuki's AppImage in WSL, tests it and signs it.
+# Builds the Gamepad UI and the plugins for Tsuki's AppImage in WSL, tests them and signs them.
 # The result is build\linux\tsuki-plugins, and the same as a .tar.gz. linux\install.sh explains the rest.
 #   .\new-signing-key.ps1     once, before the first package
 #   .\package-linux.ps1
@@ -25,7 +25,8 @@ $version = "100.$($now.ToString('yyyyMMdd')).$([int]$now.ToString('HHmmss'))"
 $target = 'x86_64-unknown-linux-gnu'
 & $Python -B "$parts\pack-input.py" "$parts\input.bin" --controller "$parts\controllers.so"
 if ($LASTEXITCODE) { throw 'Could not pack the controller input' }
-foreach ($one in @('core.launcher-ui', 'launcher-ui/1', 'launcher.rcc'), @('client.input', 'client-input/1', 'input.bin')) {
+foreach ($one in @('core.launcher-ui', 'launcher-ui/1', 'launcher.rcc'), @('client.input', 'client-input/1', 'input.bin'),
+    @('client.frame-repair', 'video-repair/1', 'timestamp.so'), @('client.audio', 'audio-output/1', 'audio.so')) {
     & $Python -B "$parts\publish.py" "$package\feed\$($one[0])" $Key "$parts\$($one[2])" $one[0] $one[1] $target $version
     if ($LASTEXITCODE) { throw "Could not sign $($one[0])" }
 }

@@ -11,7 +11,26 @@ QtObject {
     property var asking: null
     signal failed(string why)
 
-    function page(id) { return manager.settingsPages.find(page => page.id === id) || null; }
+    // On Linux our plugins take the place of parts that Tsuki has no settings page
+    // for. Their settings are in a file of the native half.
+    property var helper: null
+    property bool linux: Qt.platform.os === "linux"
+    property var kept: ({}) // {id: {key: value}}
+    onHelperChanged: kept = linux && helper ? helper.load("settings") : ({})
+    readonly property OwnParts parts: OwnParts {}
+    readonly property var own: !linux || !helper ? [] : parts.pages.filter(p => ours(p.takes)).map(p => {
+        const config = {};
+        for (const s of p.settings) config[s.key] = kept[p.id]?.[s.key] ?? s.default;
+        return Object.assign({config: config, overridden: Object.keys(kept[p.id] || {}), revision: "", invalid: false}, p);
+    })
+    function page(id) { return own.find(page => page.id === id) || manager.settingsPages.find(page => page.id === id) || null; }
+    function ours(id) { return (manager.providers || []).some(p => p.id === id && parseInt(p.version) >= 100); } // package-linux.ps1 numbers them that way
+    function keep(id, key, to) {
+        const all = JSON.parse(JSON.stringify(kept)), one = all[id] || {};
+        if (to === page(id).settings.find(s => s.key === key)?.default) delete one[key]; else one[key] = to;
+        all[id] = one;
+        if (helper.save("settings", all)) kept = all; else failed(qsTr("Could not save this."));
+    }
     // Installed and turned on. One that is off isn't part of a stream.
     function runs(id) { const p = page(id); return !!p && p.config.enabled !== false && value(id, "enabled") !== false; }
     function replaced(id) { return (manager.providers || []).some(p => p.id === id && p.packaged); } // one of Tsuki's built-in parts
@@ -22,6 +41,7 @@ QtObject {
     function values(id) { const p = page(id), all = {}; if (p) for (const s of p.settings) all[s.key] = value(id, s.key); return all; }
     function set(id, key, to) {
         if (!page(id) || value(id, key) === to) return;
+        if (own.some(page => page.id === id)) return keep(id, key, to);
         waiting = waiting.filter(one => one.id !== id || one.key !== key).concat([{id: id, key: key, value: to}]);
         next();
     }

@@ -18,10 +18,29 @@ lacks() { ! has "$1"; }
 run bash "$package/install.sh" "$image"; check $code "installs"
 run "${with[@]}" "$image" --smoke-test; { [ $code = 0 ] && lacks "without its helper|not installed|no longer has"; }; check $? "the launcher starts with its native half"
 run "${with[@]}" "$image" --backend plugins check-media; { [ $code = 0 ] && has "^core\.sdl-gamepad\s+controller-source/1"; }; check $? "Tsuki loads our controller input"
+{ has "^core\.opus-sdl\s+audio-output/1" && has "^core\.video-repair\.fsr3\s+video-repair/1" && lacks "can't be loaded"; }; check $? "our sound output and frame timing"
 run "${with[@]}" "$image" --backend plugins manage state; has '"id":"core\.sdl-gamepad"[^}]*"packaged":true'; check $? "and says so to the launcher"
 run bash "$package/install.sh" "$image"; { [ $code = 0 ] && has "already installed"; }; check $? "installing again changes nothing"
-# Open for real, where it reads controllers with SDL2 while Tsuki has SDL3 loaded
+# Tsuki's test clip with each half of the frame timing part, and its test tones.
+# Nothing is shown or heard: the picture and the sound go nowhere.
 (cd "$work" && "$image" --appimage-extract >/dev/null)
+backend=("$work/squashfs-root/AppRun" --backend)
+revision=$("${clean[@]}" "${with[@]}" "${backend[@]}" plugins manage state 2>/dev/null | python3 -c '
+import json, sys
+print(next(p["revision"] for p in json.load(sys.stdin)["state"]["settings"]["pages"] if p["id"] == "core.video-repair.fsr3"))')
+run "${with[@]}" "${backend[@]}" plugins manage save-settings core.video-repair.fsr3 "$revision" '{"enabled":true}'; { [ $code = 0 ] && has '"ok":true'; }; check $? "the frame timing part can be turned on"
+clip() { # <name> <settings.json>
+  mkdir -p "$work/$1/moonlight-7/xanderfrangos"; cp -r "$work/home/.local/share/moonlight-7/." "$work/$1/moonlight-7/" 2>/dev/null
+  echo "$2" >"$work/$1/moonlight-7/xanderfrangos/settings.json"
+  timeout 40 "${clean[@]}" "${with[@]}" XDG_DATA_HOME="$work/$1" SDL_VIDEODRIVER=offscreen "${backend[@]}" demo-video --presentation=borderless,1,1 >"$work/$1.log" 2>&1
+}
+clip paced '{"core.vrr.xanderfrangos.timestamp": {"pacing": true}}' & paced=$!
+clip smoothed '{}' & smoothed=$!
+"${clean[@]}" "${with[@]}" SDL_AUDIODRIVER=dummy "${backend[@]}" audio-fixture >"$work/sound.log" 2>&1; code=$?
+said=$(cat "$work/sound.log"); { [ $code = 0 ] && has "\[audio buffer\] dummy, 2 channels at 48000 Hz" && has "in total: .* 0 packets refused"; }; check $? "sound plays through our buffer"
+wait $paced; code=$?; said=$(cat "$work/paced.log"); { [ $code = 0 ] && has "\[timestamp\] pacing 60 FPS" && has "\[timestamp\] (59|60)\.[0-9] FPS source" && lacks "judder.*failed"; }; check $? "the test clip plays with Timestamp Pacing"
+wait $smoothed; code=$?; said=$(cat "$work/smoothed.log"); { [ $code = 0 ] && lacks "\[timestamp\]|bypassing|failed"; }; check $? "and with Tsuki's own frame smoothing while that is off"
+# Open for real, where it reads controllers with SDL2 while Tsuki has SDL3 loaded
 "${clean[@]}" "${with[@]}" "$work/squashfs-root/AppRun" >"$work/open.log" 2>&1 & pid=$!
 for _ in $(seq 40); do sleep 0.25; grep -q libSDL2 "/proc/$pid/maps" 2>/dev/null && break; done; sleep 1
 used=$(grep -oE "/[^ ]*/lib(SDL|Qt6)[^ ]*" "/proc/$pid/maps" | sort -u)
@@ -33,8 +52,8 @@ kill -KILL $pid 2>/dev/null; wait $pid 2>/dev/null
 f=$(find "$to/modules.installed/core.launcher-ui" -name '*.so' -size +100k); cp "$f" "$work/keep"; echo x >>"$f"
 run "${with[@]}" "$image" --smoke-test; { [ $code = 0 ] && lacks "Gamepad UI"; }; check $? "Tsuki's launcher takes over from a damaged file"
 cp "$work/keep" "$f"
-run bash "$package/install.sh" "$image" --without-controllers; check $code "installs without the controllers"
-run "${with[@]}" "$image" --backend plugins check-media; { [ $code = 0 ] && lacks "^core\.sdl-gamepad"; }; check $? "Tsuki keeps its controller input then"
+run bash "$package/install.sh" "$image" --without-controllers --without-pacing --without-audio; check $code "installs only the launcher"
+run "${with[@]}" "$image" --backend plugins manage state; { [ $code = 0 ] && [ "$(grep -oE '"version":"100\.2' <<<"$said" | wc -l)" = 1 ]; }; check $? "Tsuki keeps its own parts then"
 run "$image" --smoke-test; { [ $code = 0 ] && has "loaded core.launcher-ui" && lacks "Gamepad UI"; }; check $? "nothing changes without the launch options"
 run bash "$package/install.sh" --remove; { [ $code = 0 ] && [ ! -e "$to" ]; }; check $? "removes everything"
 said=; [ "$before" = "$(sha256sum <"$image")" ]; check $? "the AppImage is unchanged"

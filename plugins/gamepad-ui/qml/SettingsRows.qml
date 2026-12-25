@@ -35,6 +35,11 @@ QtObject {
     readonly property string pacingGraphs: "core.session-hooks.xanderfrangos.graphs"
     readonly property string menu: "core.video-draw.xanderfrangos.moonlight-menu"
     readonly property string repair: "core.video-repair.fsr3"
+    // On Linux these two share a part of Tsuki, which "enabled" turns on for either
+    readonly property bool shares: store.own.some(p => p.takes === repair)
+    readonly property bool smooths: store.value(repair, "enabled") === true && !(shares && store.value(timestamp, "pacing"))
+    readonly property bool paces: shares ? store.value(repair, "enabled") === true && store.value(timestamp, "pacing") : store.value(timestamp, "pacing") === true
+    function takeTurns(which, on) { store.set(timestamp, "pacing", on && which === timestamp); store.set(repair, "enabled", on); }
 
     function open(to) {
         scope = to; note = "";
@@ -122,7 +127,9 @@ QtObject {
             number("vrrHistory", qsTr("History"), qsTr("How much recent timing counts."), 10, 300, 10, v => qsTr("%1 seconds").arg(v), {title: qsTr("History in seconds")}),
             number("vrrTolerance", qsTr("Tolerance"), qsTr("How far off a frame may be before it counts as uneven."), 250, 2000, 250, v => fixed(v / 1000, 2) + " ms", {unit: 1000, title: qsTr("Tolerance in milliseconds")}),
             flag("vrrSmooth", qsTr("Smooth VRR timing"), qsTr("Evens out small changes in the game PC's frame timing. Can add a little delay.")));
-        if (all && store.page(repair)?.settings.some(s => s.key === "enabled"))
+        if (all && shares) rows.push(Object.assign(plugin(repair, null, ["enabled"])[0], {label: qsTr("FSR Frame Smoothing"), value: smooths, text: onOff(smooths), set: v => takeTurns(repair, v),
+            help: qsTr("Evens out microstuttering by moving frames that arrive early or late. Adds up to a frame of delay. Takes the place of Timestamp Pacing.")}));
+        else if (all && store.page(repair)?.settings.some(s => s.key === "enabled"))
             rows.push(...plugin(repair, {enabled: {label: qsTr("FSR Frame Smoothing"), help: linux ? qsTr("Evens out microstuttering by moving frames that arrive early or late. Adds up to a frame of delay.") : qsTr("Evens out microstuttering by moving frames that arrive early or late. Needs VRR and adds up to a frame of delay. Can't be used with upscalers and picture effects.")}}, ["enabled"]));
         for (const row of rows) if (!row.help.includes(again) && !row.plugin) row.help += " " + again;
         return rows;
@@ -144,6 +151,11 @@ QtObject {
     }
     // Only its switch while a plugin is off
     function switched(id, key, always) { const rows = plugin(id); return store.value(id, key) ? rows : rows.filter(row => row.key === id + "/" + key || (always || []).some(k => row.key === id + "/" + k)); }
+    function pacing() {
+        const rows = plugin(timestamp);
+        Object.assign(rows[0], {value: paces, text: onOff(paces), set: v => takeTurns(timestamp, v)});
+        return paces ? rows : rows.slice(0, 1);
+    }
     function scaling() {
         if (!store.page(scaler)) return [];
         const both = store.page(frames) ? [scaler, frames] : [scaler], on = both.every(id => store.value(id, "enabled")), value = key => store.value(scaler, key);
@@ -162,14 +174,14 @@ QtObject {
         section(qsTr("Video"), video());
         section(qsTr("Display and timing"), display());
         if (all) {
-            section(qsTr("Timestamp pacing"), switched(timestamp, "pacing", ["vrr_vsync_off"]));
+            section(qsTr("Timestamp pacing"), shares ? pacing() : switched(timestamp, "pacing", ["vrr_vsync_off"]));
             section(qsTr("Scaling and picture"), scaling());
         }
         section(qsTr("Audio"), [
             pick("channels", qsTr("Speakers"), qsTr("The layout to ask the game PC for."), [[2, qsTr("Stereo")], [6, qsTr("5.1 surround")], [8, qsTr("7.1 surround")]]),
             flag("muteHost", qsTr("Mute the game PC while streaming"), qsTr("Restart a running game for this to take effect.")),
             flag("muteInactive", qsTr("Mute while Tsuki is in the background"), ""),
-            ...(all ? switched(sound, "enabled") : [])
+            ...(all ? store.own.some(p => p.id === sound) ? plugin(sound) : switched(sound, "enabled") : [])
         ]);
         section(qsTr("Game PC"), [flag("optimize", qsTr("Optimize game settings for streaming"), qsTr("Lets the game PC change a game's settings to fit the stream."))]);
         section(qsTr("Mouse and keyboard"), [

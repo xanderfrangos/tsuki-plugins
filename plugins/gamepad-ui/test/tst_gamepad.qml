@@ -457,6 +457,53 @@ TestCase {
         compare(heads(), "Video,Display and timing,Audio,Game PC,Mouse and keyboard,Controllers,Stats and graphs,Interface,Network,Diagnostics,About");
         compare(rowKeys().filter(key => key.includes("/")).length, 0);
     }
+    // On Linux our plugins take the place of parts of Tsuki, which has no settings for them
+    function test_own_parts() {
+        const time = "core.vrr.xanderfrangos.timestamp", sound = "core.audio-output.xanderfrangos.buffer", fsr = "core.video-repair.fsr3", made = backend.plugins;
+        tryVerify(() => made.loaded);
+        const others = ["timestamp-pacing/video-pacing.xanderfrangos.timestamp", "audio-buffer/audio-output.xanderfrangos.buffer"].map(made.read);
+        const smoothing = {id: fsr, name: "FSR Frame Smoothing", contract: "video-repair/1", settings: [{key: "enabled", kind: "boolean", label: "Enable", help: "", default: false, choices: []}], config: {enabled: true}, overridden: [], revision: "0".repeat(64), invalid: false};
+        made.settingsPages = [smoothing];
+        made.providers = [{id: fsr, name: "FSR", contract: "video-repair/1", version: "0.3.22", packaged: true}, {id: "core.opus-sdl", name: "Opus", contract: "audio-output/1", version: "7.0.0-dev.0", packaged: false}];
+        win.plugins.linux = true;
+        const files = hands().files, store = win.plugins;
+        win.openSettings();
+        const at = key => item("settingsPage").rows.find(row => row.key === key);
+        verify(!store.page(time) && !store.page(sound), "Tsuki's parts are in place");
+        verify(at(fsr + "/enabled").value);
+        made.providers = made.providers.map(p => Object.assign({}, p, {version: "100.20261225.120000", packaged: true}));
+        verify(store.page(time) && store.page(sound));
+        // One part for two things: turning one on turns the other off
+        verify(at(fsr + "/enabled").value && !at(time + "/pacing").value && !at(time + "/smoothing"), "what was on stays on");
+        row(time + "/pacing"); pad("south");
+        settled();
+        verify(!at(fsr + "/enabled").value && at(time + "/pacing").value && at(time + "/smoothing"));
+        compare(JSON.stringify(files.settings), JSON.stringify({[time]: {pacing: true}}));
+        verify(store.value(fsr, "enabled"), "Tsuki only loads the part while this is on");
+        row(time + "/smoothing"); pad("right");
+        row(time + "/target"); pad("left");
+        row(sound + "/buffer"); pad("right", "right");
+        compare(JSON.stringify(files.settings), JSON.stringify({[time]: {pacing: true, smoothing: "Standard", target: 989}, [sound]: {buffer: "15 ms"}}));
+        row(time + "/target"); pad("right");
+        compare(files.settings[time].target, undefined, "a default isn't kept");
+        row(fsr + "/enabled"); pad("south");
+        settled();
+        verify(at(fsr + "/enabled").value && !at(time + "/pacing").value && files.settings[time].smoothing === "Standard");
+        pad("south");
+        settled();
+        verify(!at(fsr + "/enabled").value && !at(time + "/pacing").value && !store.value(fsr, "enabled"));
+        // The same keys and limits as the Windows plugins, which read them with the same code
+        for (const page of store.own) {
+            const other = others.find(o => o.id === page.id);
+            for (const s of page.settings) {
+                const o = other.settings.find(one => one.key === s.key);
+                verify(o && o.kind === s.kind, page.id + " " + s.key);
+                if (s.key !== "pacing") compare(s.default, o.default);
+                compare([s.min, s.max].join(), [o.min, o.max].join());
+                if (s.kind === "choice" && s.key !== "backend") compare(s.choices.join(), o.choices.join());
+            }
+        }
+    }
     function settled() { tryVerify(() => !backend.plugins.busy && !win.plugins.asking && !win.plugins.queue.length && !win.plugins.waiting.length && !win.plugins.saving.length); wait(0); }
     function plugins() { win.go("plugins"); settled(); const page = item("pluginsPage"); verify(page.view.activeFocus); return page; }
     function choose(label) { const rows = sheetRows(); verify(rows.includes(label), label + " in " + rows); item("sheet").pick(rows.indexOf(label)); }
