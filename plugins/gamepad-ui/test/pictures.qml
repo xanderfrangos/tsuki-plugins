@@ -21,7 +21,10 @@ TestCase {
     function key(button) { win.requestActivate(); tryCompare(win, "active", true); keyClick(win.padKey("playstation", button)); }
     function shot(name) {
         verify(win.visible, "the launcher is still open"); // Qt crashes on pictures of a closed window
-        wait(600);
+        wait(220); // no animations, only the backdrop takes a moment
+        const backdrop = findChild(win.contentItem, "backdrop");
+        tryVerify(() => backdrop.front?.ready ?? true);
+        wait(60);
         grabImage(win.contentItem).save("gamepad-" + name + ".png");
     }
     function test_pictures() {
@@ -29,6 +32,7 @@ TestCase {
         win = mocks.window;
         win.requestActivate();
         tryCompare(win, "active", true);
+        Gamepad.Theme.still = true;
         const backend = mocks.backend, covers = "../../../../Tsuki/ui/windows/tests/covers/";
         shot("checking");
         for (const ep in backend.pcs) backend.availability(ep, ep === "192.0.2.12" ? "unavailable" : ep === "192.0.2.13" ? "candidate" : "paired", "abcd");
@@ -68,7 +72,13 @@ TestCase {
         win.openSettings({kind: "pc", endpoint: "192.0.2.10", name: "Studio PC"});
         for (let i = 0; i < 4; ++i) key("down");
         shot("settings-pc");
-        key("east"); key("east"); key("up"); key("south");
+        key("east");
+        win.go("plugins");
+        key("down");
+        shot("plugins");
+        findChild(win.contentItem, "pluginsPage").addRepository("");
+        shot("text-pad");
+        key("east"); key("east"); key("east"); key("up"); key("south");
         shot("address");
         key("east");
         key("left"); key("left"); key("left"); key("south"); key("south");

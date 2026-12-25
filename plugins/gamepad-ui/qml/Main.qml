@@ -16,7 +16,7 @@ Window {
     property bool startFullScreen: true
 
     property var trail: ["pcs"] // the page on screen, after the ones that back goes to
-    readonly property string route: trail[trail.length - 1] // pcs, games, settings or controllers
+    readonly property string route: trail[trail.length - 1] // pcs, games, settings, controllers, plugins or plugin
     readonly property string pads: "core.controller-source.xanderfrangos.pads"
     readonly property bool hasControllersPage: !!helper && store.runs(pads)
     property string task: "" // what the backend is working on
@@ -96,6 +96,8 @@ Window {
         onNoteChanged: if (note) app.note = note
         onReducedMotionChanged: Theme.still = reducedMotion
     }
+    PluginRows { id: pluginRows; store: store; settings: settingRows }
+    function openPlugin(id) { pluginRows.plugin = id; go("plugin"); settingsPage.open(); }
     function reread() { swapPad = options.read(endpoint).swapPad; }
     readonly property bool isFullScreen: visibility === Window.FullScreen
     function pcName(ep) { const at = pcAt(ep); return at >= 0 ? pcs.get(at).label : backend.savedPcs()[ep] || ep; }
@@ -252,8 +254,10 @@ Window {
         if (playing) return;
         if (sheet.visible) sheet.forceActiveFocus();
         else if (keypad.visible) keypad.forceActiveFocus();
+        else if (textPad.visible) textPad.forceActiveFocus();
         else if (starting.visible) starting.forceActiveFocus();
-        else if (route === "settings") settingsPage.forceActiveFocus();
+        else if (route === "settings" || route === "plugin") settingsPage.forceActiveFocus();
+        else if (route === "plugins") pluginsPage.forceActiveFocus();
         else if (route === "controllers") controllersPage.forceActiveFocus();
         else if (route === "games") gameGrid.view.forceActiveFocus();
         else if (pcs.count) pcGrid.view.forceActiveFocus();
@@ -268,12 +272,13 @@ Window {
     function go(page) { // or back to it, if it is further up the trail
         if (task || route === page) return;
         if (page === "controllers") controllersPage.open();
+        if (page === "plugins") { pluginsPage.now = options.read(""); pluginsPage.open(); }
         const at = trail.indexOf(page);
         trail = at >= 0 ? trail.slice(0, at + 1) : trail.concat([page]);
         note = "";
         focusPage();
     }
-    readonly property var pageNames: ({pcs: qsTr("Computers"), games: hostName, settings: settingRows.all ? qsTr("Settings") : qsTr("Settings for %1").arg(settingRows.scope.name), controllers: qsTr("Controllers")})
+    readonly property var pageNames: ({pcs: qsTr("Computers"), games: hostName, settings: settingRows.all ? qsTr("Settings") : qsTr("Settings for %1").arg(settingRows.scope.name), controllers: qsTr("Controllers"), plugins: qsTr("Plugins"), plugin: pluginRows.page?.name || ""})
     function help() {
         const pad = Tsuki.LauncherNavigation.inputMethod === "controller", at = action => Tsuki.LauncherNavigation.label(action, app.swapPad);
         sheet.show({title: qsTr("Help"), text: (pad ? [
@@ -351,7 +356,7 @@ Window {
             if (app.task) return;
             if (app.wantOpen === ep) {
                 app.wantOpen = "";
-                if (app.route !== "pcs" || sheet.visible || keypad.visible || at < 0) return;
+                if (app.route !== "pcs" || sheet.visible || keypad.visible || textPad.visible || at < 0) return;
                 if (state === "unavailable") app.note = qsTr("%1 didn't answer.").arg(pcs.get(at).label);
                 else app.openPc(ep);
             } else if (app.wantOpen) backend.checkAddress(app.wantOpen);
@@ -450,7 +455,7 @@ Window {
         scale: unit; transformOrigin: Item.TopLeft
         focus: true
         Keys.onPressed: event => {
-            const menu = sheet.visible || keypad.visible || starting.visible;
+            const menu = sheet.visible || keypad.visible || textPad.visible || starting.visible;
             const grid = app.route === "games" ? gameGrid : app.route === "pcs" ? pcGrid : null;
             if (event.key === Qt.Key_F11) app.toggleFullScreen();
             else if (menu) return;
@@ -519,7 +524,7 @@ Window {
                     Battery { anchors.verticalCenter: parent.verticalCenter; level: controllersButton.levels.length ? Math.min(...controllersButton.levels) : -1; ink: controllersButton.lit ? Theme.accentText : Theme.secondary }
                 }
                 Pill { id: settingsButton; visible: app.route !== "settings"; icon: "art/settings.svg"; text: qsTr("Settings"); compact: bar.compact; onClicked: app.openSettings() }
-                Pill { id: pluginButton; icon: "art/plugin.svg"; text: qsTr("Plugins"); compact: bar.compact; onClicked: backend.plugins.showSettings() }
+                Pill { id: pluginButton; visible: app.route !== "plugins"; icon: "art/plugin.svg"; text: qsTr("Plugins"); compact: bar.compact; onClicked: app.go("plugins") }
                 Label {
                     id: clock
                     anchors.verticalCenter: parent.verticalCenter
@@ -602,10 +607,19 @@ Window {
             SettingsPage {
                 id: settingsPage
                 objectName: "settingsPage"
-                visible: app.route === "settings"
+                visible: app.route === "settings" || app.route === "plugin"
                 x: scene.side - 24; width: parent.width - 2 * x; height: parent.height
-                model: settingRows; sheet: sheet; keypad: keypad
+                model: app.route === "plugin" ? pluginRows : settingRows; sheet: sheet; keypad: keypad
                 onLeftTop: top.enter()
+            }
+            PluginsPage {
+                id: pluginsPage
+                objectName: "pluginsPage"
+                visible: app.route === "plugins"
+                x: scene.side - 24; width: parent.width - 2 * x; height: parent.height
+                store: store; sheet: sheet; textPad: textPad
+                onLeftTop: top.enter()
+                onSettingsWanted: id => app.openPlugin(id)
             }
         }
 
@@ -620,22 +634,24 @@ Window {
             }
             Row {
                 id: hints
-                readonly property bool menu: sheet.visible || keypad.visible
+                readonly property bool menu: sheet.visible || keypad.visible || textPad.visible
                 anchors.right: parent.right; anchors.rightMargin: scene.side; anchors.verticalCenter: parent.verticalCenter
                 spacing: 32
                 opacity: Tsuki.LauncherNavigation.pointer || starting.visible ? 0 : 1
                 Behavior on opacity { NumberAnimation { duration: Theme.normal } }
                 Hint { action: "confirm"; swapped: app.swapPad; visible: app.held?.hint !== ""; text: app.held?.hint || qsTr("Select") }
                 Hint { action: "options"; swapped: app.swapPad; visible: !hints.menu && (app.held === pcGrid.view || app.held === gameGrid.view); text: qsTr("Options") }
-                Hint { action: "options"; swapped: app.swapPad; visible: !hints.menu && settingsPage.resettable; text: settingRows.scope.kind === "game" ? qsTr("Use PC setting") : qsTr("Use global setting") }
-                Hint { action: "sections"; swapped: app.swapPad; visible: !hints.menu && app.held === settingsPage.view; text: qsTr("Sections") }
-                Hint { action: "done"; swapped: app.swapPad; visible: !hints.menu && app.route !== "settings"; text: qsTr("Settings") }
+                Hint { action: "options"; swapped: app.swapPad; visible: !hints.menu && settingsPage.resettable; text: settingsPage.resettable ? settingsPage.model.resetText(settingsPage.row) : "" }
+                Hint { action: "options"; swapped: app.swapPad; visible: textPad.visible; text: qsTr("Delete") }
+                Hint { action: "sections"; swapped: app.swapPad; visible: !hints.menu && (app.held === pluginsPage.view || app.held === settingsPage.view && settingsPage.sections.length > 1); text: app.route === "plugins" ? qsTr("Pages") : qsTr("Sections") }
+                Hint { action: "done"; swapped: app.swapPad; visible: textPad.visible || (!hints.menu && app.route !== "settings"); text: textPad.visible ? textPad.what.done || qsTr("Done") : qsTr("Settings") }
                 Hint { action: "back"; swapped: app.swapPad; text: hints.menu ? qsTr("Close") : app.trail.length > 1 ? qsTr("Back") : qsTr("Exit") }
             }
         }
 
         FocusRing { holder: app.held; on: !Tsuki.LauncherNavigation.pointer }
         Sheet { id: sheet; objectName: "sheet"; onVisibleChanged: if (!visible) Qt.callLater(app.focusPage) }
+        TextPad { id: textPad; objectName: "textPad"; onVisibleChanged: if (!visible) Qt.callLater(app.focusPage) }
         Keypad {
             id: keypad
             objectName: "keypad"

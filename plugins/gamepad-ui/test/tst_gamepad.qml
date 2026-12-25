@@ -457,6 +457,115 @@ TestCase {
         compare(heads(), "Video,Display and timing,Audio,Game PC,Mouse and keyboard,Controllers,Stats and graphs,Interface,Network,Diagnostics,About");
         compare(rowKeys().filter(key => key.includes("/")).length, 0);
     }
+    function settled() { tryVerify(() => !backend.plugins.busy && !win.plugins.asking && !win.plugins.queue.length && !win.plugins.waiting.length && !win.plugins.saving.length); wait(0); }
+    function plugins() { win.go("plugins"); settled(); const page = item("pluginsPage"); verify(page.view.activeFocus); return page; }
+    function choose(label) { const rows = sheetRows(); verify(rows.includes(label), label + " in " + rows); item("sheet").pick(rows.indexOf(label)); }
+    function plugin(page, title) { page.view.currentIndex = page.rows.findIndex(row => row.title === title); compare(page.row.title, title); return page.row; }
+    function test_plugins() {
+        const page = plugins(), titles = () => page.rows.map(row => row.title).join(), asked = what => backend.calls.includes("plugins " + what);
+        compare(page.rows[0].title + page.rows[0].state, "Controller inputNeeds a choice", "an open question comes first");
+        pad("south");
+        compare(item("sheet").rows.length, 2);
+        pad("south");
+        settled();
+        verify(asked("choose controllers core.controller-source.xanderfrangos.pads"));
+        verify(!titles().includes("Controller input"));
+        // One from a repository
+        plugin(page, "Shadow Lift"); compare(page.row.state, "Update available");
+        pad("left"); settled();
+        verify(asked("disable some.lift") && page.row.on === false);
+        pad("right"); settled();
+        verify(page.row.on === true);
+        pad("south"); choose("Update to 1.1"); settled();
+        verify(asked("update some.lift"));
+        pad("south"); choose("Uninstall..."); pad("south");
+        verify(!asked("uninstall some.lift"), "Cancel comes first");
+        pad("south"); choose("Uninstall..."); choose("Uninstall"); settled();
+        verify(asked("uninstall some.lift") && !titles().includes("Shadow Lift"));
+        // One of ours
+        plugin(page, "In-Stream Menu (xanderfrangos)");
+        pad("south");
+        compare(win.route, "plugin");
+        verify(item("title").text.includes("In-Stream Menu"));
+        const settings = item("settingsPage");
+        compare(settings.rows.length, 4);
+        pad("down", "right"); settled();
+        compare(settings.row.text, "Start+Select");
+        verify(settings.resettable);
+        pad("west"); settled();
+        compare(settings.row.text, "Start+Select+L1+R1", "back to its default");
+        pad("east");
+        compare(win.route, "plugins");
+        // Getting one
+        pad("r");
+        compare(page.tab, 1);
+        pad("south"); pad("south"); settled();
+        verify(asked("install https://example.org/c some.paper") && titles() === "Old Thing");
+        verify(page.said.includes("Evening Paper"));
+        pad("south");
+        verify(!sheetRows().includes("Install"));
+        pad("east", "r");
+        compare(titles().split(",")[0], "Controller input");
+        plugin(page, "Video decoder"); pad("south");
+        verify(item("sheet").text.includes("video-decode/1"));
+        pad("east", "l", "l");
+        verify(titles().includes("Evening Paper"));
+        backend.plugins.refuse = true;
+        plugin(page, "Evening Paper"); pad("right"); settled();
+        verify(page.said.includes("Something else"), "says what went wrong");
+        verify(page.row.on === false);
+    }
+    function test_grayscale_conflict() {
+        backend.flags = {grayscale: true};
+        const page = plugins();
+        plugin(page, "Shadow Lift");
+        verify(page.row.attention && page.row.text.includes("Grayscale"));
+        pad("left"); settled(); pad("right"); settled();
+        verify(page.row.on === false, "can't be turned on again");
+    }
+    function test_repositories() {
+        const page = plugins();
+        pad("r", "r", "r");
+        compare(page.rows.map(row => row.title).join(), "Add a repository,Moonlight Collection");
+        pad("south");
+        const text = item("textPad");
+        verify(text.visible && !text.usable);
+        pad("right", "left", "south"); // q
+        compare(item("textPadInput").text, "https://q");
+        for (const c of ".org/Kit") keyClick(c);
+        keyClick(Qt.Key_Backspace); keyClick("t");
+        compare(item("textPadInput").text, "https://q.org/Kit");
+        keyClick(Qt.Key_Return);
+        settled();
+        verify(backend.calls.includes("plugins preview https://q.org/Kit"));
+        compare(item("sheet").title, "Trust Kit?");
+        verify(item("sheet").text.includes("cccc"));
+        pad("south"); settled();
+        verify(!backend.calls.some(call => call.startsWith("plugins trust")), "Cancel comes first");
+        compare(page.rows.length, 2);
+        page.addRepository("https://q.org/Kit");
+        pad("north"); // Done
+        settled(); choose("Trust and add"); settled();
+        verify(backend.calls.includes("plugins trust https://q.org/Kit " + "c".repeat(64)));
+        plugin(page, "Kit"); pad("south"); choose("Remove..."); choose("Remove"); settled();
+        compare(page.rows.length, 2);
+        pad("down", "south");
+        verify(!sheetRows().includes("Remove..."), "Tsuki's own stays");
+    }
+    function test_text_pad() {
+        let got = "";
+        const text = item("textPad"), at = () => text.lines[text.line][text.key].text;
+        text.ask({title: "Name", valid: name => name.length > 1, then: name => got = name});
+        pad("south", "down", "down", "down");
+        compare(at(), "⇧");
+        pad("south", "up"); compare(at(), "Z"); pad("south"); compare(at(), "z", "one capital");
+        pad("down", "right", "right"); compare(at(), "Space"); pad("south", "west");
+        compare(item("textPadInput").text, "qZ", "X deletes");
+        pad("right", "right"); compare(at(), "Done"); pad("up"); compare(at(), "_", "goes to the closest key"); pad("down");
+        compare(at(), "Done");
+        pad("south");
+        compare(got, "qZ"); verify(!text.visible);
+    }
     function test_other_rows() {
         pad("north");
         row("demo"); pad("south");

@@ -78,7 +78,8 @@ FocusScope {
 
     ListView { // sections
         id: side
-        x: 24; y: 24; width: 330; height: parent.height - 48
+        visible: page.sections.length > 1
+        x: 24; y: 24; width: visible ? 330 : 0; height: parent.height - 48
         model: page.sections
         interactive: contentHeight > height
         clip: true
@@ -155,7 +156,7 @@ FocusScope {
                     width: parent.width - control.width - 72
                     opacity: line.row.off ? 0.5 : 1
                     Label { width: parent.width; text: line.row.label; font.pixelSize: 25 }
-                    Label { visible: !!text; width: parent.width; text: line.status; font.pixelSize: 19; color: page.model.under && page.model.apart(line.row) ? Theme.accent : Theme.secondary }
+                    Label { visible: !!text; width: parent.width; text: line.status; font.pixelSize: 19; color: page.model.apart(line.row) ? Theme.accent : Theme.secondary }
                 }
                 Row {
                     id: control
@@ -169,10 +170,10 @@ FocusScope {
                         MouseArea { anchors.fill: parent; onClicked: { list.currentIndex = line.index; list.forceActiveFocus(); page.change(line.row, parent.by); } }
                     }
                     Label { // with a controller, the hint at the bottom says this
-                        visible: Tsuki.LauncherNavigation.inputMethod !== "controller" && !!line.row.say && page.model.apart(line.row)
+                        visible: Tsuki.LauncherNavigation.inputMethod !== "controller" && (!!line.row.say || (line.row.plugin && line.current)) && page.model.apart(line.row)
                         anchors.verticalCenter: parent.verticalCenter
                         rightPadding: 24
-                        text: page.model.scope.kind === "game" ? qsTr("Use PC setting") : qsTr("Use global setting"); font.pixelSize: 21; font.weight: Font.DemiBold; color: Theme.accent
+                        text: page.model.resetText(line.row); font.pixelSize: 21; font.weight: Font.DemiBold; color: Theme.accent
                         MouseArea { anchors.fill: parent; onClicked: page.model.reset(line.row) }
                     }
                     Arrow { by: -1 }

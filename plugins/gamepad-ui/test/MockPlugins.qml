@@ -35,6 +35,17 @@ QtObject {
         r.send();
         return JSON.parse(r.responseText);
     }
+    function plugin(id, name, more) {
+        return Object.assign({id: id, name: name, description: "What " + name + " does.", details: "", publisher: "Someone", version: "1.0", latestVersion: "1.1", contract: "post-process/luma-lut/1", repo: "https://example.org/c", repoName: "Collection",
+            sha256: "a".repeat(64), platforms: [], dependencies: [], conflicts: [], min_version: "", enabled: false, compatible: true, installable: true, updateAvailable: false, updateCompatible: true, updateReason: "", reason: "", packageStatus: "verified"}, more);
+    }
+    function fill() {
+        installed = [plugin("some.lift", "Shadow Lift", {enabled: true, updateAvailable: true, conflictingPreference: "grayscale"})];
+        available = [plugin("some.paper", "Evening Paper"), plugin("some.old", "Old Thing", {installable: false, compatible: false, reason: "Needs a newer Tsuki."})];
+        repositories = [{address: "moonlight:collection", name: "Moonlight Collection", description: "", fingerprint: "b".repeat(64), official: true, pluginCount: 3}];
+        providers = settingsPages.map(p => ({id: p.id, name: p.name, contract: p.contract, version: "0.2.0", packaged: true})).concat([{id: "core.video-decoder", name: "Video decoder", contract: "video-decode/1", version: "7", packaged: false}]);
+        choices = [{claim: "controllers", title: "Controller input", needed: true, active: [], options: [{id: "core.controller-source.xanderfrangos.pads", runs: ["core.controller-source.xanderfrangos.pads"]}, {id: "core.video-decoder", runs: ["core.video-decoder"]}]}];
+    }
     function pages() {
         return files.map(file => {
             const from = read(file), config = {};
@@ -50,7 +61,7 @@ QtObject {
     }
     function finish(args) {
         if (refuse && action !== "state") { refuse = false; ok = false; code = "stale"; message = "Something else changed this plugin."; }
-        else if (action === "state" && !loaded) { settingsPages = pages(); providers = settingsPages.map(p => ({id: p.id, name: p.name, contract: p.contract, version: "0.2.0"})); loaded = true; }
+        else if (action === "state" && !loaded) { settingsPages = pages(); fill(); loaded = true; }
         else if (action === "save-settings") {
             const given = JSON.parse(args[2]);
             saves = saves.concat([[args[0], given]]);
@@ -61,6 +72,13 @@ QtObject {
                 return Object.assign({}, p, {config: config, overridden: Object.keys(given), revision: String(saves.length).padStart(64, "0")});
             });
         }
+        else if (action === "enable" || action === "disable") installed = installed.map(p => p.id === args[0] ? Object.assign({}, p, {enabled: action === "enable"}) : p);
+        else if (action === "uninstall") installed = installed.filter(p => p.id !== args[0]);
+        else if (action === "install") { installed = installed.concat(available.filter(p => p.id === args[1])); available = available.filter(p => p.id !== args[1]); }
+        else if (action === "choose") choices = choices.map(c => Object.assign({}, c, {needed: false, active: [args[1]]}));
+        else if (action === "preview") preview = {address: args[0], name: "Kit", description: "Things", fingerprint: "c".repeat(64), official: false, pluginCount: 2};
+        else if (action === "trust") repositories = repositories.concat([preview]);
+        else if (action === "remove-repo") repositories = repositories.filter(r => r.address !== args[0]);
         busy = false;
         changed();
     }

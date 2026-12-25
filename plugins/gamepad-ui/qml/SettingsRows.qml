@@ -51,8 +51,9 @@ QtObject {
         refresh();
         stored();
     }
-    function apart(row) { return !!under && (row.keys || [row.key]).some(key => key in now && now[key] !== under[key]); }
-    function reset(row) { const back = {}; for (const key of row.keys || [row.key]) back[key] = under[key]; change(back); }
+    function apart(row) { return "fallback" in row ? row.value !== row.fallback : !!under && (row.keys || [row.key]).some(key => key in now && now[key] !== under[key]); }
+    function resetText(row) { return "fallback" in row ? qsTr("Use default") : scope.kind === "game" ? qsTr("Use PC setting") : qsTr("Use global setting"); }
+    function reset(row) { if ("fallback" in row) return row.set(row.fallback); const back = {}; for (const key of row.keys || [row.key]) back[key] = under[key]; change(back); }
     function status(row) { // for one PC or game
         if (!under || !row.say) return "";
         const base = row.say(under);
@@ -133,7 +134,7 @@ QtObject {
         if (!page) return [];
         return page.settings.filter(s => !only || only.includes(s.key)).map(s => {
             const value = store.value(id, s.key), set = v => store.set(id, s.key, v);
-            const row = Object.assign({key: id + "/" + s.key, plugin: id, label: s.label, help: s.help || "", value: value, set: set}, words?.[s.key]);
+            const row = Object.assign({key: id + "/" + s.key, plugin: id, label: s.label, help: s.help || "", value: value, fallback: s.default, set: set}, words?.[s.key]);
             if (s.kind === "boolean") return Object.assign(row, {kind: "flag", text: onOff(value)});
             if (s.kind === "choice") return Object.assign(row, {kind: "pick", list: s.choices.map(c => [c, c]), text: String(value)});
             const range = s.max - s.min;

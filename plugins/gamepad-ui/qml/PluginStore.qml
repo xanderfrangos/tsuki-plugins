@@ -1,13 +1,14 @@
 import QtQuick
 
-// The settings of Tsuki's plugins, as its own plugin page has them. Changes show
-// at once and are saved one page at a time.
+// Tsuki's plugin manager, which does one thing at a time. Changed settings show
+// at once and are saved one plugin at a time. Everything else waits its turn.
 QtObject {
     id: store
     required property var manager // backend.plugins
     property var waiting: [] // [{id, key, value}], oldest first
     property var saving: []
-    property string error: ""
+    property var queue: [] // [{action, args, then}]
+    property var asking: null
     signal failed(string why)
 
     function page(id) { return manager.settingsPages.find(page => page.id === id) || null; }
@@ -23,9 +24,18 @@ QtObject {
         waiting = waiting.filter(one => one.id !== id || one.key !== key).concat([{id: id, key: key, value: to}]);
         next();
     }
-    function load() { if (!manager.loaded && !manager.busy) manager.run("state", []); }
+    function load() { if (!manager.loaded && !asking && !queue.length) ask("state", []); }
+    // then(ok, message) is called when it is done
+    function ask(action, args, then) { queue = queue.concat([{action: action, args: args, then: then}]); next(); }
     function next() {
-        if (manager.busy || !waiting.length || !manager.loaded) return;
+        if (manager.busy || saving.length || asking) return;
+        if (!waiting.length || !manager.loaded) {
+            if (!queue.length) return;
+            asking = queue[0]; queue = queue.slice(1);
+            manager.run(asking.action, asking.args);
+            if (!manager.busy) settle(); // turned down right away
+            return;
+        }
         const id = waiting[0].id, p = page(id), overrides = {};
         saving = waiting.filter(one => one.id === id);
         waiting = waiting.filter(one => one.id !== id);
@@ -37,19 +47,20 @@ QtObject {
         }
         manager.run("save-settings", [id, p.revision, JSON.stringify(overrides)]);
     }
-    readonly property Connections watch: Connections {
-        target: store.manager
-        function onChanged() {
-            if (store.manager.busy) return;
-            if (store.saving.length && store.manager.action === "save-settings") {
-                store.saving = [];
-                if (!store.manager.ok) { // someone else saved first, or Tsuki refused it
-                    store.failed(store.manager.message);
-                    Qt.callLater(() => store.manager.run("state", []));
-                    return;
-                }
-            }
-            Qt.callLater(store.next);
-        }
+    readonly property var unsure: ["timeout", "invalid_response", "backend_unavailable", "reload_required", "stale_settings", "stale"]
+    function settle() {
+        if (manager.busy || (!asking && !saving.length)) return;
+        const what = asking, ok = manager.ok && (!what || manager.action === what.action), why = ok ? "" : manager.message || qsTr("Tsuki could not do this. Please try again.");
+        asking = null; saving = [];
+        // What is saved can differ from what is shown now, so look again
+        if (!ok && what?.action !== "state" && unsure.includes(manager.code)) queue = [{action: "state", args: []}].concat(queue);
+        if (what?.then) what.then(ok, why); else if (!ok) failed(why);
+        Qt.callLater(next);
     }
+    readonly property string doing: {
+        if (!manager.busy || manager.action === "save-settings") return "";
+        const stage = ({downloading: qsTr("Downloading..."), verifying: qsTr("Checking..."), installing: qsTr("Installing..."), synchronizing: qsTr("Getting the list..."), saving: qsTr("Saving...")})[manager.phase] || qsTr("Working...");
+        return manager.percent >= 0 ? stage + " " + manager.percent + "%" : stage;
+    }
+    readonly property Connections watch: Connections { target: store.manager; function onChanged() { store.settle(); Qt.callLater(store.next); } }
 }
