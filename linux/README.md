@@ -40,4 +40,6 @@ The other plugins aren't available here. Tsuki only lets plugins draw over the s
 - The controller, launcher and helper tests from Windows, on Linux
 - The finished package with the real AppImage, in an empty home folder: installing, starting, updating, a damaged file, and removing
 
-**Not tested:** a real Steam Machine, real controllers, a stream, and drawing with a real graphics card on Linux.
+On a real device with SteamOS 3.10.3: installing, starting without a window, loading the controller input, and finding the controller that Steam provides. SDL only shows that one to programs started from Steam.
+
+**Not tested:** a stream, pressing buttons, and drawing with a real graphics card on Linux.
