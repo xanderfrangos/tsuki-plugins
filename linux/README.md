@@ -67,6 +67,6 @@ Besides Tsuki's packages for the AppImage, it needs `libsdl2-dev`, `libfreetype-
 - Timestamp Pacing with a made-up Gamescope and screen, at the common frame rates
 - The finished package with the real AppImage, in an empty home folder: installing, starting, updating, a damaged file, and removing. It also plays Tsuki's test clip with and without Timestamp Pacing, and test sound through the Audio Buffer, without a screen or speakers
 
-On a real device with SteamOS 3.10.3: installing, starting without a window, loading the controller input, and finding the controller that Steam provides. SDL only shows that one to programs started from Steam. Reading the screen's refreshes and Gamescope's state works there too, checked with a small separate program (`display-probe`).
+On a real device with SteamOS 3.10.3: installing, starting without a window, loading the controller input, and finding the controller that Steam provides. SDL only shows that one to programs started from Steam. Timestamp Pacing and the Audio Buffer load there too. Timestamp Pacing reads the screen's refreshes and Steam's frame limit from Game Mode while Tsuki's test clip plays out of sight.
 
-**Not tested:** a stream, pressing buttons, drawing with a real graphics card on Linux, and Timestamp Pacing and the Audio Buffer on a real device.
+**Not tested:** a stream, pressing buttons, drawing with a real graphics card on Linux, sound on real speakers, and how Timestamp Pacing looks on a real screen.
