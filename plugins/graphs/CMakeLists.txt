@@ -1,10 +1,11 @@
 set(id core.video-draw.xanderfrangos.graphs)
+set(tsuki_score "${TSUKI}/sdk/modules/client/qt-vrr/app") # what Tsuki's stats use for the host's pacing
 plugin(graphs ${id} "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp" ${overlay_sources})
-target_include_directories(${id} PRIVATE fork ${overlay_includes} ${SDL2_INCLUDE_DIRS})
+target_include_directories(${id} PRIVATE fork "${tsuki_score}" ${overlay_includes} ${SDL2_INCLUDE_DIRS})
 target_link_libraries(${id} PRIVATE ${SDL2_LIBRARY_DIRS}/libSDL2.dll.a ${overlay_libraries} shell32)
 
 add_executable(graphs-test test/test_graphs.cpp "${CMAKE_SOURCE_DIR}/common/fonts.rc")
-target_include_directories(graphs-test PRIVATE . fork "${CMAKE_SOURCE_DIR}/common" "${TSUKI}/sdk/client/include" ${SDL2_INCLUDE_DIRS})
+target_include_directories(graphs-test PRIVATE . fork "${tsuki_score}" "${CMAKE_SOURCE_DIR}/common" "${TSUKI}/sdk/client/include" ${SDL2_INCLUDE_DIRS})
 target_compile_definitions(graphs-test PRIVATE PLUGIN="$<TARGET_FILE:${id}>" PICTURES="${CMAKE_SOURCE_DIR}/build/pictures")
 target_link_libraries(graphs-test PRIVATE ${SDL2_LIBRARY_DIRS}/libSDL2.dll.a ${overlay_libraries} dxgi gdiplus)
 target_link_options(graphs-test PRIVATE -static)

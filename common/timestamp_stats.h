@@ -26,5 +26,6 @@ typedef struct {
   M7CaptureClockReader clock;      // from the host's clock to this one, or null
   uint32_t want_quality;           // set by the reader
   uint32_t possible;               // it could time the frames in this V-Sync and VRR mode
+  uint32_t queue_us[64];           // like recent: how long that frame waited after decoding. Older versions of the plugin end before this
 } TimestampStats;
 typedef TimestampStats *(*TsukiTimestampStatsV2)(void);

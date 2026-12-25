@@ -32,7 +32,8 @@ inline SceneValue sceneValue(int graph, int i) {
     case 22: return {0.3f * wave, 0.5f};
     case 23: return {2.2f + wave * 0.5f, 1.3f};
     case 24: return {0.7f + quick * 0.1f, 0.2f};
-    default: return {24 + wave * 2, 4};
+    case 25: return {24 + wave * 2, 4};
+    default: return {1.4f + quick * 0.3f, 0.7f};
   }
 }
 inline float sceneSecond(int graph, int i) {

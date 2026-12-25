@@ -74,6 +74,7 @@ struct Policy {
   uint32_t settings = ~0u;
   uint64_t qualityAtUs = 0;
   TimestampFrame next{}; // on its way to the screen
+  uint64_t decodedUs = 0, startedUs = 0; // when it was decoded, and when Tsuki began to draw it
 
   Policy(int fps, int refresh, bool vsync, bool fits, bool fitsVrr)
       : fits(fits), fitsVrr(fitsVrr), vsync(vsync && refresh > 1), refreshUs(1e6 / std::max(1, refresh)), fps(fps) {
@@ -244,6 +245,7 @@ uint64_t decide(Policy *p, const M7FrameMeta *frame, uint64_t decoded, uint64_t 
   p->follow();
   p->next = {};
   p->next.rtp = m7_generated(frame) ? 0 : frame->tags[1];
+  p->decodedUs = decoded; p->startedUs = now;
   if (published.vrr && published.want_quality && now >= p->qualityAtUs) {
     p->qualityAtUs = now + 500000;
     M7PolicyStats s{};
@@ -267,6 +269,7 @@ uint64_t planWithProposal(Policy *p, const M7FrameMeta *frame, uint64_t decoded,
 void prepared(Policy *p, uint64_t from, uint64_t until) {
   vrr->prepared(behind, from, until);
   p->next.drawing_us = uint32_t(until > from ? std::min<uint64_t>(until - from, 1000000) : 0);
+  p->startedUs = from;
   if (p->active) p->prepared(from, until);
 }
 void commit(Policy *p, uint64_t id, uint64_t submitted, int ok, int latch, uint64_t scheduled) {
@@ -275,6 +278,10 @@ void commit(Policy *p, uint64_t id, uint64_t submitted, int ok, int latch, uint6
     p->next.id = id; p->next.submitted_us = submitted;
     p->next.error_us = int32_t(int64_t(submitted) - int64_t(p->plannedUs));
     published.recent[published.count % 64] = p->next;
+    // With a scheduled time, Tsuki's stats count the wait before handing a frame
+    // over as queue time. Without one, that wait is part of the render time.
+    const uint64_t drawnUs = p->startedUs + p->next.drawing_us, heldUs = scheduled && submitted > drawnUs ? submitted - drawnUs : 0;
+    published.queue_us[published.count % 64] = uint32_t(std::min<uint64_t>((p->startedUs > p->decodedUs ? p->startedUs - p->decodedUs : 0) + heldUs, 1000000));
     ++published.count;
   }
   if (p->active) p->commit(id, submitted, ok != 0);

@@ -17,6 +17,8 @@ struct GraphSpec {
   Colour secondColour;
 };
 // In the order they are dealt into two columns. IDs are the bits of Look::visible.
+// Named after Tsuki's stats where those have the same number. The settings' keys
+// keep their first names, so saved choices stay.
 static const GraphSpec GRAPHS[] = {
   {IncomingFrametime, "incoming_frametime", L"Incoming frametime", L" ms", 1, 20, 0xff26a69a, GraphSpec::Spread | GraphSpec::FrameRate, nullptr, 0},
   {RenderingFrametime, "rendering_frametime", L"Rendering frametime", L" ms", 1, 20, 0xff4caf50, GraphSpec::Spread | GraphSpec::FrameRate, nullptr, 0},
@@ -24,28 +26,34 @@ static const GraphSpec GRAPHS[] = {
   {DecodingFrametime, "decoding_frametime", L"Decoding frametime", L" ms", 1, 20, 0xff5c6bc0, GraphSpec::Spread | GraphSpec::FrameRate, nullptr, 0},
   {HostLatency, "host_latency", L"Host processing latency", L" ms", 1, 10, 0xff42a5f5, GraphSpec::Spread, nullptr, 0},
   {NetworkLatency, "network_latency", L"Network latency", L" ms", 0, 20, 0xffab47bc, 0, nullptr, 0},
-  {Reassembly, "reassembly", L"Reassembly time", L" ms", 1, 5, 0xff26c6da, GraphSpec::Spread, nullptr, 0},
-  {NetworkJitter, "network_jitter", L"Network jitter", L" ms", 1, 5, 0xff7e57c2, 0, nullptr, 0},
-  {QueueDepth, "queue_depth", L"Frame queue depth", L"", 0, 3, 0xff9ccc65, 0, nullptr, 0},
+  {Reassembly, "reassembly", L"Frame reassembly", L" ms", 1, 5, 0xff26c6da, GraphSpec::Spread, nullptr, 0},
+  {NetworkJitter, "network_jitter", L"Network latency variance", L" ms", 1, 5, 0xff7e57c2, 0, nullptr, 0},
+  {QueueDepth, "queue_depth", L"Decoder queue depth", L"", 0, 3, 0xff9ccc65, 0, nullptr, 0},
+  {FrameQueue, "frame_queue", L"Frame queue", L" ms", 1, 5, 0xff78909c, GraphSpec::Spread, nullptr, 0},
   {NetworkDrops, "network_drops", L"Dropped by network", L"", 0, 4, 0xffef5350, 0, nullptr, 0},
-  {ClientDrops, "client_drops", L"Dropped by client pacer", L"", 0, 4, 0xffffa726, 0, nullptr, 0},
+  {ClientDrops, "client_drops", L"Dropped by frame pacing", L"", 0, 4, 0xffffa726, 0, nullptr, 0},
   {DecodingTime, "decoding_time", L"Decoding time", L" ms", 1, 5, 0xff8d6e63, GraphSpec::Spread, nullptr, 0},
   {RenderingTime, "rendering_time", L"Rendering time", L" ms", 1, 10, 0xffd4e157, GraphSpec::Spread, nullptr, 0},
   {Lateness, "lateness", L"Lateness vs host timestamps", L" ms", 1, 5, 0xffffca28, GraphSpec::Spread, nullptr, 0},
-  {CaptureToDisplay, "capture_to_display", L"Capture to display latency", L" ms", 1, 20, 0xfff48fb1, GraphSpec::Spread, nullptr, 0},
+  {CaptureToDisplay, "capture_to_display", L"Capture-to-Display", L" ms", 1, 20, 0xfff48fb1, GraphSpec::Spread, nullptr, 0},
   {PacingBuffer, "pacing_buffer", L"Pacing buffer vs lateness", L" ms", 1, 5, 0xffff8a65, GraphSpec::Spread, L"buffer", 0xffffccbc},
-  {PresentedSmoothness, "presented_smoothness", L"Presented smoothness", L" ms", 2, 2, 0xff66bb6a, GraphSpec::Spread, L"host", 0xffc8e6c9},
+  {PresentedSmoothness, "presented_smoothness", L"Frametime variation", L" ms", 2, 2, 0xff66bb6a, GraphSpec::Spread, L"host", 0xffc8e6c9},
   {ScheduleError, "schedule_error", L"Pacing schedule error", L" ms", 2, 1, 0xffef9a9a, GraphSpec::Spread | GraphSpec::Symmetric, nullptr, 0},
   {SmoothingShift, "smoothing_shift", L"Smoothing shift", L" ms", 2, 2, 0xff4dd0e1, GraphSpec::Spread | GraphSpec::Symmetric | GraphSpec::SumSecond, L"re-anchors", 0xffb2ebf2},
   {VblankWait, "vblank_wait", L"V-blank wait", L" ms", 1, 10, 0xff9575cd, GraphSpec::Spread | GraphSpec::Symmetric, L"trim", 0xffd1c4e9},
   {ReleaseToPresent, "release_to_present", L"Release to present", L" ms", 2, 2, 0xffa1887f, GraphSpec::Spread, L"lead", 0xffd7ccc8},
-  {IncomingSmoothness, "incoming_smoothness", L"Incoming smoothness (host)", L"%", 2, 100, 0xff80cbc4, 0, nullptr, 0},
-  {VrrSmoothness, "vrr_smoothness", L"VRR cadence smoothness", L"%", 2, 100, 0xffa5d6a7, 0, nullptr, 0},
+  {IncomingSmoothness, "incoming_smoothness", L"Host pacing", L"%", 2, 100, 0xff80cbc4, 0, nullptr, 0},
+  {VrrSmoothness, "vrr_smoothness", L"VRR smoothness", L"%", 2, 100, 0xffa5d6a7, 0, nullptr, 0},
   {AudioBuffer, "audio_buffer", L"Audio buffer", L" ms", 0, 20, 0xff29b6f6, GraphSpec::Spread, L"target", 0xffb3e5fc},
   {AudioTrouble, "audio_trouble", L"Audio underruns/gaps", L"", 0, 4, 0xffff7043, 0, L"underruns", 0xffffccbc},
   {AudioDevice, "audio_device", L"Audio device timing", L" ms", 1, 20, 0xffba68c8, GraphSpec::Spread, L"request", 0xffe1bee7},
 };
 static_assert(sizeof(GRAPHS) / sizeof(*GRAPHS) == GRAPH_COUNT, "one row per graph");
+// Tsuki's name for the capture latency, which depends on what could be measured.
+inline const wchar_t *graphName(const GraphSpec &g, CaptureEnd end) {
+  if (g.id != CaptureToDisplay || end == CaptureEnd::Waiting) return g.name;
+  return end == CaptureEnd::Submit ? L"Capture-to-Submit" : end == CaptureEnd::Render ? L"Capture-to-Render" : L"Capture-to-Present";
+}
 
 struct Look {
   uint32_t visible = 0; // bit n shows the graph with ID n
@@ -134,8 +142,9 @@ public:
     auto labelBox = [&](int column, int row) { return Box{left + column * (Column + Between), grid + row * (each + Gap), Column, Label}; };
     auto plotBox = [&](int column, int row) { const Box l = labelBox(column, row); return Box{l.x, l.bottom() + LabelGap, Column, plot}; };
 
+    const CaptureEnd end = points.empty() ? CaptureEnd::Present : points.back().end;
     // Most of the card is the same every time: drawn once, then copied
-    if (backdrop.width != width || backdrop.height != height || drawnScale != scale || !(drawnLook == look) || drawnChips != chips) {
+    if (backdrop.width != width || backdrop.height != height || drawnScale != scale || !(drawnLook == look) || drawnChips != chips || drawnEnd != end) {
       if (!backdrop.begin(width, height, scale)) return false;
       const float factor = look.opacity / 0.95f; // what the colors were chosen at
       backdrop.shadow(card, p.radius, 12, 2, 0.45f * std::min(1.0f, factor));
@@ -148,13 +157,13 @@ public:
       }
       if (down) backdrop.text({left, headerTop, content, headerTall}, L"LAST " + std::to_wstring(look.seconds) + L" SECONDS", header, p.quiet);
       for (int column = 0; column < across; ++column) for (int row = 0; row < int(columns[column].size()); ++row) {
-        backdrop.text(labelBox(column, row), columns[column][size_t(row)]->name, label, p.text);
+        backdrop.text(labelBox(column, row), graphName(*columns[column][size_t(row)], end), label, p.text);
         const Box b = plotBox(column, row);
         backdrop.box(b, p.plotRadius, fade(p.plot, std::min(factor, 255.0f / (p.plot >> 24))));
         backdrop.line({b.x + 1, b.middle()}, {b.right() - 1, b.middle()}, 1, Grid);
       }
       if (!backdrop.end()) return false;
-      drawnScale = scale; drawnLook = look; drawnChips = chips;
+      drawnScale = scale; drawnLook = look; drawnChips = chips; drawnEnd = end;
     }
     if (!c.begin(width, height, scale, &backdrop)) return false;
 
@@ -198,6 +207,7 @@ private:
   float drawnScale = 0;
   Look drawnLook;
   std::vector<std::wstring> drawnChips;
+  CaptureEnd drawnEnd = CaptureEnd::Present;
 
   // Too small to show reads as zero, not as "-0.00"
   static std::wstring signless(float v, int decimals) { return decimal(std::fabs(v) < 0.5f * std::pow(10.0f, float(-decimals)) ? 0 : v, decimals); }

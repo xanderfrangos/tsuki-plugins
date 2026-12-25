@@ -99,6 +99,8 @@ public:
     stream.width = int(info.base.width); stream.height = int(info.base.height); stream.fps = int(info.base.fps); stream.format = info.base.format;
     const StreamArgs started = StreamArgs::read();
     stream.vsync = started.vsync; stream.vrr = started.vrr;
+    chosen.historySeconds = started.vrrHistory; chosen.toleranceUs = started.vrrTolerance;
+    feed.mode(stream.vsync, stream.vrr, chosen);
     stats.open(live.text("shows") == "Graphs only");
     painter = std::thread([this] { work(); });
     return true;
@@ -119,7 +121,10 @@ public:
     const bool show = stats.shown();
     std::lock_guard<std::mutex> hold(lock); // the painter only holds it to swap images
     width = int(f.width); height = int(f.height);
-    if (p) { stream.vsync = p->vsync; stream.vrr = p->vrr; stream.timestamp = p->active; p->want_quality = (visible.load() >> VrrSmoothness) & 1; }
+    if (p) {
+      if (stream.vsync != !!p->vsync || stream.vrr != !!p->vrr) feed.mode(p->vsync, p->vrr, chosen); // what was asked for isn't always possible
+      stream.vsync = p->vsync; stream.vrr = p->vrr; stream.timestamp = p->active; p->want_quality = (visible.load() >> VrrSmoothness) & 1;
+    }
     if (f.frame && !m7_generated(f.frame)) stream.hdr = f.frame->tags[3] != 0;
     if (const char *name = upscaler ? upscaler() : nullptr) stream.upscaler = !std::strcmp(name, "MAKO") ? L"MAKO" : !std::strcmp(name, "LS1") ? L"LS1" : L"FSR"; else stream.upscaler = nullptr;
     if (!show || !ready) { out.area[2] = out.area[3] = 0; ready = ready && show; return 0; }
@@ -150,6 +155,7 @@ private:
   int width = 0, height = 0;
   float uploadMs = -1;
   StreamInfo stream;
+  VrrTimingOptions chosen; // the history and tolerance of Tsuki's VRR settings
   std::unique_ptr<Canvas> front;
   std::atomic<uint32_t> visible{0};
 

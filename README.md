@@ -8,7 +8,7 @@ Features from the `moonlight-qt-cui` fork, as plugins for [Tsuki](https://github
 | [scaler](plugins/scaler/README.md) | FSR1, MAKO and LS1 upscaling, better downscaling, debanding, dithering, grain |
 | [audio-buffer](plugins/audio-buffer/README.md) | Adjustable sound buffer with fades instead of clicks |
 | [controllers](plugins/controllers/README.md) | Several controllers, the Steam Controller (2026), and an in-stream menu |
-| [graphs](plugins/graphs/README.md) | The fork's 26 performance graphs over the stream |
+| [graphs](plugins/graphs/README.md) | The fork's 26 performance graphs over the stream, and one for the frame queue |
 | [gamepad-ui](plugins/gamepad-ui/README.md) | A launcher for controllers and TVs. `install.ps1 -Launcher gamepad` switches to it |
 
 Each page lists the settings, results and known gaps.

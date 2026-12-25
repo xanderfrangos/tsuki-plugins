@@ -3,6 +3,7 @@
 // from our Gamepad UI, from a note that launcher leaves in the environment.
 #include <windows.h>
 #include <shellapi.h>
+#include <cstdio>
 #include <string>
 #include <vector>
 #include "json.h"
@@ -11,6 +12,7 @@ struct StreamArgs {
   std::string address, app; // empty for the test clip
   std::string name;         // the game's, if the launcher said
   bool stats = false, vsync = true, vrr = false;
+  int vrrHistory = 0, vrrTolerance = 0; // in seconds and microseconds, 0 without VRR
   bool swapFaces = false, background = false, padMouse = false; // Tsuki's controller options
   // From the Gamepad UI. Changing one of these means connecting again, which
   // it does when the stream ends with an answer in this file.
@@ -40,7 +42,7 @@ struct StreamArgs {
       const std::string mode = value("--presentation="), pad = value("--pad="), adaptive = value("--vrr="), rate = value("--bitrate=");
       const size_t comma = mode.find(',');
       if (comma != std::string::npos) vsync = mode[comma + 1] != '0';
-      if (!adaptive.empty()) vrr = adaptive[0] == '1';
+      if (!adaptive.empty()) { vrr = adaptive[0] == '1'; if (vrr) std::sscanf(adaptive.c_str(), "1,%*d,%*d,%d,%d", &vrrHistory, &vrrTolerance); }
       if (pad.size() == 7) { swapFaces = pad[0] == '1'; background = pad[4] == '1'; padMouse = pad[6] == '1'; }
       if (!rate.empty()) bitrate = std::atoi(rate.c_str());
     }

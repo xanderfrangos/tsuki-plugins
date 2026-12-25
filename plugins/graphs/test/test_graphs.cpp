@@ -15,6 +15,56 @@
 
 static bool about(float a, float b, float within = 0.01f) { return std::fabs(a - b) <= within; }
 
+// The capture latency, under the name that Tsuki's stats have for it
+static void capture() {
+  std::unique_ptr<Feed> feed(new Feed);
+  Feed &f = *feed;
+  auto run = [&](bool vsync, bool vrr, uint32_t kind, uint32_t from, uint64_t at) { // twenty frames, each captured 8 ms before it is drawn
+    f.mode(vsync, vrr, {});
+    for (uint32_t i = from; i < from + 20; ++i, at += 8000) {
+      M7FrameMeta m{}; m.tags[0] = i; m.tags[1] = i * 720; m.receive_us = m.reassembled_us = at - 2000; m.modeled_lead_us = 6000;
+      f.drawing(i, m, at, nullptr);
+      f.presentation({i, at + 1000, at + 1500, M7_PRESENT_CALL, 0, 0, 0, 0, 0});
+      if (kind) f.presentation({i, at + 5000, at + 5100, kind, 0, 0, 0, i, i});
+    }
+    return f.take(0.1);
+  };
+  auto is = [](const Point &p, CaptureEnd end, float ms) { const Value &v = p.main[CaptureToDisplay]; return p.end == end && (ms ? v.has && about(v.mean, ms) : !v.has); };
+  auto named = [](const Point &p, const wchar_t *name) { for (const GraphSpec &g : GRAPHS) if (g.id == CaptureToDisplay) return !std::wcscmp(graphName(g, p.end), name); return false; };
+  Point p;
+  f.start(); p = f.take(0.1);
+  check(is(p, CaptureEnd::Present, 0) && named(p, L"Capture-to-Present"), "nothing measured yet");
+  p = run(false, true, 0, 1, 1000000);
+  check(is(p, CaptureEnd::Submit, 9) && named(p, L"Capture-to-Submit"), "without a display time it ends when the frame is handed over");
+  p = run(false, true, M7_REFRESH, 21, 2000000);
+  check(p.end == CaptureEnd::Present && about(p.main[CaptureToDisplay].high, 13), "with a refresh it ends there");
+  p = run(false, true, M7_DISPLAY, 41, 3000000);
+  check(is(p, CaptureEnd::Render, 13) && named(p, L"Capture-to-Render"), "with a display time it ends there");
+  p = run(false, true, 0, 61, 4000000);
+  check(p.end == CaptureEnd::Render, "a second without display times changes nothing");
+  p = run(false, true, 0, 81, 6000000);
+  check(is(p, CaptureEnd::Submit, 9), "two seconds do");
+  f.stop();
+  f.start();
+  p = run(true, false, 0, 1, 1000000);
+  check(is(p, CaptureEnd::Waiting, 0) && named(p, L"Capture-to-Display"), "with V-Sync at a fixed rate it waits for a refresh");
+  p = run(true, false, M7_REFRESH, 21, 2000000);
+  check(is(p, CaptureEnd::Present, 13), "and shows that");
+  p = run(true, false, 0, 41, 6000000);
+  check(is(p, CaptureEnd::Waiting, 0), "and waits again once there are none");
+  f.stop();
+  // Host pacing covers Tsuki's VRR history, or 20 seconds without VRR
+  auto uneven = [&](bool vrr, int seconds) { // one uneven frame, then 60 even seconds at 125 FPS
+    f.mode(false, vrr, {0, 0, seconds, 500});
+    f.start();
+    uint32_t rtp = 0;
+    for (uint32_t i = 1; i < 7600; ++i) { rtp += i == 50 ? 1440 : 720; f.arrival({i, rtp, 0, 0, 0, 0, 0, i * 8000ull}); }
+    p = f.take(0.1); f.stop();
+    return p.main[IncomingSmoothness].mean;
+  };
+  check(uneven(false, 120) == 100 && uneven(true, 120) < 100 && uneven(true, 30) == 100, "host pacing forgets as fast as Tsuki's");
+}
+
 static void numbers() {
   std::unique_ptr<Feed> feed(new Feed);
   Feed &f = *feed;
@@ -30,6 +80,7 @@ static void numbers() {
     f.decode({i, i * 720, at, at + 2500});
     f.drawing(i, meta(i, at), at + 3000, nullptr);
     f.presentation({i, at + 4000, at + 4300, M7_PRESENT_CALL, 0, 0, 0, 0, 0});
+    f.presentation({i, at + 4300, 0, M7_SUBMISSION, i, i * 720, 1, 0, 0});
     f.presentation({i, at + 9000, at + 9100, M7_DISPLAY, 0, 0, 0, 0, 0});
   }
   M7CountersV1 c{};
@@ -40,10 +91,12 @@ static void numbers() {
   check(is(IncomingFrametime, 92 / 9.0f) && about(p.main[IncomingFrametime].low, 8) && about(p.main[IncomingFrametime].high, 28), "frame times, with the late frame kept visible");
   check(is(Bandwidth, 10) && about(p.second[Bandwidth], 0.8f), "bandwidth in Mbps");
   check(is(NetworkLatency, 12) && is(NetworkJitter, 3) && is(DecodingTime, 2.5f) && is(Reassembly, 1.5f) && is(DecodingFrametime, 92 / 9.0f), "latency, jitter, decoding and reassembly time");
-  check(is(NetworkDrops, 1) && is(ClientDrops, 3) && is(QueueDepth, 2), "lost, dropped and queued frames");
+  check(is(NetworkDrops, 1) && is(QueueDepth, 2), "lost and queued frames");
+  check(is(ClientDrops, 0), "frames skipped before decoding are not dropped by pacing");
+  check(is(FrameQueue, 1.5f), "the wait after decoding, up to the scheduled handover");
   check(is(HostLatency, 4.2f), "the host's processing latency, without the network's part");
   check(is(RenderingFrametime, 92 / 9.0f) && is(RenderingTime, 0.3f), "time between pictures, and to hand one over");
-  check(is(CaptureToDisplay, 10.2f + 1.5f + 9) && p.estimated, "capture to display, marked as an estimate");
+  check(is(CaptureToDisplay, 10.2f + 1.5f + 9) && p.estimated && p.end == CaptureEnd::Render, "capture to when it was shown, marked as an estimate");
   // Frame 6 was 20 ms late against the host's even timestamps, and the rest stay late by that
   check(about(p.main[Lateness].high, 20) && about(p.main[Lateness].low, 0), "lateness against the host's timestamps");
   check(about(p.main[PresentedSmoothness].high, 20) && about(p.second[PresentedSmoothness], 0), "uneven pictures from an even host");
@@ -57,19 +110,37 @@ static void numbers() {
   check(is(IncomingFrametime, 100), "missing reports are not a slow frame");
   f.stop();
 
+  // Frames that pacing drops: 3 is replaced by 4, 6 isn't accepted, and only the
+  // report about 8 got lost
+  f.start();
+  f.counters({});
+  for (uint32_t i = 1; i <= 9; ++i) {
+    f.decode({i, i * 720, at, at + i});
+    if (i == 3) continue;
+    f.drawing(i, meta(i, at + i * 8000), at + i * 8000, nullptr);
+    if (i != 8) f.presentation({i, 0, 0, M7_SUBMISSION, i, i * 720, i != 6, 0, 0});
+  }
+  f.counters({});
+  check((p = f.take(0.1), is(ClientDrops, 2)), "a replaced and a refused frame were dropped by pacing");
+  f.counters({});
+  check((p = f.take(0.1), is(ClientDrops, 0)), "and count once");
+  f.stop();
+  capture();
+
   // Tsuki's demo clip has no session, only pictures and the pacing plugin
   std::unique_ptr<TimestampStats> s(new TimestampStats{});
-  s->open = s->active = 1;
+  s->open = s->active = 1; s->size = sizeof(TimestampStats);
   for (uint32_t i = 1; i < 30; ++i) {
     const uint64_t us = 9000000 + i * 16667;
     M7FrameMeta m = meta(i, us); m.tags[1] = i * 1500; m.modeled_lead_us = 0;
     f.drawing(i, m, us, s.get()); f.drawing(i, m, us, s.get());
     TimestampFrame t{}; t.id = i; t.submitted_us = us + 5000; t.rtp = m.tags[1]; t.drawing_us = 900; t.flags = TS_PACED | TS_VBLANK | TS_PLANNED | (i == 5 ? TS_REANCHORED : 0);
     t.lateness_us = 4000; t.buffer_us = 9000; t.correction_us = -300; t.vblank_wait_us = 2000; t.trim_us = -500; t.error_us = 40; t.lead_us = 1200;
+    s->queue_us[s->count % 64] = 700;
     s->recent[s->count++ % 64] = t;
   }
   p = f.take(0.1);
-  check(is(IncomingFrametime, 16.667f) && is(RenderingFrametime, 16.667f) && is(RenderingTime, 0.9f), "a clip without a stream, once per picture");
+  check(is(IncomingFrametime, 16.667f) && is(RenderingFrametime, 16.667f) && is(RenderingTime, 0.9f) && is(FrameQueue, 0.7f), "a clip without a stream, once per picture");
   check(is(PacingBuffer, 4) && about(p.second[PacingBuffer], 9) && is(SmoothingShift, -0.3f) && about(p.second[SmoothingShift], 1) && is(VblankWait, 2) &&
         about(p.second[VblankWait], -0.5f) && is(ScheduleError, 0.04f) && is(ReleaseToPresent, 0.9f) && about(p.second[ReleaseToPresent], 1.2f), "Timestamp Pacing's numbers");
 
@@ -98,8 +169,8 @@ static std::deque<Point> history() {
   }
   return all;
 }
-static const uint32_t DEFAULTS = 1u << IncomingFrametime | 1u << Bandwidth | 1u << NetworkLatency | 1u << NetworkJitter | 1u << NetworkDrops | 1u << RenderingFrametime |
-  1u << HostLatency | 1u << Reassembly | 1u << DecodingTime | 1u << QueueDepth | 1u << RenderingTime | 1u << ClientDrops;
+static const uint32_t FORKS = 1u << IncomingFrametime | 1u << Bandwidth | 1u << NetworkLatency | 1u << NetworkJitter | 1u << NetworkDrops | 1u << RenderingFrametime |
+  1u << HostLatency | 1u << Reassembly | 1u << DecodingTime | 1u << QueueDepth | 1u << RenderingTime | 1u << ClientDrops, DEFAULTS = FORKS | 1u << FrameQueue;
 
 static void pictures() {
   const auto points = history();
@@ -112,6 +183,9 @@ static void pictures() {
     Canvas c(ink);
     const std::string name = std::string(PICTURES) + (tv ? "/graphs-tv" : "/graphs-desktop");
     Look look; look.visible = DEFAULTS;
+    card.paint(c, points, look, info, cost, cost, 1, 2560, 1440);
+    savePng((name + "-default.png").c_str(), c.pixels(), c.width, c.height);
+    look.visible = FORKS; // to compare with the fork's
     check(card.paint(c, points, look, info, cost, cost, 1, 2560, 1440) && c.width == 652 + 28, "two columns, as wide as the fork's");
     check(savePng((name + ".png").c_str(), c.pixels(), c.width, c.height), "saves the picture");
     bool premultiplied = true;
@@ -123,8 +197,16 @@ static void pictures() {
     // Painted over its own backdrop, the same input gives the same picture
     std::vector<uint32_t> first(c.pixels(), c.pixels() + c.width * c.height);
     check(card.paint(c, points, look, info, cost, cost, 1, 2560, 1440) && !std::memcmp(first.data(), c.pixels(), first.size() * 4), "the second card starts from the kept backdrop");
+    look.visible = 1u << CaptureToDisplay;
+    auto renamed = points;
+    card.paint(c, points, look, info, cost, cost, 1, 2560, 1440); first.assign(c.pixels(), c.pixels() + c.width * c.height);
+    renamed.back().end = CaptureEnd::Render;
+    check(card.paint(c, renamed, look, info, cost, cost, 1, 2560, 1440) && std::memcmp(first.data(), c.pixels(), first.size() * 4), "the capture latency's name follows what is measured");
     look.visible = (1u << GRAPH_COUNT) - 1;
-    check(card.paint(c, points, look, info, cost, cost, 1, 2560, 1440) && c.height < 1440, "all 26 graphs fit in 1440p");
+    check(card.paint(c, points, look, info, cost, cost, 1, 2560, 1440) && c.height < 1440, "all 27 graphs fit in 1440p");
+    savePng((name + "-every.png").c_str(), c.pixels(), c.width, c.height);
+    look.visible &= ~(1u << FrameQueue); // the fork doesn't have it
+    card.paint(c, points, look, info, cost, cost, 1, 2560, 1440);
     savePng((name + "-all.png").c_str(), c.pixels(), c.width, c.height);
     check(card.paint(c, points, look, info, cost, cost, 2, 3840, 2160) && c.height <= 2160, "and shrink to fit 4K at 200%");
     savePng((name + "-4k.png").c_str(), c.pixels(), c.width, c.height);
