@@ -1,6 +1,6 @@
 // scaler-test PLUGIN.dll PART
 // Runs the scaler plugin in Tsuki's real Windows presenter and measures what is
-// shown. Parts: colour up10 up8 up444 down effects hdr life cost. Prints a line per check and
+// shown. Parts: colour up10 up8 up444 down effects hdr life live cost. Prints a line per check and
 // exits with 1 if any is out of bounds. The windows are off screen.
 #include <math.h>
 
@@ -150,7 +150,7 @@ static void part_colour(void) {
   const Stream all[] = {H264, H264_444, HEVC10, HEVC10_444, PYRO, PYRO_444};
   for (int i = 0; i < 6; ++i) for (full_range = 0; full_range < 2; ++full_range) {
     size_t n;
-    start(all[i], 640, 360, 640, 360, SET({"upscaler", "Off"}, {"dithering", "Ordered"}));
+    start(all[i], 640, 360, 640, 360, SET({"upscaler", "Off"}, {"dithering", "Fast"}));
     uint8_t *p = encode(colours, 1, &n), *b = encode(bars, 4, &n);
     printf("%s, %s range\n", all[i].name, full_range ? "full" : "limited");
     stock(p); double was = error(colours); assert(plugin(p, n) == 1); double now = error(colours);
@@ -217,7 +217,7 @@ static void part_effects(void) {
     const double top = all[i].ten ? 1023 : 255;
     static const char *level[4] = {"Light", "Medium", "Strong", "Grain only"};
     for (int k = 0; k < 4; ++k) {
-      start(all[i], 1280, 720, 1280, 720, SET({"debanding", level[k]}, {"dithering", "Ordered"}));
+      start(all[i], 1280, 720, 1280, 720, SET({"debanding", level[k]}, {"dithering", "Fast"}));
       uint8_t *p = encode(ramp, 1, &n);
       printf("Debanding %s, %s\n", level[k], all[i].name);
       stock(p); printf("  Tsuki alone: %d pixels, off by %.3f\n", longest_flat(), band_error());
@@ -238,7 +238,7 @@ static void part_effects(void) {
       assert(plugin(r, n) == 1); within(longest_flat(), all[i].ten ? grain[k].flat : 48, "longest flat band", "pixels");
       free(p); free(b); free(w); free(r); stop();
     }
-    start(all[i], 1280, 720, 1280, 720, SET({"dithering", "Blue noise"}, {"temporal", "true"}));
+    start(all[i], 1280, 720, 1280, 720, SET({"dithering", "Balanced"}, {"temporal", "true"}));
     uint8_t *p = encode(colours, 1, &n);
     assert(plugin(p, n) == 1); float before = 0; for (int x = 0; x < 1000; ++x) before += g(x, 300) * (x % 7);
     assert(plugin(p, n) == 1); float after = 0; for (int x = 0; x < 1000; ++x) after += g(x, 300) * (x % 7);
@@ -289,7 +289,7 @@ static void part_hdr(void) {
     assert(plugin(w, n) == 1); range(&lo, &hi); check(lo == 1, "white stays white");
     free(p); free(b); free(w); stop();
   }
-  start(PYRO, 1280, 720, 1280, 720, SET({"debanding", "Strong"}, {"dithering", "Ordered"}));
+  start(PYRO, 1280, 720, 1280, 720, SET({"debanding", "Strong"}, {"dithering", "Fast"}));
   p = encode(ramp, 1, &n); stock(p); force_hdr(); assert(plugin(p, n) == 1);
   printf("Strong debanding, HDR\n"); within(longest_flat(), 24, "longest flat band", "pixels");
   free(p); stop();
@@ -341,13 +341,64 @@ static void part_life(void) {
   start(PYRO, 640, 360, 1920, 1080, SET({"upscaler", "LS1"}));
   p = encode(flat, 1, &n); check(plugin(p, n) == 0, "left to Tsuki when LS1 is not installed"); free(p); stop();
 }
+// Settings that change during a stream have to give the picture of a stream that
+// started with them.
+typedef struct { uint32_t size; const char *id; void *self; int32_t (*get)(void *, const char *, char *, uint32_t); int32_t (*set)(void *, const char *, const char *); } Live; // live.h
+static HMODULE dll;
+static void part_live(void) {
+  static const char *key[] = {"upscaler", "downscaler", "dithering", "debanding", "grain", "fsr1_sharpness", "mako_sharpness", "ls1_sharpness"};
+  static const char *set[][8] = {
+    {"Off", "Off", "Off", "Off", "Off", "20", "80", "0"}, {"FSR1", "Off", "Off", "Off", "Off", "20", "80", "0"}, {"FSR1", "Off", "Off", "Off", "Off", "100", "80", "0"},
+    {"FSR1", "Off", "Balanced", "Off", "Off", "100", "80", "0"}, {"MAKO", "Off", "Balanced", "Off", "Off", "100", "80", "0"}, {"MAKO", "Off", "Off", "Off", "Off", "100", "10", "0"},
+    {"FSR1", "Off", "Fast", "Off", "Off", "0", "10", "0"}, {"LS1", "Off", "Off", "Off", "Off", "0", "10", "0"}, {"LS1", "Off", "Off", "Off", "Off", "0", "10", "75"},
+    {"LS1", "Off", "Fast", "Off", "Off", "0", "10", "75"}, {"Off", "Bicubic", "Off", "Off", "Off", "20", "80", "0"}, {"Off", "Lanczos", "Off", "Off", "Off", "20", "80", "0"},
+    {"Off", "Mitchell", "Balanced", "Off", "Off", "20", "80", "0"}, {"Off", "Mitchell", "Off", "Off", "Strong", "20", "80", "0"}, {"Off", "Off", "Off", "Off", "Off", "20", "80", "0"}};
+  const Live *live = ((const Live *(*)(void))(void *)GetProcAddress(dll, "tsuki_live_v1"))();
+  uint32_t (*state)(void) = (void *)GetProcAddress(dll, "tsuki_scaler_state_v1");
+  char text[64];
+  check(live->get(live->self, key[0], text, 64) == -1 && state() == 0, "no settings without a stream");
+  const int n = sizeof(set) / sizeof(*set);
+  float *fresh[32]; int ran[32];
+#define ALL(k) SET({key[0], set[k][0]}, {key[1], set[k][1]}, {key[2], set[k][2]}, {key[3], set[k][3]}, {key[4], set[k][4]}, {key[5], set[k][5]}, {key[6], set[k][6]}, {key[7], set[k][7]})
+  size_t bytes;
+  uint8_t *p = NULL;
+  const int small = 10; // from here on the window is smaller than the stream
+  for (int k = 0; k < n; ++k) {
+    start(HEVC10, 640, 360, k < small ? 960 : 480, k < small ? 540 : 270, ALL(k));
+    if (!p) p = encode(art, 4, &bytes);
+    ran[k] = plugin(p, bytes);
+    fresh[k] = malloc((size_t)shown_w * shown_h * sizeof(*seen)); memcpy(fresh[k], seen, (size_t)shown_w * shown_h * sizeof(*seen));
+    stop();
+  }
+  start(HEVC10, 640, 360, 960, 540, ALL(0));
+  plugin(p, bytes);
+  check((state() & 7) == 1, "says that the picture is enlarged");
+  double slowest = 0;
+  for (int round = 0; round < 2; ++round) for (int k = 0; k < n; ++k) {
+    if (k == 0) resize(960, 540);
+    if (k == small) resize(480, 270);
+    int changes = 0;
+    for (int i = 0; i < 8; ++i) { live->get(live->self, key[i], text, 64); changes += strcmp(text, set[k][i]) != 0; check(live->set(live->self, key[i], set[k][i]) == 1, "takes the change") ; }
+    if (changes) check(drw->redraw(dc, 0) == 1, "asks for a new picture");
+    const int did = plugin(p, bytes);
+    slowest = fmax(slowest, in.effect.cpu_us / 1000.);
+    check(did == ran[k] && !drw->redraw(dc, 0) && !memcmp(fresh[k], seen, (size_t)shown_w * shown_h * sizeof(*seen)), "the same picture as a stream that starts that way");
+  }
+  check((state() & 7) == 2, "says that the picture is reduced");
+  live->set(live->self, "debanding", "Strong"); check(plugin(p, bytes) == 1, "debanding starts");
+  live->set(live->self, "debanding", "Off"); check(plugin(p, bytes) == 0 && !memcmp(fresh[n - 1], seen, (size_t)shown_w * shown_h * sizeof(*seen)), "and stops");
+  check(live->set(live->self, "nothing", "1") == 0, "refuses what it doesn't know");
+  printf("  the slowest frame after a change took %.2f ms\n", slowest);
+  for (int k = 0; k < n; ++k) free(fresh[k]);
+  free(p); stop();
+}
 static int by_value(const void *a, const void *b) { return (*(const double *)a > *(const double *)b) - (*(const double *)a < *(const double *)b); }
 static void part_cost(void) {
   static const struct { const char *name; int w, h, ow, oh; M7SettingV1 set[3]; } cost[] = {
     {"FSR1 1440p to 4K", 2560, 1440, 3840, 2160, {{"upscaler", "FSR1"}}}, {"MAKO 1440p to 4K", 2560, 1440, 3840, 2160, {{"upscaler", "MAKO"}}},
     {"LS1 1440p to 4K", 2560, 1440, 3840, 2160, {{"upscaler", "LS1"}}}, {"FSR1 1080p to 1440p", 1920, 1080, 2560, 1440, {{"upscaler", "FSR1"}}},
     {"Lanczos 4K to 1440p", 3840, 2160, 2560, 1440, {{"downscaler", "Lanczos"}}},
-    {"Grain 4K", 3840, 2160, 3840, 2160, {{"grain", "Medium"}}}, {"Deband 4K", 3840, 2160, 3840, 2160, {{"debanding", "Medium"}, {"dithering", "Ordered"}}}};
+    {"Grain 4K", 3840, 2160, 3840, 2160, {{"grain", "Medium"}}}, {"Deband 4K", 3840, 2160, 3840, 2160, {{"debanding", "Medium"}, {"dithering", "Fast"}}}};
   printf("%-22s %14s %14s %14s   (median of 60, 10-bit 4:2:0)\n", "", "copy CPU ms", "effect CPU ms", "effect GPU ms");
   for (int k = 0; k < 7; ++k) {
     size_t n; double copy[60], cpu[60], gpu[60]; int gn = 0;
@@ -371,13 +422,13 @@ int main(int argc, char **argv) {
   WNDCLASSW wc = {.lpfnWndProc = DefWindowProcW, .lpszClassName = L"m7-draw-test"};
   RegisterClassW(&wc);
   setvbuf(stdout, NULL, _IONBF, 0);
-  HMODULE dll = LoadLibraryA(argv[1]);
+  dll = LoadLibraryA(argv[1]);
   assert(dll);
   M7GetProviderV1 get = (M7GetProviderV1)(void *)GetProcAddress(dll, "m7_get_provider_v1");
   flt = get("video-filter/1"); drw = (const M7DrawMediaV1 *)get("video-draw/1");
   assert(flt && drw && !get("audio-output/1"));
   static const struct { const char *name; void (*run)(void); } parts[] = {{"colour", part_colour}, {"up10", part_up10}, {"up8", part_up8}, {"up444", part_up444}, {"down", part_down},
-    {"effects", part_effects}, {"hdr", part_hdr}, {"life", part_life}, {"cost", part_cost}};
-  for (int i = 0; i < 9; ++i) if (!strcmp(parts[i].name, argv[2])) { parts[i].run(); return failed; }
+    {"effects", part_effects}, {"hdr", part_hdr}, {"life", part_life}, {"live", part_live}, {"cost", part_cost}};
+  for (int i = 0; i < 10; ++i) if (!strcmp(parts[i].name, argv[2])) { parts[i].run(); return failed; }
   return 2;
 }

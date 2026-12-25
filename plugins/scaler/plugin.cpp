@@ -16,8 +16,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include <atomic>
 #include "draw_provider.h"
 #include "blue_noise.h"
+#include "live.h"
 #include "ls1.h"
 #include "shaders.h"
 
@@ -43,32 +45,26 @@ struct Grain { float sdrHigh, sdrLow, hdrHigh, hdrLow; }; // in steps of the dis
 constexpr Grain Grains[] = {{0, 0, 0, 0}, {.5f, .5f, 1, .5f}, {1.5f, 1, 2.5f, 1.5f}, {2.5f, 2, 4.5f, 2.5f}};
 constexpr float PhaseStep = 0.61803399f; // for temporal dithering
 
-int pick(const M7SettingV1 *s, const char *key, std::initializer_list<const char *> choices, int fallback) {
-  const char *value = m7_setting(s, key);
-  int i = 0;
-  if (value) for (const char *c : choices) { if (!std::strcmp(c, value)) return i; ++i; }
-  return fallback;
-}
-int number(const M7SettingV1 *s, const char *key, int fallback) {
-  const char *value = m7_setting(s, key);
-  return value ? std::clamp(std::atoi(value), 0, 100) : fallback;
-}
-Settings read(const M7SettingV1 *s) {
+LiveSettings live{"core.video-draw.xanderfrangos.scaler"};
+Settings read() {
   Settings o;
-  o.up = Up(pick(s, "upscaler", {"Off", "FSR1", "MAKO", "LS1"}, int(o.up)));
-  o.down = Down(pick(s, "downscaler", {"Off", "Bicubic", "Mitchell", "Lanczos"}, int(o.down)));
-  o.dither = Dither(pick(s, "dithering", {"Off", "Ordered", "Blue noise"}, int(o.dither)));
-  o.deband = pick(s, "debanding", {"Off", "Grain only", "Light", "Medium", "Strong"}, 0);
-  o.grain = pick(s, "grain", {"Off", "Light", "Medium", "Strong"}, 0);
-  o.fsr1Sharpness = number(s, "fsr1_sharpness", o.fsr1Sharpness);
-  o.makoSharpness = number(s, "mako_sharpness", o.makoSharpness);
-  o.ls1Sharpness = number(s, "ls1_sharpness", o.ls1Sharpness);
-  const char *temporal = m7_setting(s, "temporal");
-  o.temporal = temporal && !std::strcmp(temporal, "true");
+  const auto percent = [](const char *key, int fallback) { return std::clamp(live.number(key, fallback), 0, 100); };
+  o.up = Up(live.pick("upscaler", {"Off", "FSR1", "MAKO", "LS1"}, int(o.up)));
+  o.down = Down(live.pick("downscaler", {"Off", "Bicubic", "Mitchell", "Lanczos"}, int(o.down)));
+  o.dither = Dither(live.pick("dithering", {"Off", "Fast", "Balanced"}, int(o.dither)));
+  o.deband = live.pick("debanding", {"Off", "Grain only", "Light", "Medium", "Strong"}, 0);
+  o.grain = live.pick("grain", {"Off", "Light", "Medium", "Strong"}, 0);
+  o.fsr1Sharpness = percent("fsr1_sharpness", o.fsr1Sharpness);
+  o.makoSharpness = percent("mako_sharpness", o.makoSharpness);
+  o.ls1Sharpness = percent("ls1_sharpness", o.ls1Sharpness);
+  o.temporal = live.on("temporal", false);
   // Grain goes in ahead of the dithering step, so it needs one.
   if (o.grain && o.dither == Dither::Off) o.dither = Dither::BlueNoise;
   return o;
 }
+// For the in-stream menu, which only offers what applies to this stream
+enum { SCALER_LARGER = 1, SCALER_SMALLER = 2, SCALER_HDR = 4, SCALER_HAS_LS1 = 8 };
+std::atomic<uint32_t> state{0};
 
 struct Image {
   ComPtr<ID3D11Texture2D> texture;
@@ -158,7 +154,7 @@ public:
   bool open(const M7DrawOpenV1 &o) {
     device = static_cast<ID3D11Device *>(o.device);
     device->GetImmediateContext(&context);
-    settings = read(o.base.settings);
+    live.load(o.base.settings);
     width = o.base.width; height = o.base.height;
     ten = (o.base.format & M7_FORMAT_TEN_BIT) != 0;
     full444 = (o.base.format & M7_FORMAT_444) != 0;
@@ -170,26 +166,15 @@ public:
       d.ComparisonFunc = D3D11_COMPARISON_NEVER; d.MaxLOD = D3D11_FLOAT32_MAX; return d; }();
     if (FAILED(device->CreateSamplerState(&s, &sampler)) ||
         FAILED(device->CreateVertexShader(shader_vertex.code, shader_vertex.size, nullptr, &vertex))) return false;
-    const bool deband = settings.deband != 0;
-    bool ok = pixel(deband ? shader_convert_deband : shader_convert, convert) &&
-              pixel(deband ? shader_convert_deband_dither : shader_convert_dither, convertDither);
-    if (settings.up == Up::Fsr1)
-      ok = ok && pixel(shader_fsr1_easu, easu) && pixel(shader_fsr1_easu_pq, easuPq) &&
-           pixel(dithers() ? shader_fsr1_rcas_dither : shader_fsr1_rcas, rcas) &&
-           pixel(dithers() ? shader_fsr1_rcas_pq_dither : shader_fsr1_rcas_pq, rcasPq);
-    if (settings.up == Up::Mako) ok = ok && pixel(dithers() ? shader_mako_scaler_dither : shader_mako_scaler, mako);
-    if (settings.up == Up::Ls1) {
-      // Not finding LS1 is no reason to refuse the stream. Tsuki scales instead.
-      ls1Ready = Ls1::load(device.Get(), settings.ls1Sharpness / 25, ls1);
-      ok = ok && pixel(dithers() ? shader_upscale_copy_dither : shader_upscale_copy, copy);
-    }
-    if (settings.down != Down::Off)
-      ok = ok && pixel(shader_downscale, down) && pixel(dithers() ? shader_downscale_dither : shader_downscale, downLast);
+    bool ok = true;
     for (auto &b : constants) ok = ok && buffer(b, 96);
-    ok = ok && buffer(ls1Constants, 48) && (!dithers() || thresholds());
+    ok = ok && buffer(ls1Constants, 48) && follow();
     if (!ok) std::fprintf(stderr, "[scaler] could not set up the GPU, so it stays off\n");
+    hasLs1 = ls1Ready || !Ls1::find().empty();
     return ok;
   }
+  ~Scaler() { live.stop(); state = 0; }
+  bool stale() const { return seen != live.version(); }
 
   // Called with each decoded frame, before Tsuki draws it.
   void keep(const uint8_t *yuv, size_t bytes, const M7FrameMeta &m) {
@@ -217,6 +202,7 @@ public:
   }
 
   int32_t draw(const M7DrawFrameV1 &d) {
+    if (stale() && !follow()) return -1;
     int which = -1;
     if (m7_generated(d.frame)) which = shown; // Tsuki repeats the last picture
     else for (int i = 0; i < 3; ++i)
@@ -233,10 +219,12 @@ public:
     if (area.w < 1 || area.h < 1) return 0;
     const bool larger = int64_t(area.w) * area.h > int64_t(width) * height;
     const bool smaller = area.w <= int(width) && area.h <= int(height) && !larger && (area.w < int(width) || area.h < int(height));
+    state = (larger ? SCALER_LARGER : 0) | (smaller ? SCALER_SMALLER : 0) | (f.hdr ? SCALER_HDR : 0) | (hasLs1 ? SCALER_HAS_LS1 : 0);
     const Up up = larger && !(settings.up == Up::Ls1 && (f.hdr || !ls1Ready || width > 8192 || height > 8192)) ? settings.up : Up::Off;
     const Down reduce = smaller ? settings.down : Down::Off;
-    if (up == Up::Off && reduce == Down::Off && !settings.deband && !dithers()) { note(d, area, "nothing to do", f.hdr); return 0; }
+    if (up == Up::Off && reduce == Down::Off && !settings.deband && !dithers()) { upscaling = nullptr; note(d, area, "nothing to do", f.hdr); return 0; }
 
+    upscaling = up == Up::Fsr1 ? "FSR1" : up == Up::Mako ? "MAKO" : up == Up::Ls1 ? "LS1" : nullptr;
     refreshLevels(d);
     prepare(f);
     auto *target = static_cast<ID3D11RenderTargetView *>(d.target);
@@ -264,8 +252,38 @@ public:
   }
 
 private:
+  // Takes over the settings and prepares the shaders they need.
+  bool follow() {
+    const Settings was = settings;
+    const bool first = !seen;
+    seen = live.version();
+    settings = read();
+    const bool deband = settings.deband != 0, edges = first || dithers() != (was.dither != Dither::Off);
+    bool ok = true;
+    if (first || deband != (was.deband != 0))
+      ok = pixel(deband ? shader_convert_deband : shader_convert, convert) && pixel(deband ? shader_convert_deband_dither : shader_convert_dither, convertDither);
+    if (settings.up == Up::Fsr1 && (edges || !rcas))
+      ok = ok && pixel(shader_fsr1_easu, easu) && pixel(shader_fsr1_easu_pq, easuPq) &&
+           pixel(dithers() ? shader_fsr1_rcas_dither : shader_fsr1_rcas, rcas) &&
+           pixel(dithers() ? shader_fsr1_rcas_pq_dither : shader_fsr1_rcas_pq, rcasPq);
+    else if (edges) rcas.Reset();
+    if (settings.up == Up::Mako && (edges || !mako)) ok = ok && pixel(dithers() ? shader_mako_scaler_dither : shader_mako_scaler, mako);
+    else if (edges) mako.Reset();
+    if (settings.up == Up::Ls1) {
+      // Not finding LS1 is no reason to refuse the stream. Tsuki scales instead.
+      const int variant = settings.ls1Sharpness / 25;
+      if (variant != ls1Variant) { ls1Ready = Ls1::load(device.Get(), variant, ls1); ls1Variant = variant; }
+      if (edges || !copy) ok = ok && pixel(dithers() ? shader_upscale_copy_dither : shader_upscale_copy, copy);
+    } else if (edges) copy.Reset();
+    if (settings.down != Down::Off) {
+      if (edges || !downLast) ok = ok && pixel(shader_downscale, down) && pixel(dithers() ? shader_downscale_dither : shader_downscale, downLast);
+    } else if (edges) downLast.Reset();
+    if (settings.down != was.down) across = along = {}; // other weights
+    if (dithers() && !bayer.texture) ok = ok && thresholds();
+    return ok;
+  }
   bool dithers() const { return settings.dither != Dither::Off; }
-  bool pixel(const Shader &s, ComPtr<ID3D11PixelShader> &out) { return SUCCEEDED(device->CreatePixelShader(s.code, s.size, nullptr, &out)); }
+  bool pixel(const Shader &s, ComPtr<ID3D11PixelShader> &out) { return SUCCEEDED(device->CreatePixelShader(s.code, s.size, nullptr, out.ReleaseAndGetAddressOf())); }
   bool buffer(ComPtr<ID3D11Buffer> &out, UINT bytes) {
     D3D11_BUFFER_DESC d{};
     d.ByteWidth = bytes; d.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
@@ -459,7 +477,9 @@ private:
   ComPtr<ID3D11DeviceContext> context;
   Settings settings;
   UINT width = 0, height = 0;
-  bool ten = false, full444 = false, leftChroma = false, ls1Ready = false;
+  bool ten = false, full444 = false, leftChroma = false, ls1Ready = false, hasLs1 = false;
+  int ls1Variant = -1;
+  uint32_t seen = 0; // which version of the settings this uses
   ComPtr<ID3D11SamplerState> sampler;
   ComPtr<ID3D11VertexShader> vertex;
   ComPtr<ID3D11PixelShader> convert, convertDither, easu, easuPq, rcas, rcasPq, mako, copy, down, downLast;
@@ -474,6 +494,9 @@ private:
   uint32_t epoch = 0, lastWidth = 0, lastHeight = 0, frameIndex = 0;
   float levels = 0, phase = 0;
   const char *said = nullptr;
+public:
+  const char *upscaling = nullptr; // the upscaler in use, for the graphs
+private:
   int saidWidth = 0, saidHeight = 0;
 };
 
@@ -515,7 +538,12 @@ extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_provider_v1(const char *contr
     M7DrawMediaV1 t{};
     t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t); t.base.id = "core.video-draw.xanderfrangos.scaler"; t.base.contract = "video-draw/1";
     t.base.open = openDraw; t.base.close = closeDraw; t.effect = effect;
+    t.redraw = [](void *p, uint64_t) -> int32_t { return static_cast<Scaler *>(p)->stale(); };
     return t;
   }();
   return !std::strcmp(contract, filterTable.contract) ? &filterTable : !std::strcmp(contract, drawTable.base.contract) ? &drawTable.base : nullptr;
 }
+TSUKI_LIVE(live)
+extern "C" __declspec(dllexport) uint32_t tsuki_scaler_state_v1() { return state; }
+// For the graphs plugin, on the presenter thread
+extern "C" __declspec(dllexport) const char *tsuki_scaler_active_v1() { return current ? current->upscaling : nullptr; }

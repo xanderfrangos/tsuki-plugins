@@ -14,7 +14,7 @@ It shows up as two plugins in Tsuki. **Keep both on, or turn both off.**
 | Sharpness | FSR1 20, MAKO 80, LS1 0 | The fork's defaults. LS1 has five levels, in steps of 25 |
 | Downscaling filter | Off | Bicubic (softest), Mitchell or Lanczos (sharpest). Used when the window is smaller than the stream |
 | Debanding | Off | Grain only, Light, Medium or Strong |
-| Dithering | Off | Ordered or Blue noise, to the color depth of your screen |
+| Dithering | Off | Fast (ordered) or Balanced (blue noise), to the color depth of your screen |
 | Change the dithering pattern every frame | Off | |
 | Blue noise grain | Off | Light, Medium or Strong |
 
