@@ -347,7 +347,7 @@ TestCase {
         verify(rowKeys().includes("vrrBuffer"));
         compare(page.row.key, "vrr", "focus stays when rows come and go");
         row("vrrPreset"); pad("right");
-        compare(backend.vrr(""), "1,4000,9995,300,500,1");
+        compare(backend.vrr(""), Qt.platform.os === "linux" ? "1,4000,9995,120,500,1" : "1,4000,9995,300,500,1");
         row("grayscale"); pad("south");
         verify(backend.preference(studio, "grayscale") || backend.calls.includes("flag  grayscale true"));
         keyClick(Qt.Key_PageDown);
@@ -757,6 +757,9 @@ TestCase {
             {tag: "HDR HEVC with VRR", vrr: "1,1000,9950,120,500,1", profile: {codec: "hevc10", hdr: true, width: 3840, height: 2160, fps: 232, fpsPreset: "maximum", display: "borderless", stats: true}},
             {tag: "PyroWave", vrr: "0,500,9900,60,500,0", profile: {codec: "pyrowave10-444", hdr: true, pace: 800, kbps: 250000, width: 2560, height: 1440, fps: 120, fpsPreset: "fixed", vsync: false, pacing: true}},
             {tag: "low latency and audio", profile: {codec: "av1", ultraLowLatency: true, channels: 8, muteHost: false, muteInactive: true, optimize: false, decoder: "hardware", tracing: true, input}},
+            {tag: "H.264", profile: {codec: "h264"}},
+            {tag: "FSR Frame Smoothing", smooth: true, profile: {codec: "hevc"}},
+            {tag: "FSR Frame Smoothing with VRR", smooth: true, vrr: "1,1000,9950,120,750,1", profile: {codec: "av1"}},
             {tag: "older profile", profile: {codec: "h264-444", hdr: true, fps: 240, kbps: 1234, unlocked: true, display: "windowed", pacing: true}, flags: {grayscale: true, overlay: true}}
         ];
     }
@@ -764,6 +767,10 @@ TestCase {
         const theirs = createTemporaryObject(original, test);
         for (const side of [backend, theirs.backend]) {
             side.profiles = {"192.0.2.10": data.profile}; side.vrrSaved = data.vrr ? {"192.0.2.10": data.vrr} : {}; side.flags = data.flags || {};
+        }
+        if (data.smooth) for (const manager of [backend.plugins, theirs.backend.plugins]) {
+            manager.files = manager.files.concat(["../../Tsuki/sdk/modules/client/core-repair/video-repair"]);
+            manager.settingsPages = manager.pages();
         }
         win.requestActivate();
         tryCompare(win, "active", true);
@@ -775,6 +782,9 @@ TestCase {
         theirs.backend.done(true);
         verify(theirs.window.play("2"));
         compare(backend.lastArgs.join(" "), theirs.backend.lastArgs.join(" "));
-        verify(backend.lastArgs.length >= 11);
+        verify(backend.lastArgs.length >= 10);
+        const linux = Qt.platform.os === "linux";
+        compare(backend.lastArgs.some(one => one.startsWith("--decoder")), !linux, "an option that Tsuki refuses on Linux");
+        compare(backend.lastArgs.some(one => one.startsWith("--repair-tolerance-us")), linux && !!data.smooth);
     }
 }

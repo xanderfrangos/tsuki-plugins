@@ -8,6 +8,8 @@ import "tsuki" as Tsuki
 Item {
     id: options
     required property var refreshRates
+    property bool smoothsFrames: false // FSR Frame Smoothing is installed
+    readonly property bool linux: Qt.platform.os === "linux"
     property string codec: ""
     property bool hdr: false
     property bool fullColor: false
@@ -94,8 +96,11 @@ Item {
     // The same options, in the same order, as play() in Tsuki's Main.qml.
     function args(id, resume) {
         const list = [id, resume ? "--resume" : "--launch",
-            "--mode=" + mode.streamWidth + "x" + mode.streamHeight + "x" + mode.fps, "--bitrate=" + rate.value,
-            "--presentation=" + show.request, "--decoder=" + plain.decoder, "--vrr=" + vrr.request];
+            "--mode=" + mode.streamWidth + "x" + mode.streamHeight + "x" + mode.fps, "--bitrate=" + rate.value];
+        if (linux) {
+            list.push(show.sdlPresentation, "--vrr=" + vrr.request);
+            if (smoothsFrames) list.push("--repair-tolerance-us=" + (vrr.active ? vrr.values[4] : 500));
+        } else list.push("--presentation=" + show.request, "--decoder=" + plain.decoder, "--vrr=" + vrr.request);
         if (show.requestUltraLowLatency) list.push("--ultra-low-latency");
         if (rate.pyro && plain.pace) list.push("--packet-pace=" + plain.pace);
         list.push("--desktop=" + input.desktop, "--pad=" + input.pad);
@@ -105,13 +110,13 @@ Item {
         if (plain.muteInactive) list.push("--mute-inactive");
         if (plain.optimize) list.push("--optimize");
         if (plain.tracing && backend.diagnosticsDir()) list.push("--trace-dir=" + backend.diagnosticsDir());
-        if (codec) list.push("--profile=" + requested + (canHdr && hdr ? "-hdr" : ""));
+        if (codec && !(linux && requested === "h264")) list.push("--profile=" + requested + (canHdr && hdr ? "-hdr" : ""));
         if (plain.grayscale) list.push("--grayscale");
         if (plain.overlay) list.push("--overlay");
         return list;
     }
     function demoArgs() { // Tsuki's test clip
-        return ["--presentation=" + show.request, "--vrr=" + vrr.request, "--decoder=" + plain.decoder]
+        return (linux ? [show.sdlPresentation, "--vrr=" + vrr.request] : ["--presentation=" + show.request, "--vrr=" + vrr.request, "--decoder=" + plain.decoder])
             .concat(show.requestUltraLowLatency ? ["--ultra-low-latency"] : [], plain.stats ? ["--stats"] : []);
     }
 }

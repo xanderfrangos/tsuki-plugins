@@ -1,8 +1,12 @@
 // The finished plugin, called the way Tsuki does, with SDL's virtual
 // controllers and a made-up Steam Controller. PLUGIN is the built DLL.
 #define SDL_MAIN_HANDLED
+#ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 #include <SDL.h>
 #include <cmath>
 #include <functional>
@@ -147,8 +151,14 @@ int main() {
   SDL_SetMainReady();
   SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
   if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER)) { std::printf("SDL: %s\n", SDL_GetError()); return 1; }
+#ifdef _WIN32
   HMODULE dll = LoadLibraryA(PLUGIN);
   auto get = dll ? reinterpret_cast<M7GetProviderV1>(reinterpret_cast<void *>(GetProcAddress(dll, "m7_get_provider_v1"))) : nullptr;
+#else
+  void *dll = dlopen(PLUGIN, RTLD_NOW | RTLD_LOCAL);
+  if (!dll) std::printf("%s\n", dlerror());
+  auto get = dll ? reinterpret_cast<M7GetProviderV1>(dlsym(dll, "m7_get_provider_v1")) : nullptr;
+#endif
   auto *table = get ? reinterpret_cast<const M7PadSourceV2 *>(get("controller-source/1")) : nullptr;
   check(table && table->controller.base.size == sizeof(*table), "the plugin loads");
   if (table) ordinary(table);

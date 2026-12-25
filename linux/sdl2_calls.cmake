@@ -1,0 +1,15 @@
+# Makes a function for each name in sdl2.def that jumps to where helper.cpp found it.
+# cmake -DDEF=<sdl2.def> -DOUT=<folder> -P sdl2_calls.cmake
+file(STRINGS "${DEF}" names REGEX "^ +SDL_[A-Za-z0-9]+")
+set(code ".text\n")
+set(list "")
+set(at 0)
+foreach(name ${names})
+  string(STRIP "${name}" name)
+  string(APPEND code ".globl ${name}\n.hidden ${name}\n.type ${name}, @function\n${name}: jmp *sdl2_calls+${at}(%rip)\n")
+  string(APPEND list "\"${name}\",\n")
+  math(EXPR at "${at} + 8")
+endforeach()
+string(APPEND code ".bss\n.balign 8\n.globl sdl2_calls\n.hidden sdl2_calls\nsdl2_calls: .zero ${at}\n.section .note.GNU-stack,\"\",@progbits\n")
+file(WRITE "${OUT}/sdl2_calls.S" "${code}")
+file(WRITE "${OUT}/sdl2_names.inc" "${list}")

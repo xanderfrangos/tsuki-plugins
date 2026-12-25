@@ -7,6 +7,7 @@
 #include "background.h"
 #include "hands.h"
 #include "pages.h"
+#include "shared_files.h"
 
 class Menu {
 public:
@@ -121,6 +122,7 @@ public:
     else if (repeat && open && !opener) key(code, true);
   }
 
+  static std::string savedOrder() { return readFile(sharedFolder(programFolder()) + L"controllers.json"); }
   static void *graphs(const char *name) { // our Performance Graphs plugin, if it is in this stream
     const HMODULE dll = GetModuleHandleW(L"core.video-draw.xanderfrangos.graphs.dll");
     return dll ? reinterpret_cast<void *>(GetProcAddress(dll, name)) : nullptr;

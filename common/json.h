@@ -1,8 +1,11 @@
 #pragma once
 // Reads the JSON that moonlight-7.exe and our Gamepad UI write. Small and strict
 // enough for that, not a general parser.
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -103,6 +106,7 @@ public:
     else { out += char(0xf0 | c >> 18); out += char(0x80 | (c >> 12 & 63)); out += char(0x80 | (c >> 6 & 63)); out += char(0x80 | (c & 63)); }
   }
 };
+#ifdef _WIN32
 inline std::wstring wide(const std::string &s) {
   std::wstring out(size_t(MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), nullptr, 0)), L'\0');
   MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), &out[0], int(out.size()));
@@ -113,3 +117,4 @@ inline std::string narrow(const std::wstring &s) {
   WideCharToMultiByte(CP_UTF8, 0, s.data(), int(s.size()), &out[0], int(out.size()), nullptr, nullptr);
   return out;
 }
+#endif

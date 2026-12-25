@@ -9,8 +9,14 @@
 #include <QSaveFile>
 #include "shared_files.h"
 #include "sdl_pads.h"
+#ifdef Q_OS_LINUX
+#include <dlfcn.h>
+// What the functions in sdl2_calls.S jump to
+extern "C" { extern __attribute__((visibility("hidden"))) void *sdl2_calls[]; }
+#endif
 
 namespace {
+#ifdef _WIN32
 // Tsuki's folder. The launcher runs from the UI folder inside it.
 QString tsuki() {
   const QString test = qEnvironmentVariable("GAMEPAD_UI_TEST_TSUKI");
@@ -21,6 +27,25 @@ bool loadSdl() {
   static const bool ok = LoadLibraryExW(QDir::toNativeSeparators(tsuki() + "SDL2.dll").toStdWString().c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH) != nullptr;
   return ok;
 }
+QString shared() { return QDir::fromNativeSeparators(QString::fromStdWString(sharedFolder(QDir::toNativeSeparators(tsuki()).toStdWString()))); }
+#else
+// The stream's SDL2, so that both name controllers the same way. Tsuki's launcher
+// has SDL3 loaded, which has functions with the same names. So these are looked
+// up in SDL2 one by one.
+bool loadSdl() {
+  static const bool ok = [] {
+    void *lib = dlopen(QFile::encodeName(QCoreApplication::applicationDirPath() + "/../lib/libSDL2-2.0.so.0").constData(), RTLD_NOW | RTLD_LOCAL);
+    if (!lib) lib = dlopen("libSDL2-2.0.so.0", RTLD_NOW | RTLD_LOCAL);
+    int at = 0;
+    for (const char *name : {
+#include "sdl2_names.inc"
+    }) if (!lib || !(sdl2_calls[at++] = dlsym(lib, name))) return false;
+    return true;
+  }();
+  return ok;
+}
+QString shared() { return QString::fromStdString(sharedFolder()); }
+#endif
 enum : uint32_t { UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, DIRECTIONS = 15, A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000 };
 const char *family(uint32_t f) { return f == PlayStationPad ? "playstation" : f == NintendoPad ? "nintendo" : f == XboxPad ? "xbox" : "standard"; }
 // How it is connected, and numbers that tell two of a kind apart, as in the fork
@@ -73,6 +98,7 @@ void Helper::follow() {
   if (!pads && loadSdl()) {
     // Buttons by their place, as Tsuki's launcher expects
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
+    SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1"); // or the launcher could no longer be asked to quit on Linux
     auto next = std::make_unique<Pads>();
     if (next->sdl.open(false)) pads = std::move(next);
     const QVariantMap saved = load("controllers");
@@ -110,7 +136,7 @@ void Helper::poll() {
     dpad |= down & DIRECTIONS;
     // One direction from the stick. It has to come back further than it went out, so it doesn't flicker.
     const int x = pad.state.lx, y = pad.state.ly, reach = p.fromStick ? 12000 : 20000;
-    const uint32_t to = std::abs(y) >= std::abs(x) ? (y > reach ? UP : y < -reach ? DOWN : 0) : (x > reach ? RIGHT : x < -reach ? LEFT : 0);
+    const uint32_t to = std::abs(y) >= std::abs(x) ? (y > reach ? UP : y < -reach ? DOWN : 0u) : (x > reach ? RIGHT : x < -reach ? LEFT : 0u);
     if (to && !stick) { stick = to; lead = pad.device; }
     if (p.fresh || was == p.held.end()) continue;
     const uint32_t edges = down & ~was->second;
@@ -215,8 +241,8 @@ void Helper::identify(const QString &id) { // twice, so it stands out from a gam
 
 QString Helper::file(const QString &name) const {
   static const QRegularExpression plain("\\A[a-z]+\\z");
-  const auto folder = sharedFolder(QDir::toNativeSeparators(tsuki()).toStdWString());
-  return folder.empty() || !plain.match(name).hasMatch() ? QString() : QDir::fromNativeSeparators(QString::fromStdWString(folder)) + name + ".json";
+  const QString folder = shared();
+  return folder.isEmpty() || !plain.match(name).hasMatch() ? QString() : folder + name + ".json";
 }
 QVariantMap Helper::load(const QString &name) const {
   QFile f(file(name));

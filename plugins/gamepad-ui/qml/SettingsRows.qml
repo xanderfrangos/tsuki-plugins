@@ -22,6 +22,7 @@ QtObject {
     property bool discovers: true
     property bool prereleases: false
     readonly property bool all: scope.kind === "all"
+    readonly property bool linux: Qt.platform.os === "linux"
     readonly property var rows: info ? build() : []
     signal stored
 
@@ -94,13 +95,13 @@ QtObject {
             flag("hdr", qsTr("HDR"), qsTr("Needs HDR on the game PC and on this display."), {off: f.codec && f.codec !== "h264" ? "" : qsTr("Needs HEVC, AV1 or PyroWave")}),
             flag("fullColor", qsTr("Full color (YUV 4:4:4)"), qsTr("Sharper colored text. Good for desktops, not worth it for fast games."), {off: f.codec ? "" : qsTr("Needs a chosen codec")}),
             flag("grayscale", qsTr("Grayscale"), ""),
-            pick("decoder", qsTr("Video decoder"), qsTr("Whether the graphics card or the processor decodes the video."), [["auto", qsTr("Automatic")], ["software", qsTr("Software")], ["hardware", qsTr("Hardware")]]),
+            ...(linux ? [] : [pick("decoder", qsTr("Video decoder"), qsTr("Whether the graphics card or the processor decodes the video."), [["auto", qsTr("Automatic")], ["software", qsTr("Software")], ["hardware", qsTr("Hardware")]])]),
             ...(pyro ? [number("pace", qsTr("PyroWave packet speed"), qsTr("How fast packets are sent, not the picture's bitrate."), 0, 9999, 50, v => v ? qsTr("%1 Mbps").arg(v) : qsTr("Automatic"), {title: qsTr("Packet speed in Mbps")})] : []),
             ...(pyro && scope.kind !== "game" && app?.canCalibrate ? [action("calibrate", qsTr("Calibrate PyroWave"), qsTr("Tests the network and this PC's graphics card, and picks settings from that."), () => app.calibrate(scope), {off: f.decoder === "software" ? qsTr("Needs the graphics card") : ""})] : [])
         ];
     }
     function display() {
-        const f = now, adaptive = f.vrr || (f.vsync && f.ultraLowLatency), presets = {low: [500, 9900, 60, 500], balanced: [1000, 9950, 120, 500], smooth: [4000, 9995, 300, 500]};
+        const f = now, adaptive = f.vrr || (f.vsync && f.ultraLowLatency), presets = {low: [500, 9900, linux ? 120 : 60, 500], balanced: [1000, 9950, 120, 500], smooth: [4000, 9995, linux ? 120 : 300, 500]}; // as in Tsuki
         const keys = ["vrrBuffer", "vrrTarget", "vrrHistory", "vrrTolerance"], named = s => Object.keys(presets).find(name => keys.every((key, i) => s[key] === presets[name][i])) || "custom";
         const names = [["low", qsTr("Low Latency")], ["balanced", qsTr("Balanced")], ["smooth", qsTr("Smooth")]], again = qsTr("Applies to the next stream.");
         const fixed = (v, digits) => Number(v).toLocaleString(Qt.locale(), "f", digits);
@@ -116,13 +117,13 @@ QtObject {
             {key: "vrrPreset", kind: "pick", keys: keys, label: qsTr("VRR timing"), help: qsTr("Fills in the four values below. Smooth adds delay for steadier frames."), list: names, value: named(f),
                 text: names.find(n => n[0] === named(f))?.[1] || qsTr("Custom"), say: s => names.find(n => n[0] === named(s))?.[1] || qsTr("Custom"),
                 set: v => { const to = {}; keys.forEach((key, i) => to[key] = presets[v][i]); change(to); }},
-            number("vrrBuffer", qsTr("Largest buffer"), qsTr("How many frames may wait to even out their timing."), 250, 4000, 250, v => qsTr("%1 frames").arg(fixed(v / 1000, 2)), {unit: 1000, title: qsTr("Largest buffer in frames")}),
+            number("vrrBuffer", qsTr("Largest buffer"), qsTr("How many frames may wait to even out their timing."), 250, linux ? 6000 : 4000, 250, v => qsTr("%1 frames").arg(fixed(v / 1000, 2)), {unit: 1000, title: qsTr("Largest buffer in frames")}),
             number("vrrTarget", qsTr("Timing target"), qsTr("How smooth the timing should be. The buffer grows until this is reached."), 9000, 9999, 50, v => fixed(v / 100, 2) + "%", {unit: 100, title: qsTr("Timing target in percent")}),
             number("vrrHistory", qsTr("History"), qsTr("How much recent timing counts."), 10, 300, 10, v => qsTr("%1 seconds").arg(v), {title: qsTr("History in seconds")}),
             number("vrrTolerance", qsTr("Tolerance"), qsTr("How far off a frame may be before it counts as uneven."), 250, 2000, 250, v => fixed(v / 1000, 2) + " ms", {unit: 1000, title: qsTr("Tolerance in milliseconds")}),
             flag("vrrSmooth", qsTr("Smooth VRR timing"), qsTr("Evens out small changes in the game PC's frame timing. Can add a little delay.")));
         if (all && store.page(repair)?.settings.some(s => s.key === "enabled"))
-            rows.push(...plugin(repair, {enabled: {label: qsTr("FSR Frame Smoothing"), help: qsTr("Evens out microstuttering by moving frames that arrive early or late. Needs VRR and adds up to a frame of delay. Can't be used with upscalers and picture effects.")}}, ["enabled"]));
+            rows.push(...plugin(repair, {enabled: {label: qsTr("FSR Frame Smoothing"), help: linux ? qsTr("Evens out microstuttering by moving frames that arrive early or late. Adds up to a frame of delay.") : qsTr("Evens out microstuttering by moving frames that arrive early or late. Needs VRR and adds up to a frame of delay. Can't be used with upscalers and picture effects.")}}, ["enabled"]));
         for (const row of rows) if (!row.help.includes(again) && !row.plugin) row.help += " " + again;
         return rows;
     }

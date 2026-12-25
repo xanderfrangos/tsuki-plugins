@@ -2,7 +2,7 @@
 
 A launcher for controllers and TVs, with the look of the fork's Gamepad UI. `core.launcher-ui.xanderfrangos.gamepad`.
 
-`install.ps1 -Launcher gamepad` starts Tsuki with it, and `-Launcher tsuki` switches back.
+`install.ps1 -Launcher gamepad` starts Tsuki with it, and `-Launcher tsuki` switches back. For Linux and SteamOS, see [linux/README.md](../../linux/README.md).
 
 ## What is in it
 

@@ -41,9 +41,9 @@ static void run(int ms) { QElapsedTimer t; t.start(); while (t.elapsed() < ms) Q
 int main(int argc, char **argv) {
   if (argc < 3) return 2;
   // Only made-up controllers. A real one would change the results, or rumble.
-  for (const char *driver : {"SDL_XINPUT_ENABLED", "SDL_DIRECTINPUT_ENABLED", "SDL_JOYSTICK_HIDAPI", "SDL_JOYSTICK_RAWINPUT", "SDL_JOYSTICK_WGI"}) qputenv(driver, "0");
+  for (const char *driver : {"SDL_XINPUT_ENABLED", "SDL_DIRECTINPUT_ENABLED", "SDL_JOYSTICK_HIDAPI", "SDL_JOYSTICK_RAWINPUT", "SDL_JOYSTICK_WGI", "SDL_LINUX_JOYSTICK_CLASSIC"}) qputenv(driver, "0");
   QTemporaryDir home;
-  qputenv("LOCALAPPDATA", home.path().toLocal8Bit());
+  for (const char *data : {"LOCALAPPDATA", "XDG_DATA_HOME"}) qputenv(data, home.path().toLocal8Bit());
   qputenv("QT_QPA_PLATFORM", "offscreen");
   // A folder of our own with only SDL2.dll, so that nothing of Tsuki's is read or changed
   QTemporaryDir tsuki;
@@ -63,7 +63,7 @@ int main(int argc, char **argv) {
   const auto call = [&](const char *what, auto... args) { return QMetaObject::invokeMethod(helper.get(), what, args...); };
 
   helper->setProperty("active", true);
-  check(helper->property("readsControllers").toBool(), "finds SDL2.dll in Tsuki's folder");
+  check(helper->property("readsControllers").toBool(), "finds Tsuki's SDL2");
   run(60);
   check(pads().isEmpty(), "no real controller takes part");
   {

@@ -14,6 +14,7 @@ QtObject {
     function page(id) { return manager.settingsPages.find(page => page.id === id) || null; }
     // Installed and turned on. One that is off isn't part of a stream.
     function runs(id) { const p = page(id); return !!p && p.config.enabled !== false && value(id, "enabled") !== false; }
+    function replaced(id) { return (manager.providers || []).some(p => p.id === id && p.packaged); } // one of Tsuki's built-in parts
     function value(id, key) {
         for (const list of [waiting, saving]) for (let i = list.length - 1; i >= 0; --i) if (list[i].id === id && list[i].key === key) return list[i].value;
         return page(id)?.config[key];

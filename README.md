@@ -1,6 +1,6 @@
 # Tsuki plugins
 
-Features from the `moonlight-qt-cui` fork, as plugins for [Tsuki](https://github.com/Nonary/Tsuki) on Windows. They are proofs of concept: they load in Tsuki, have settings there, and pass tests on one PC. None has been used in a live stream yet.
+Features from the `moonlight-qt-cui` fork, as plugins for [Tsuki](https://github.com/Nonary/Tsuki) on Windows. The Gamepad UI also runs on [Linux and SteamOS](linux/README.md). They are proofs of concept: they load in Tsuki, have settings there, and pass tests on one PC. None has been used in a live stream yet.
 
 | Plugin | Adds |
 | --- | --- |
@@ -42,6 +42,15 @@ You need:
 - Lossless Scaling in the default Steam folder, for LS1
 
 Last tested with Tsuki `96b5b3e`, Streaming SDK `62170b4` and the fork at `3d9f1f65`. Tsuki's plugin rules are new and may change.
+
+## Linux
+
+```powershell
+.\new-signing-key.ps1     # once
+.\package-linux.ps1       # builds, tests and signs in WSL, into build\linux
+```
+
+[linux/README.md](linux/README.md) has the rest.
 
 ## Other files
 

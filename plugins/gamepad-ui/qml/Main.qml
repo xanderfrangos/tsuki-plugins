@@ -12,13 +12,14 @@ Window {
     required property var launcherUpdates
     property bool gamepadConnected: false
     readonly property bool sessionOwnsInput: task === "stream" || playing
-    property var helper: native.item // the native half, or null without it
+    property var helper: nativeHalf.item // the native half, or null without it
     property bool startFullScreen: true
 
     property var trail: ["pcs"] // the page on screen, after the ones that back goes to
     readonly property string route: trail[trail.length - 1] // pcs, games, settings, controllers, plugins or plugin
     readonly property string pads: "core.controller-source.xanderfrangos.pads"
-    readonly property bool hasControllersPage: !!helper && store.runs(pads)
+    // On Linux our controller code takes the place of Tsuki's, under Tsuki's name
+    readonly property bool hasControllersPage: !!helper && (store.runs(pads) || store.replaced("core.sdl-gamepad"))
     property string task: "" // what the backend is working on
     property string note: ""
     property bool playing: false // the stream has the screen, and this window is hidden
@@ -59,12 +60,12 @@ Window {
             "disconnectLocal", "cancelPair"].filter(name => typeof backend[name] !== "function");
         if (uses.length) console.error("Tsuki's launcher no longer has", uses.join(", "));
         library.sync([{appid: "4294967294", name: "Fixture", running: false, hidden: false, boxart: ""}]);
-        if (native.status !== Loader.Ready) console.error("The Gamepad UI runs without its helper");
+        if (nativeHalf.status !== Loader.Ready) console.error("The Gamepad UI runs without its helper");
         return !uses.length && gameGrid.view.count === 1 && options.args("1", false).length > 8 &&
             Theme.sora.status === FontLoader.Ready && Theme.figtree.status === FontLoader.Ready;
     }
 
-    Loader { id: native; source: "Native.qml" }
+    Loader { id: nativeHalf; source: "Native.qml" }
     Binding { target: app.helper; property: "active"; value: app.visible && app.active; when: !!app.helper }
     Binding { target: app.helper; property: "released"; value: app.playing; when: !!app.helper }
     Binding { target: app.helper; property: "rules"; value: store.values(app.pads); when: !!app.helper }
@@ -81,7 +82,7 @@ Window {
     // PCs
     ListModel { id: pcs }
     Tsuki.GameList { id: library }
-    StreamOptions { id: options; refreshRates: app.launcherPreferences.refreshRates || [] }
+    StreamOptions { id: options; refreshRates: app.launcherPreferences.refreshRates || []; smoothsFrames: !!store.page(settingRows.repair)?.settings.some(s => s.key === "enabled") }
     property bool swapPad: false // of the selected PC
     readonly property alias scopes: levels
     Scopes {
@@ -562,7 +563,7 @@ Window {
         Backdrop {
             objectName: "backdrop"
             anchors.fill: parent
-            helped: native.status === Loader.Ready; unit: scene.unit
+            helped: nativeHalf.status === Loader.Ready; unit: scene.unit
             art: !app.trail.includes("games") || gameGrid.currentIndex < 0 || gameGrid.currentIndex >= library.count ? "" : library.get(gameGrid.currentIndex).boxart
         }
 
@@ -777,7 +778,7 @@ Window {
             function show(game, text) { name = game.name; art = game.boxart || ""; stage = text; warning = ""; stopping = false; visible = true; forceActiveFocus(); }
             Keys.onEscapePressed: if (app.task === "stream" && !stopping) { stopping = true; stage = qsTr("Stopping..."); backend.disconnectLocal(); }
             MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
-            Backdrop { anchors.fill: parent; helped: native.status === Loader.Ready; unit: scene.unit; art: starting.art }
+            Backdrop { anchors.fill: parent; helped: nativeHalf.status === Loader.Ready; unit: scene.unit; art: starting.art }
             Column {
                 anchors.centerIn: parent
                 width: parent.width - 4 * scene.side
