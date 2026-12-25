@@ -1,0 +1,56 @@
+#pragma once
+// What this stream was started with, from Tsuki's command line, and for a stream
+// from our Gamepad UI, from a note that launcher leaves in the environment.
+#include <windows.h>
+#include <shellapi.h>
+#include <string>
+#include <vector>
+#include "json.h"
+
+struct StreamArgs {
+  std::string address, app; // empty for the test clip
+  std::string name;         // the game's, if the launcher said
+  bool stats = false, vsync = true, vrr = false;
+  bool swapFaces = false, background = false, padMouse = false; // Tsuki's controller options
+  // From the Gamepad UI. Changing one of these means connecting again, which
+  // it does when the stream ends with an answer in this file.
+  std::wstring answer;
+  int bitrate = 0, defaultBitrate = 0, minBitrate = 500, maxBitrate = 150000; // kbps
+  bool vrrPossible = false;
+
+  static StreamArgs read() {
+    StreamArgs a;
+    int count = 0;
+    if (LPWSTR *all = CommandLineToArgvW(GetCommandLineW(), &count)) {
+      std::vector<std::string> v;
+      for (int i = 1; i < count; ++i) v.push_back(narrow(all[i]));
+      LocalFree(all);
+      a.take(v);
+    }
+    wchar_t note[8192];
+    const DWORD n = GetEnvironmentVariableW(L"TSUKI_GAMEPAD_UI_STREAM", note, 8192);
+    if (n && n < 8192) a.takeNote(Json::parse(narrow(note)));
+    return a;
+  }
+  void take(const std::vector<std::string> &v) {
+    if (v.size() >= 3 && v[0] == "stream") { address = v[1]; app = v[2]; }
+    for (const std::string &s : v) {
+      auto value = [&](const char *flag) { const std::string f = flag; return s.compare(0, f.size(), f) == 0 ? s.substr(f.size()) : std::string(); };
+      if (s == "--stats") stats = true;
+      const std::string mode = value("--presentation="), pad = value("--pad="), adaptive = value("--vrr="), rate = value("--bitrate=");
+      const size_t comma = mode.find(',');
+      if (comma != std::string::npos) vsync = mode[comma + 1] != '0';
+      if (!adaptive.empty()) vrr = adaptive[0] == '1';
+      if (pad.size() == 7) { swapFaces = pad[0] == '1'; background = pad[4] == '1'; padMouse = pad[6] == '1'; }
+      if (!rate.empty()) bitrate = std::atoi(rate.c_str());
+    }
+  }
+  void takeNote(const Json &j) {
+    if (j["app"].text != app || app.empty()) return; // about another stream
+    name = j["name"].text;
+    answer = wide(j["answer"].text);
+    defaultBitrate = j["default_bitrate"].number(bitrate);
+    minBitrate = j["min_bitrate"].number(minBitrate); maxBitrate = j["max_bitrate"].number(maxBitrate);
+    vrrPossible = j["vrr_possible"].on();
+  }
+};

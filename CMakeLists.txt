@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(tsuki_plugins LANGUAGES C CXX)
+project(tsuki_plugins LANGUAGES C CXX RC)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,7 +12,7 @@ if(NOT EXISTS "${TSUKI}/sdk/client/include/draw_provider.h")
 endif()
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SDL2 REQUIRED sdl2)
-add_compile_options(-Wall -Wextra)
+add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-Wall> $<$<COMPILE_LANGUAGE:C,CXX>:-Wextra>)
 enable_testing()
 
 # plugin(<folder> <core ID> <sources>...) builds one DLL and puts it with its
@@ -31,6 +31,13 @@ function(plugin folder id)
   add_custom_command(TARGET ${target} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${bindings} "${out}")
 endfunction()
+
+# For plugins that draw text and shapes over the stream, with common/canvas.h
+set(overlay_sources "${CMAKE_SOURCE_DIR}/common/overlay.c" "${CMAKE_SOURCE_DIR}/common/fonts.rc")
+set(overlay_includes "${TSUKI}/sdk/client/examples/draw")
+set(overlay_libraries d2d1 dwrite gdi32 d3d11 d3dcompiler_47)
+file(GLOB fonts "${CMAKE_SOURCE_DIR}/common/fonts/*.ttf")
+set_source_files_properties("${CMAKE_SOURCE_DIR}/common/fonts.rc" PROPERTIES OBJECT_DEPENDS "${fonts}")
 
 add_subdirectory(plugins/timestamp-pacing)
 add_subdirectory(plugins/scaler)

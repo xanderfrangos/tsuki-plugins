@@ -1,130 +1,246 @@
-// Graphs over the stream for what Tsuki doesn't show. Two halves in one library:
-// session-hooks/1 collects numbers on Tsuki's stream worker, video-draw/1 shows
-// the card. A thread of ours paints it, so a picture never waits for text.
+// The fork's performance graphs. Three parts in one library: session-hooks/1
+// collects numbers on Tsuki's stream worker, video-draw/1 shows the card, and
+// desktop-input/1 can turn Tsuki's stats text off so that only the graphs show.
+// A thread of ours paints, so a picture never waits for text.
+#define SDL_MAIN_HANDLED
 #include <windows.h>
+#include <SDL.h>
 #include <atomic>
 #include <condition_variable>
 #include <cstring>
+#include <memory>
 #include <thread>
-#include "graphs.h"
+#include "card.h"
+#include "live.h"
+#include "look.h"
 #include "overlay.h"
+#include "provider_extensions.h"
+#include "stream_args.h"
 
 namespace {
-Feed feed; // shared by both halves
-std::atomic<int> visible{1};
+Feed feed; // shared by all parts
+LiveSettings live{"core.video-draw.xanderfrangos.graphs"}, livePacing{"core.session-hooks.xanderfrangos.graphs"};
 
-class Card {
+// Follows whether Tsuki's stats show. Tsuki doesn't say, so this starts from the
+// same command line and listens for the same shortcuts. With the Timestamp
+// Pacing plugin installed it also corrects itself: Tsuki asks that for its
+// stats text four times a second while they show.
+class StatsSwitch {
 public:
-  bool open(const M7OpenV1 &info) {
-    for (int i = 0; i < GRAPH_COUNT; ++i) if (on(info, GRAPHS[i].key, true)) look.visible |= 1u << i;
-    pacing = reinterpret_cast<const TimestampStats *(*)()>(reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"core.vrr.xanderfrangos.timestamp.dll"), "tsuki_timestamp_stats_v1")));
-    if (!pacing) look.visible &= ~(1u << (GRAPH_COUNT - 1)); // nothing to show without that plugin
-    look.opacity = number(info, "opacity", 75) / 100.0f;
-    look.points = number(info, "seconds", 10) * 10;
-    size = number(info, "size", 100) / 100.0f;
-    const char *at = m7_setting(info.settings, "position");
-    right = !at || std::strstr(at, "right"); low = at && std::strstr(at, "Bottom");
-    visible = on(info, "start_shown", true);
-    overlay = overlay_open(&info);
-    if (!overlay) return false;
+  void open(bool only) {
+    hold h(lock);
+    graphsOnly = only;
+    text = visible = StreamArgs::read().stats;
+    changedMs = SDL_GetTicks64(); held = 0;
+    if (!watching) SDL_AddEventWatch(watch, this);
+    watching = true;
+  }
+  void close() { if (watching) SDL_DelEventWatch(watch, this); watching = false; hold h(lock); visible = false; }
+  void only(bool on) { hold h(lock); if (graphsOnly && !on && visible != text) { flip = visible; } graphsOnly = on; }
+  bool shown() { hold h(lock); return visible; }
+  // Tsuki is about to switch its text.
+  void toggled() {
+    hold h(lock);
+    text = !text; changedMs = SDL_GetTicks64();
+    visible = graphsOnly ? !visible : text;
+  }
+  // For the menu. Returns whether Tsuki has to switch its text as well.
+  bool toggle() {
+    hold h(lock);
+    if (graphsOnly) { visible = !visible; return false; }
+    text = visible = !text; changedMs = SDL_GetTicks64();
+    return true;
+  }
+  void check(bool really) { // from the presenter, whether the text shows
+    hold h(lock);
+    if (really == text || SDL_GetTicks64() - changedMs < 700) return;
+    text = really;
+    visible = !graphsOnly ? text : text ? !visible : visible;
+  }
+  // Whether to ask Tsuki to switch its text now
+  bool wanted() {
+    hold h(lock);
+    if (!(graphsOnly && text) && !flip) return false;
+    flip = false; text = !text; changedMs = SDL_GetTicks64();
+    return true;
+  }
+
+private:
+  using hold = std::lock_guard<std::mutex>;
+  std::mutex lock;
+  bool watching = false, graphsOnly = false, text = false, visible = false, flip = false;
+  uint64_t changedMs = 0;
+  uint32_t held = 0;
+  static int SDLCALL watch(void *p, SDL_Event *e) {
+    auto &s = *static_cast<StatsSwitch *>(p);
+    if (e->type == SDL_KEYDOWN && !e->key.repeat && e->key.keysym.sym == SDLK_s && (e->key.keysym.mod & KMOD_CTRL) && (e->key.keysym.mod & KMOD_ALT) &&
+        (e->key.keysym.mod & KMOD_SHIFT)) s.toggled();
+    // Our Controllers plugin reports the buttons itself, after merging controllers.
+    if ((e->type == SDL_CONTROLLERBUTTONDOWN || e->type == SDL_CONTROLLERBUTTONUP) && !GetModuleHandleW(L"core.controller-source.xanderfrangos.pads.dll")) {
+      const uint32_t bit = e->cbutton.button == SDL_CONTROLLER_BUTTON_BACK ? 1 : e->cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER ? 2 :
+                           e->cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER ? 4 : e->cbutton.button == SDL_CONTROLLER_BUTTON_X ? 8 : 0;
+      const uint32_t was = s.held;
+      s.held = e->type == SDL_CONTROLLERBUTTONDOWN ? was | bit : was & ~bit;
+      if (s.held == 15 && was != 15) s.toggled();
+    }
+    return 0;
+  }
+} stats;
+
+class Graphs {
+public:
+  bool open(const M7DrawOpenV1 &info) {
+    live.load(info.base.settings);
+    ink.reset(new Ink(tvLook(live.text("look").c_str())));
+    overlay = overlay_open(&info.base);
+    if (!overlay || !ink->ok) return false;
+    pacing = reinterpret_cast<TsukiTimestampStatsV2>(reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"core.vrr.xanderfrangos.timestamp.dll"), "tsuki_timestamp_stats_v2")));
+    upscaler = reinterpret_cast<const char *(*)()>(reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"core.video-draw.xanderfrangos.scaler.dll"), "tsuki_scaler_active_v1")));
+    stream.width = int(info.base.width); stream.height = int(info.base.height); stream.fps = int(info.base.fps); stream.format = info.base.format;
+    const StreamArgs started = StreamArgs::read();
+    stream.vsync = started.vsync; stream.vrr = started.vrr;
+    stats.open(live.text("shows") == "Graphs only");
     painter = std::thread([this] { work(); });
     return true;
   }
-  ~Card() {
+  ~Graphs() {
     { std::lock_guard<std::mutex> hold(lock); stopping = true; }
     wake.notify_one();
     if (painter.joinable()) painter.join();
+    stats.close();
     overlay_close(overlay);
+    live.stop();
   }
   int32_t draw(const M7DrawFrameV1 &f, M7LayerV1 &out) {
-    if (f.frame) feed.shown(*f.frame, pacing ? pacing() : nullptr);
+    TimestampStats *p = pacing ? pacing() : nullptr;
+    if (p && !p->open) p = nullptr;
+    if (f.frame) feed.drawing(f.id, *f.frame, f.now_us, p);
+    if (p) stats.check(p->text_us && f.now_us < p->text_us + 450000);
+    const bool show = stats.shown();
     std::lock_guard<std::mutex> hold(lock); // the painter only holds it to swap images
     width = int(f.width); height = int(f.height);
-    if (!visible || !image) { out.area[2] = out.area[3] = 0; return 0; }
-    const int margin = int(16 * image->scale);
-    const int x = right ? width - image->width - margin : margin, y = low ? height - image->height - margin : margin;
-    out.area[0] = float(x) / width; out.area[1] = float(y) / height;
-    out.area[2] = float(image->width) / width; out.area[3] = float(image->height) / height;
+    if (p) { stream.vsync = p->vsync; stream.vrr = p->vrr; stream.timestamp = p->active; p->want_quality = (visible.load() >> VrrSmoothness) & 1; }
+    if (f.frame && !m7_generated(f.frame)) stream.hdr = f.frame->tags[3] != 0;
+    if (const char *name = upscaler ? upscaler() : nullptr) stream.upscaler = !std::strcmp(name, "MAKO") ? L"MAKO" : !std::strcmp(name, "LS1") ? L"LS1" : L"FSR"; else stream.upscaler = nullptr;
+    if (!show || !ready) { out.area[2] = out.area[3] = 0; ready = ready && show; return 0; }
+    const int x = left ? 0 : width - front->width; // the shadow's room keeps it off the edge
+    out.area[0] = std::max(0.0f, float(x) / width); out.area[1] = 0;
+    out.area[2] = std::min(1 - out.area[0], float(front->width) / width); out.area[3] = std::min(1.0f, float(front->height) / height);
     if (!changed && !f.fresh) return 0;
-    if (!overlay_upload(overlay, &f, image->pixels(), image->width, image->height)) return -1;
-    overlay_draw(overlay, &f, x, y);
+    LARGE_INTEGER a, b, hz;
+    QueryPerformanceCounter(&a);
+    if (!overlay_upload(overlay, &f, front->pixels(), front->width, front->height)) return -1;
+    QueryPerformanceCounter(&b); QueryPerformanceFrequency(&hz);
+    if (changed) uploadMs = float(b.QuadPart - a.QuadPart) * 1000 / hz.QuadPart;
+    overlay_draw(overlay, &f, x, 0);
     changed = false;
     return 1;
   }
-  bool stale() { std::lock_guard<std::mutex> hold(lock); return visible && changed; }
+  bool stale() { const bool show = stats.shown(); std::lock_guard<std::mutex> hold(lock); return show && ready && changed; }
 
 private:
   Overlay *overlay = nullptr;
-  const TimestampStats *(*pacing)() = nullptr;
-  Look look;
-  float size = 1;
-  bool right = true, low = false;
+  TsukiTimestampStatsV2 pacing = nullptr;
+  const char *(*upscaler)() = nullptr;
+  std::unique_ptr<Ink> ink; // before everything that draws with it
   std::thread painter;
   std::mutex lock;
   std::condition_variable wake;
-  bool stopping = false, changed = false;
+  bool stopping = false, changed = false, ready = false, left = false;
   int width = 0, height = 0;
-  std::unique_ptr<Canvas> image;
-  Gdi gdi; // before the images, after which it has to go
+  float uploadMs = -1;
+  StreamInfo stream;
+  std::unique_ptr<Canvas> front;
+  std::atomic<uint32_t> visible{0};
 
-  static bool on(const M7OpenV1 &info, const char *key, bool otherwise) { const char *v = m7_setting(info.settings, key); return v ? !std::strcmp(v, "true") : otherwise; }
-  static int number(const M7OpenV1 &info, const char *key, int otherwise) { const char *v = m7_setting(info.settings, key); return v ? std::atoi(v) : otherwise; }
-
+  void read(Look &look, float &size) {
+    look = Look();
+    look.visible = 0;
+    for (const GraphSpec &g : GRAPHS) if ((live.on(g.key, false) || livePacing.on(g.key, false))) look.visible |= 1u << g.id;
+    look.chips = live.on("chips", true);
+    const int plots[] = {28, 40, 64};
+    look.plot = plots[live.pick("height", {"Compact", "Normal", "Tall"}, 1)];
+    look.opacity = float(live.number("opacity", 75)) / 100; // "75%"
+    look.seconds = std::clamp(live.number("history", 10), 1, 60); // "10 seconds"
+    size = float(live.number("size", 0)) / 100; // "Automatic" is 0
+    visible = look.visible;
+    stats.only(live.text("shows") == "Graphs only");
+    std::lock_guard<std::mutex> hold(lock);
+    left = live.text("position") == "Left";
+  }
   void work() {
     using Clock = std::chrono::steady_clock;
+    Card card(*ink);
+    std::unique_ptr<Canvas> back(new Canvas(*ink));
+    { std::lock_guard<std::mutex> hold(lock); front.reset(new Canvas(*ink)); }
     std::deque<Point> points;
+    Cost painting, uploading;
+    Look look;
+    float size = 1;
+    uint32_t settings = 0;
     auto before = Clock::now(), due = before;
     bool wasVisible = false;
-    for (int tick = 0;; ++tick) {
-      due = std::max(due + std::chrono::milliseconds(100), Clock::now()); // a stall is not made up for
+    for (unsigned tick = 0;; ++tick) {
+      due = std::max(due + std::chrono::milliseconds(100), Clock::now() - std::chrono::milliseconds(300)); // a long stall is not made up for
       int w, h;
+      StreamInfo info;
       {
         std::unique_lock<std::mutex> hold(lock);
         if (wake.wait_until(hold, due, [&] { return stopping; })) break;
-        w = width; h = height;
+        w = width; h = height; info = stream;
+        if (uploadMs >= 0 && wasVisible) uploading.add(uploadMs, size_t(look.seconds) * 5);
+        uploadMs = -1;
       }
+      if (settings != live.version() + livePacing.version()) { settings = live.version() + livePacing.version(); read(look, size); }
+      if (tick % 10 == 0) feed.audio.open(GetCurrentProcessId(), false); // sound may start later, or never
       const auto now = Clock::now();
       points.push_back(feed.take(std::chrono::duration<double>(now - before).count()));
       before = now;
-      while (points.size() > size_t(look.points)) points.pop_front();
-      const bool show = visible;
-      if (show && h && (tick % 2 == 0 || !wasVisible)) {
-        const float scale = std::clamp(h / 1080.0f, 0.75f, 3.0f) * size;
-        auto next = paint(points, look, scale, w - int(32 * scale), h - int(32 * scale));
-        if (next) next->pixels();
+      while (points.size() > size_t(look.seconds) * 10) points.pop_front();
+      // They cover a full window when they appear, so counting never stops.
+      const bool show = stats.shown();
+      if (show && !wasVisible) { painting.values.clear(); uploading.values.clear(); }
+      if (show && h > 0 && (tick % 2 == 0 || !wasVisible)) {
+        const float scale = size > 0 ? size : std::clamp(h / 1080.0f, 0.75f, 3.0f);
+        const auto from = Clock::now();
+        const bool painted = card.paint(*back, points, look, info, painting, uploading, scale, w, h);
+        painting.add(std::chrono::duration<float, std::milli>(Clock::now() - from).count(), size_t(look.seconds) * 5);
         std::lock_guard<std::mutex> hold(lock);
-        std::swap(image, next);
-        changed = true;
+        if (painted) { std::swap(front, back); changed = true; }
+        ready = painted;
       }
       wasVisible = show;
     }
     std::lock_guard<std::mutex> hold(lock);
-    image.reset();
+    ready = false;
+    front.reset();
   }
 };
 
-Card *card(void *p) { return static_cast<Card *>(p); }
-void *openCard(const M7OpenV1 *info) {
-  try { std::unique_ptr<Card> c(new Card); if (c->open(*info)) return c.release(); } catch (...) {}
+Graphs *self(void *p) { return static_cast<Graphs *>(p); }
+void *openGraphs(const M7OpenV1 *info) {
+  if (info->size < sizeof(M7DrawOpenV1)) return nullptr;
+  try { std::unique_ptr<Graphs> c(new Graphs); if (c->open(*reinterpret_cast<const M7DrawOpenV1 *>(info))) return c.release(); } catch (...) {}
   return nullptr;
 }
 }
+TSUKI_LIVE(live)
 
-// For the in-stream menu: 0 hides the graphs, 1 shows them, -1 only asks.
-extern "C" __declspec(dllexport) int tsuki_graphs_show_v1(int show) {
-  if (show >= 0) visible = show != 0;
-  return visible;
-}
+// For our Controllers plugin and its menu. The first is for when Tsuki is about to
+// switch its stats text. The second switches the graphs, and returns 1 if Tsuki's
+// text has to be switched with them.
+extern "C" __declspec(dllexport) void tsuki_graphs_stats_toggled_v1() { stats.toggled(); }
+extern "C" __declspec(dllexport) int tsuki_graphs_toggle_v1() { return stats.toggle(); }
 
 extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_provider_v1(const char *contract) {
   static const M7DrawMediaV1 draw = [] {
     M7DrawMediaV1 t{};
     t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t);
     t.base.id = "core.video-draw.xanderfrangos.graphs"; t.base.contract = "video-draw/1";
-    t.base.open = openCard;
-    t.base.close = [](void *p) { delete card(p); };
-    t.layer = [](void *p, const M7DrawFrameV1 *f, M7LayerV1 *out) -> int32_t { return card(p)->draw(*f, *out); };
-    t.redraw = [](void *p, uint64_t) -> int32_t { return card(p)->stale(); };
+    t.base.open = openGraphs;
+    t.base.close = [](void *p) { delete self(p); };
+    t.layer = [](void *p, const M7DrawFrameV1 *f, M7LayerV1 *out) -> int32_t { return self(p)->draw(*f, *out); };
+    t.redraw = [](void *p, uint64_t) -> int32_t { return self(p)->stale(); };
     return t;
   }();
   static const M7SessionHooksExV1 hooks = [] {
@@ -133,11 +249,11 @@ extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_provider_v1(const char *contr
     base.version = M7_MEDIA_ABI; base.size = sizeof(t);
     base.id = "core.session-hooks.xanderfrangos.graphs"; base.contract = "session-hooks/1";
     base.capabilities = M7_EXTENDED_FACTS;
-    base.open = [](const M7OpenV1 *) -> void * { feed.start(); return &feed; };
+    base.open = [](const M7OpenV1 *info) -> void * { livePacing.load(info->settings); feed.start(); return &feed; };
     base.close = [](void *) { feed.stop(); };
     t.hooks.arrival = [](void *, const M7ArrivalV1 *a, const uint8_t *) { feed.arrival(*a); };
     t.hooks.decoded = [](void *, const M7DecodedV1 *d) { feed.decode(*d); };
-    t.hooks.clock = [](void *, const M7AudioClockV1 *c) { feed.clock(*c); };
+    t.hooks.presentation = [](void *, const M7PresentationV1 *p) { feed.presentation(*p); };
     t.hooks.gap = [](void *, uint64_t missed) { if (missed) feed.gap(); };
     // Asking to be polled is what makes Tsuki send the totals.
     t.hooks.poll = [](void *, uint64_t, M7ProposalV1 *, uint8_t *, uint32_t) -> int32_t { return M7_HOOK_IDLE; };
@@ -145,7 +261,25 @@ extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_provider_v1(const char *contr
     t.counters = [](void *, const M7CountersV1 *c) { feed.counters(*c); };
     return t;
   }();
+  static const M7MapperV1 input = [] {
+    M7MapperV1 t{};
+    t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t);
+    t.base.id = "core.desktop-input.xanderfrangos.graphs"; t.base.contract = "desktop-input/1";
+    t.base.capabilities = M7_EXTENDED_ROLE;
+    t.base.open = [](const M7OpenV1 *) -> void * { return &stats; };
+    t.base.close = [](void *) {};
+    t.base.reset = [](void *) {};
+    t.map = [](void *, const M7FocusedEventV1 *e, M7InputReportV1 *out, uint32_t capacity) -> int32_t {
+      if (e->base.kind != M7_FOCUSED_POLL) return M7_DESKTOP_DEFAULT;
+      if (!capacity || !stats.wanted()) return 0;
+      *out = M7InputReportV1{};
+      out->base.kind = M7_LOCAL_ACTION; out->base.x = M7_LOCAL_STATS;
+      return 1;
+    };
+    return t;
+  }();
   if (!std::strcmp(contract, "video-draw/1")) return &draw.base;
   if (!std::strcmp(contract, "session-hooks/1")) return &hooks.hooks.base;
+  if (!std::strcmp(contract, "desktop-input/1")) return &input.base;
   return nullptr;
 }

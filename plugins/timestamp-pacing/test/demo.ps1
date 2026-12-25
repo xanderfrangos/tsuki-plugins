@@ -26,7 +26,7 @@ $modes = [ordered]@{
 }
 try {
     foreach ($who in 'timestamp', 'tsuki') {
-        Set-Plugin $(if ($who -eq 'timestamp') { '{"vrr_vsync_off":true}' } else { '{"enabled":false}' })
+        Set-Plugin $(if ($who -eq 'timestamp') { '{"vrr_vsync_off":true}' } else { '{"pacing":false}' })
         foreach ($m in $Mode) {
             $name = "$m-$who"
             if (Test-Path "$runs\$name*") { Remove-Item "$runs\$name*" -Recurse }

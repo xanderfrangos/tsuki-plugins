@@ -5,7 +5,7 @@
   "name": "Timestamp Pacing (xanderfrangos)",
   "supports": {"core.vrr": ">=1.9, <2"},
   "settings": [
-    {"key": "enabled", "kind": "boolean", "label": "Use Timestamp Pacing", "default": true,
+    {"key": "pacing", "kind": "boolean", "label": "Use Timestamp Pacing", "default": true,
      "help": "Shows each frame at the time the host captured it. Needs V-Sync and Frame Pacing on, and VRR and Ultra Low Latency off. In other modes Tsuki's own pacing is used."},
     {"key": "smoothing", "kind": "choice", "label": "Smoothing", "choices": ["Off", "Light", "Standard"], "default": "Light",
      "help": "Follows the game's rhythm instead of every small error in the host's timestamps. Standard is slightly steadier for a locked frame rate, but slower to follow one that changes."},

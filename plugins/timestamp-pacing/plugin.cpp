@@ -17,6 +17,7 @@
 #include "provider_settings.h"
 #include "support_provider.h"
 #include "streaming/video/ffmpeg-renderers/pacer/timestamppacingpolicy.h"
+#include "live.h"
 #include "timestamp_stats.h"
 
 #define EXPORT extern "C" __declspec(dllexport)
@@ -30,12 +31,16 @@ constexpr uint64_t LogEveryUs = 5000000;
 const M7PacingV1 *vrr;
 Policy *behind; // core.vrr's session, which outlives ours
 TimestampPacingOptions options;
-bool alsoVrr;
+bool pacing = true, alsoVrr;
 TimestampStats published;
+LiveSettings live{"core.vrr.xanderfrangos.timestamp"};
+void readSettings();
 }
+TSUKI_LIVE(live)
 
 struct Policy {
-  const bool active, vsync;
+  const bool fits, fitsVrr, vsync; // the mode allows it, or only if VRR is chosen too
+  bool active = false;
   const double refreshUs;
   const int fps;
   TimestampPacing::Policy timing;
@@ -56,7 +61,7 @@ struct Policy {
   // the next frame can be stuck behind it.
   uint64_t holdFromUs = 0, holdUntilUs = 0;
   struct Shown { uint64_t id, vblankUs; } shown[64]{};
-  uint64_t plannedVblankUs = 0;
+  uint64_t plannedVblankUs = 0, plannedUs = 0;
   // G-Sync or FreeSync turned on in the driver keeps the screen in step with the
   // frames even when Tsuki's VRR setting is off. Then there is no fixed grid.
   uint64_t refreshSeenUs = 0;
@@ -66,9 +71,24 @@ struct Policy {
   bool inTime = false; // it could be handed over its whole margin ahead
   uint64_t logAtUs = 0;
   uint32_t frames = 0, late = 0, repeats = 0, missed = 0;
+  uint32_t settings = ~0u;
+  uint64_t qualityAtUs = 0;
+  TimestampFrame next{}; // on its way to the screen
 
-  Policy(int fps, int refresh, bool vsync, bool active)
-      : active(active), vsync(vsync && refresh > 1), refreshUs(1e6 / std::max(1, refresh)), fps(fps) {
+  Policy(int fps, int refresh, bool vsync, bool fits, bool fitsVrr)
+      : fits(fits), fitsVrr(fitsVrr), vsync(vsync && refresh > 1), refreshUs(1e6 / std::max(1, refresh)), fps(fps) {
+    follow();
+  }
+  // Settings can change during the stream. The first frame after that starts over.
+  void follow() {
+    if (settings == live.version()) return;
+    settings = live.version();
+    readSettings();
+    published.possible = fits || (fitsVrr && alsoVrr);
+    active = pacing && published.possible;
+    published.active = active;
+    std::fprintf(stderr, active ? "[timestamp] pacing %d FPS at %.0f Hz by the host's timestamps\n" :
+                 "[timestamp] %d FPS at %.0f Hz: Tsuki's own pacing is used\n", fps, 1e6 / refreshUs);
     reset();
   }
   void reset() {
@@ -107,12 +127,14 @@ struct Policy {
     const auto d = timing.schedule((frame.tags[2] & 1) != 0, int32_t(frame.tags[0] & 0x7fffffff), frame.tags[1],
                                    decodedUs - ownUs, hostLatency, queuedUs - ownUs, drawUs);
     ++frames;
-    published.period_us = uint32_t(timing.sourcePeriodUs());
-    published.buffer_us = uint32_t(d.bufferUs);
-    published.lateness_us = uint32_t(std::min<uint64_t>(d.latenessUs, 1000000));
-    published.correction_us = int32_t(std::clamp(d.correctionUs, -1e6, 1e6));
-    published.paced = d.paced;
-    ++published.frames;
+    next.buffer_us = uint32_t(d.bufferUs);
+    next.lead_us = uint32_t(drawUs);
+    if (d.paced) {
+      next.flags |= TS_PACED | (d.reanchored ? TS_REANCHORED : 0) | (d.hostJerkValid ? TS_JERK : 0);
+      next.lateness_us = uint32_t(std::min<uint64_t>(d.latenessUs, 1000000));
+      next.correction_us = int32_t(std::lround(std::clamp(d.correctionUs, -1e6, 1e6)));
+      next.host_jerk_us = uint32_t(std::lround(std::min(d.hostJerkUs, 1e6)));
+    }
     if (!d.paced) {
       repeats += d.repeat;
       return nowUs;
@@ -131,6 +153,9 @@ struct Policy {
     // Too late for that refresh already: it will be shown at a later one.
     vblankUs = std::max(vblankUs, grid.atOrAfter(double(nowUs + drawUs)));
     inTime = vblankUs >= nowUs + drawUs + marginUs;
+    next.flags |= TS_VBLANK;
+    next.vblank_wait_us = int32_t(int64_t(vblankUs) - int64_t(targetUs));
+    next.trim_us = int32_t(phase.trimUs());
     plannedVblankUs = vblankUs;
     return std::min(vblankUs - marginUs, nowUs + MaximumHoldUs);
   }
@@ -206,34 +231,52 @@ struct Policy {
 namespace {
 Policy *start(int fps, int refresh, int adaptive, int scheduled, int vsync, int fixed, const int32_t *) {
   if (!vrr) return nullptr; // needs core.vrr for everything but the timing
-  const bool active = !scheduled && (adaptive ? alsoVrr && !vsync : vsync && (fixed & M7_FIXED_PACING));
-  std::fprintf(stderr, active ? "[timestamp] pacing %d FPS at %d Hz by the host's timestamps\n" :
-               "[timestamp] %d FPS at %d Hz: this mode uses Tsuki's own pacing\n", fps, refresh);
   published = {};
-  published.active = active;
-  try { return new Policy(fps, refresh, vsync != 0, active); } catch (...) { return nullptr; }
+  published.size = sizeof(published); published.open = 1;
+  published.vsync = vsync != 0; published.vrr = adaptive != 0;
+  try { return new Policy(fps, refresh, vsync != 0, !scheduled && !adaptive && vsync && (fixed & M7_FIXED_PACING), !scheduled && adaptive && !vsync); }
+  catch (...) { return nullptr; }
 }
-void finish(Policy *p) { delete p; vrr = nullptr; behind = nullptr; published = {}; }
+void finish(Policy *p) { delete p; vrr = nullptr; behind = nullptr; published = {}; live.stop(); }
 void reset(Policy *p) { p->reset(); } // the host resets core.vrr itself
 
-uint64_t plan(Policy *p, const M7FrameMeta *frame, uint64_t decoded, uint64_t now, int *latched) {
-  const uint64_t theirs = vrr->plan(behind, frame, decoded, now, latched);
+uint64_t decide(Policy *p, const M7FrameMeta *frame, uint64_t decoded, uint64_t now, uint64_t theirs) {
+  p->follow();
+  p->next = {};
+  p->next.rtp = m7_generated(frame) ? 0 : frame->tags[1];
+  if (published.vrr && published.want_quality && now >= p->qualityAtUs) {
+    p->qualityAtUs = now + 500000;
+    M7PolicyStats s{};
+    vrr->snapshot(behind, now, &s, nullptr, 0);
+    if (s.evaluated_us) { published.quality_ppm = uint32_t(std::min<uint64_t>(s.quality_ppm, 1000000)); ++published.qualities; }
+  }
   if (!p->active) return theirs;
   p->log(now);
-  return p->plan(*frame, decoded, now);
+  const uint64_t ours = p->plan(*frame, decoded, now);
+  if (ours > now) { p->next.flags |= TS_PLANNED; p->plannedUs = ours; }
+  return ours;
+}
+uint64_t plan(Policy *p, const M7FrameMeta *frame, uint64_t decoded, uint64_t now, int *latched) {
+  return decide(p, frame, decoded, now, vrr->plan(behind, frame, decoded, now, latched));
 }
 uint64_t planWithProposal(Policy *p, const M7FrameMeta *frame, uint64_t decoded, uint64_t now, int *latched,
                           const M7TimingProposalV1 *proposal) {
   if (!m7_pacing_has_proposal(vrr)) return plan(p, frame, decoded, now, latched);
-  const uint64_t theirs = vrr->plan_with_proposal(behind, frame, decoded, now, latched, proposal);
-  return p->active ? p->plan(*frame, decoded, now) : theirs;
+  return decide(p, frame, decoded, now, vrr->plan_with_proposal(behind, frame, decoded, now, latched, proposal));
 }
 void prepared(Policy *p, uint64_t from, uint64_t until) {
   vrr->prepared(behind, from, until);
+  p->next.drawing_us = uint32_t(until > from ? std::min<uint64_t>(until - from, 1000000) : 0);
   if (p->active) p->prepared(from, until);
 }
 void commit(Policy *p, uint64_t id, uint64_t submitted, int ok, int latch, uint64_t scheduled) {
   vrr->commit(behind, id, submitted, ok, latch, scheduled);
+  if (ok) {
+    p->next.id = id; p->next.submitted_us = submitted;
+    p->next.error_us = int32_t(int64_t(submitted) - int64_t(p->plannedUs));
+    published.recent[published.count % 64] = p->next;
+    ++published.count;
+  }
   if (p->active) p->commit(id, submitted, ok != 0);
 }
 void feedback(Policy *p, uint64_t id, uint64_t qpc, uint32_t present, uint32_t sync, uint64_t now) {
@@ -250,14 +293,27 @@ void disjoint(Policy *p) {
 }
 void snapshot(Policy *p, uint64_t now, M7PolicyStats *out, char *text, size_t size) {
   vrr->snapshot(behind, now, out, text, size);
+  if (text) published.text_us = now;
   if (p->active && text && size)
     std::snprintf(text, size, "Timestamp pacing: %.2f ms buffer, %.1f FPS source\n", p->timing.bufferUs() / 1000,
                   1e6 / p->timing.sourcePeriodUs());
 }
 
-int number(const M7SettingV1 *settings, const char *key, int fallback) {
-  const char *value = m7_setting(settings, key);
-  return value ? std::atoi(value) : fallback;
+void captureReader(Policy *, M7CaptureClockReader read) { published.clock = read; vrr->capture_reader(behind, read); }
+
+void readSettings() {
+  const TimestampPacingOptions defaults;
+  TimestampPacingOptions o;
+  o.enabled = true;
+  const int smoothing[] = {TimestampPacingOptions::SmoothingOff, TimestampPacingOptions::SmoothingLight, TimestampPacingOptions::SmoothingStandard};
+  o.smoothing = decltype(o.smoothing)(smoothing[live.pick("smoothing", {"Off", "Light", "Standard"}, 1)]);
+  o.targetPerMille = live.number("target", defaults.targetPerMille);
+  o.minBufferMs = live.number("min_buffer_ms", defaults.minBufferMs);
+  o.maxBufferMs = live.number("max_buffer_ms", defaults.maxBufferMs);
+  o.vsyncMarginUs = live.number("vsync_margin_us", defaults.vsyncMarginUs);
+  options = o.resolved();
+  pacing = live.on("pacing", true);
+  alsoVrr = live.on("vrr_vsync_off", false);
 }
 }
 
@@ -267,22 +323,7 @@ EXPORT int32_t m7_support_v1(const char *, const M7SupportedV1 *next, uint32_t c
   behind = core ? static_cast<Policy *>(core->context) : nullptr;
   return vrr && behind ? 0 : -1;
 }
-EXPORT int m7_configure_pacing_v1(const M7SettingV1 *settings) {
-  const TimestampPacingOptions defaults;
-  TimestampPacingOptions o;
-  const char *smoothing = m7_setting(settings, "smoothing");
-  o.enabled = true;
-  o.smoothing = !smoothing ? defaults.smoothing : !std::strcmp(smoothing, "Off") ? TimestampPacingOptions::SmoothingOff :
-      !std::strcmp(smoothing, "Standard") ? TimestampPacingOptions::SmoothingStandard : TimestampPacingOptions::SmoothingLight;
-  o.targetPerMille = number(settings, "target", defaults.targetPerMille);
-  o.minBufferMs = number(settings, "min_buffer_ms", defaults.minBufferMs);
-  o.maxBufferMs = number(settings, "max_buffer_ms", defaults.maxBufferMs);
-  o.vsyncMarginUs = number(settings, "vsync_margin_us", defaults.vsyncMarginUs);
-  options = o.resolved();
-  const char *vrrToo = m7_setting(settings, "vrr_vsync_off");
-  alsoVrr = vrrToo && !std::strcmp(vrrToo, "true");
-  return 0;
-}
+EXPORT int m7_configure_pacing_v1(const M7SettingV1 *settings) { live.load(settings); return 0; }
 EXPORT const M7PacingV1 *m7_get_pacing_v1() {
   // What is left out goes straight to core.vrr.
   static M7PacingV1 table{};
@@ -298,7 +339,8 @@ EXPORT const M7PacingV1 *m7_get_pacing_v1() {
   table.feedback = feedback;
   table.disjoint = disjoint;
   table.snapshot = snapshot;
+  table.capture_reader = captureReader;
   return &table;
 }
-// For the graphs plugin. Read it on the presenter thread.
-EXPORT const TimestampStats *tsuki_timestamp_stats_v1() { return &published; }
+// For the other plugins. Use it on the presenter thread.
+EXPORT TimestampStats *tsuki_timestamp_stats_v2() { return &published; }

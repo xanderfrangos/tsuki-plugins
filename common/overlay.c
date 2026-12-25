@@ -41,9 +41,10 @@ int overlay_upload(Overlay *o, const M7DrawFrameV1 *frame, const uint32_t *pixel
   ID3D11DeviceContext_UpdateSubresource((ID3D11DeviceContext *)frame->context, (ID3D11Resource *)o->texture, 0, NULL, pixels, (UINT)width * 4, 0);
   return 1;
 }
-void overlay_draw(Overlay *o, const M7DrawFrameV1 *frame, int x, int y) {
+void overlay_draw(Overlay *o, const M7DrawFrameV1 *frame, int x, int y) { overlay_draw_over(o, frame, x, y, 0); }
+void overlay_draw_over(Overlay *o, const M7DrawFrameV1 *frame, int x, int y, float black) {
   ID3D11DeviceContext *ctx = (ID3D11DeviceContext *)frame->context;
-  const float none[4] = {0}, all[4] = {0, 0, 1, 1};
+  const float none[4] = {0, 0, 0, black}, all[4] = {0, 0, 1, 1};
   const float at[4] = {(float)x / frame->width, (float)y / frame->height, (float)o->width / frame->width, (float)o->height / frame->height};
   ID3D11DeviceContext_ClearRenderTargetView(ctx, (ID3D11RenderTargetView *)frame->target, none);
   if (o->view) quad_draw(&o->quad, ctx, o->view, all, at, 0);

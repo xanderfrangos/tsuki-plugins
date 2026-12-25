@@ -1,0 +1,6 @@
+// The fork's TV mode typefaces, for canvas.h. Licenses are in fonts/.
+201 RCDATA "fonts/Figtree-Regular.ttf"
+202 RCDATA "fonts/Figtree-Medium.ttf"
+203 RCDATA "fonts/Figtree-SemiBold.ttf"
+204 RCDATA "fonts/Figtree-Bold.ttf"
+205 RCDATA "fonts/Sora-SemiBold.ttf"

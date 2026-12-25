@@ -11,6 +11,7 @@
 #include <cstring>
 #include <memory>
 #include "provider_extensions.h"
+#include "audio_stats.h"
 #include "buffer.h"
 
 namespace {
@@ -39,6 +40,7 @@ public:
     }
     started = true;
     buffer.reset(new AudioBuffer(channels, rate, bufferMs));
+    numbers.open(AudioStatsMap::parent(), true); // for the graphs. Sound works without it
     if (!openDevice()) return false;
     std::fprintf(stderr, "[audio buffer] %s, %d channels at %d Hz, %d samples per request, buffer %s %d ms\n", SDL_GetCurrentAudioDriver(),
                  channels, rate, period, bufferMs ? "fixed at" : "automatic, starting at", buffer->targetMs.load());
@@ -88,6 +90,12 @@ private:
   void request(float *out, int bytes) {
     const int count = bytes / int(sizeof(float) * channels);
     const int played = buffer->render(out, count);
+    if (AudioStats *n = numbers.stats) {
+      const uint64_t now = nowUs();
+      n->target_ms = uint32_t(buffer->targetMs); n->underruns = uint32_t(buffer->underruns); n->refused = uint32_t(buffer->refused);
+      n->add({requestedUs ? float(now - requestedUs) / 1000 : 0, count * 1000.0f / rate, buffer->queuedFrames() * 1000.0f / rate});
+      requestedUs = now;
+    }
     const int dropped = buffer->dropped;
     std::lock_guard<std::mutex> hold(clockLock);
     // Position counts the stream's samples, so a gap or a drop is a new start.
@@ -117,6 +125,8 @@ private:
   M7AudioClockV1 shown{};
   uint64_t position = 0;
   int lastDropped = 0;
+  AudioStatsMap numbers;
+  uint64_t requestedUs = 0;
   bool wasPlaying = false;
 };
 

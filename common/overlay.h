@@ -13,6 +13,9 @@ void overlay_close(Overlay *);
 int overlay_upload(Overlay *, const M7DrawFrameV1 *, const uint32_t *pixels, int width, int height);
 // Clears the surface, then shows the image at this window position, unscaled.
 void overlay_draw(Overlay *, const M7DrawFrameV1 *, int x, int y);
+// The same over an even layer of black, from 0 to 1, that covers the window. It
+// replaces what is under the image, so that has to have the black in it already.
+void overlay_draw_over(Overlay *, const M7DrawFrameV1 *, int x, int y, float black);
 #ifdef __cplusplus
 }
 #endif

@@ -1,146 +1,169 @@
-// Fixed input to numbers and to a picture, then the finished plugin on a real
+// Fixed input to numbers and to pictures, then the finished plugin on a real
 // D3D11 device. Pictures go to build/pictures for a person to look at.
-#include "graphs.h"
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
 #include <cstdlib>
 #include <d3d11.h>
+#include <memory>
+#include "card.h"
 #include "check.h"
+#include "live.h"
 #include "draw_provider.h"
+#include "provider_extensions.h"
 #include "save_png.h"
+#include "scene.h"
 
 static bool about(float a, float b, float within = 0.01f) { return std::fabs(a - b) <= within; }
 
 static void numbers() {
-  Feed f;
+  std::unique_ptr<Feed> feed(new Feed);
+  Feed &f = *feed;
   f.start();
   f.counters({});
   f.take(0.1);
   // Ten frames, 8 ms apart but for one 20 ms late, with 1000 bytes each
   uint64_t at = 1000000;
-  for (int i = 0; i < 10; ++i) {
-    at += i == 5 ? 28000 : 8000;
-    f.arrival({uint32_t(i), 0, 1000, 0, 12, 3, at - 500, at});
-    f.decode({uint32_t(i), 0, at, at + 2500});
+  auto meta = [](uint32_t n, uint64_t us) { M7FrameMeta m{}; m.tags[0] = n; m.tags[1] = n * 720; m.tags[2] = 1; m.receive_us = us - 1500; m.reassembled_us = us; m.decode_submit_us = us; m.modeled_lead_us = 6000 + 4200; return m; };
+  for (uint32_t i = 1; i <= 10; ++i) {
+    at += i == 6 ? 28000 : 8000;
+    f.arrival({i, i * 720, 1000, 0, 12, 3, at - 1500, at});
+    f.decode({i, i * 720, at, at + 2500});
+    f.drawing(i, meta(i, at), at + 3000, nullptr);
+    f.presentation({i, at + 4000, at + 4300, M7_PRESENT_CALL, 0, 0, 0, 0, 0});
+    f.presentation({i, at + 9000, at + 9100, M7_DISPLAY, 0, 0, 0, 0, 0});
   }
   M7CountersV1 c{};
   c.wire_bytes = 125000; c.queue_depth = 2; c.frames_lost = 1; c.skipped = 2; c.queue_drops = 1;
   f.counters(c);
   Point p = f.take(0.1);
-  check(p.network.has && about(p.network.mean, 92 / 9.0f) && about(p.network.low, 8) && about(p.network.high, 28), "frame times, with the late frame kept visible");
-  check(about(p.wire.mean, 10) && about(p.video.mean, 0.8f), "bandwidth in Mbps");
-  check(about(p.latency.mean, 12) && about(p.jitter.mean, 3) && about(p.decoding.mean, 2.5f), "latency, jitter and decoding time");
-  check(about(p.lost.mean, 1) && about(p.dropped.mean, 3) && about(p.queue.high, 2), "lost, dropped and queued frames");
+  auto is = [&](GraphId id, float mean, float within = 0.01f) { return p.main[id].has && about(p.main[id].mean, mean, within); };
+  check(is(IncomingFrametime, 92 / 9.0f) && about(p.main[IncomingFrametime].low, 8) && about(p.main[IncomingFrametime].high, 28), "frame times, with the late frame kept visible");
+  check(is(Bandwidth, 10) && about(p.second[Bandwidth], 0.8f), "bandwidth in Mbps");
+  check(is(NetworkLatency, 12) && is(NetworkJitter, 3) && is(DecodingTime, 2.5f) && is(Reassembly, 1.5f) && is(DecodingFrametime, 92 / 9.0f), "latency, jitter, decoding and reassembly time");
+  check(is(NetworkDrops, 1) && is(ClientDrops, 3) && is(QueueDepth, 2), "lost, dropped and queued frames");
+  check(is(HostLatency, 4.2f), "the host's processing latency, without the network's part");
+  check(is(RenderingFrametime, 92 / 9.0f) && is(RenderingTime, 0.3f), "time between pictures, and to hand one over");
+  check(is(CaptureToDisplay, 10.2f + 1.5f + 9) && p.estimated, "capture to display, marked as an estimate");
+  // Frame 6 was 20 ms late against the host's even timestamps, and the rest stay late by that
+  check(about(p.main[Lateness].high, 20) && about(p.main[Lateness].low, 0), "lateness against the host's timestamps");
+  check(about(p.main[PresentedSmoothness].high, 20) && about(p.second[PresentedSmoothness], 0), "uneven pictures from an even host");
+  check(p.main[IncomingSmoothness].has && about(p.main[IncomingSmoothness].mean, 100), "the host's smoothness score");
+  check(!p.main[PacingBuffer].has && !p.main[AudioBuffer].has && !p.main[VrrSmoothness].has, "nothing is made up for plugins that aren't there");
   p = f.take(0.1);
-  check(!p.network.has && !p.decoding.has && about(p.wire.mean, 0) && about(p.lost.mean, 0), "nothing is repeated without new input");
+  check(is(IncomingFrametime, 100) && is(DecodingTime, 2.5f) && is(Bandwidth, 0) && is(NetworkDrops, 0), "a pause shows as a slow frame, and times keep their last value");
   f.gap();
-  f.arrival({20, 0, 1000, 0, 12, 3, 0, at + 900000});
-  check(!f.take(0.1).network.has, "a gap in the reports is not a slow frame");
-
-  // A sound card that runs 0.1% fast, then a gap
-  for (int i = 0; i <= 100; ++i) f.clock({uint64_t(i * 480.48), uint64_t(5000000 + i * 10000), 48000, 1});
+  f.arrival({20, 14400, 1000, 0, 12, 3, 0, at + 900000});
   p = f.take(0.1);
-  check(about(p.audio.high, 1.0f, 0.02f) && about(p.audio.low, 0, 0.02f) && p.gaps.mean == 0, "audio drifts one millisecond in a second");
-  f.clock({50000, 6100000, 48000, 2});
-  p = f.take(0.1);
-  check(about(p.audio.mean, 0) && p.gaps.mean == 1, "a gap counts once and starts over");
+  check(is(IncomingFrametime, 100), "missing reports are not a slow frame");
   f.stop();
 
-  // Outside a stream the pictures themselves are the source
-  M7FrameMeta m{};
-  for (uint32_t i = 1; i < 5; ++i) { m.tags[0] = i; m.reassembled_us = 9000000 + i * 16667; f.shown(m, nullptr); f.shown(m, nullptr); }
-  check(about(f.take(0.1).network.mean, 16.667f), "frame times without a stream, once per picture");
-  TimestampStats s{}; s.active = 1; s.frames = 7; s.buffer_us = 9000; s.lateness_us = 4000;
-  f.shown(m, &s); f.shown(m, &s);
+  // Tsuki's demo clip has no session, only pictures and the pacing plugin
+  std::unique_ptr<TimestampStats> s(new TimestampStats{});
+  s->open = s->active = 1;
+  for (uint32_t i = 1; i < 30; ++i) {
+    const uint64_t us = 9000000 + i * 16667;
+    M7FrameMeta m = meta(i, us); m.tags[1] = i * 1500; m.modeled_lead_us = 0;
+    f.drawing(i, m, us, s.get()); f.drawing(i, m, us, s.get());
+    TimestampFrame t{}; t.id = i; t.submitted_us = us + 5000; t.rtp = m.tags[1]; t.drawing_us = 900; t.flags = TS_PACED | TS_VBLANK | TS_PLANNED | (i == 5 ? TS_REANCHORED : 0);
+    t.lateness_us = 4000; t.buffer_us = 9000; t.correction_us = -300; t.vblank_wait_us = 2000; t.trim_us = -500; t.error_us = 40; t.lead_us = 1200;
+    s->recent[s->count++ % 64] = t;
+  }
   p = f.take(0.1);
-  check(about(p.buffer.mean, 9) && about(p.lateness.mean, 4), "Timestamp Pacing's numbers");
+  check(is(IncomingFrametime, 16.667f) && is(RenderingFrametime, 16.667f) && is(RenderingTime, 0.9f), "a clip without a stream, once per picture");
+  check(is(PacingBuffer, 4) && about(p.second[PacingBuffer], 9) && is(SmoothingShift, -0.3f) && about(p.second[SmoothingShift], 1) && is(VblankWait, 2) &&
+        about(p.second[VblankWait], -0.5f) && is(ScheduleError, 0.04f) && is(ReleaseToPresent, 0.9f) && about(p.second[ReleaseToPresent], 1.2f), "Timestamp Pacing's numbers");
+
+  AudioStatsMap writer;
+  check(writer.open(GetCurrentProcessId(), true) && f.audio.open(GetCurrentProcessId(), false), "sound numbers are shared between processes");
+  if (writer.stats && f.audio.stats) {
+    writer.stats->target_ms = 30; writer.stats->underruns = 2; writer.stats->refused = 1;
+    for (int i = 0; i < 5; ++i) writer.stats->add({i ? 10.0f : 0, 10, 25.0f + float(i)});
+    p = f.take(0.1);
+    check(is(AudioBuffer, 27) && about(p.second[AudioBuffer], 30) && is(AudioTrouble, 3) && about(p.second[AudioTrouble], 2) && is(AudioDevice, 10) && about(p.second[AudioDevice], 10), "sound buffer, gaps and device timing");
+    p = f.take(0.1);
+    check(is(AudioTrouble, 0), "a gap counts once");
+  }
 }
 
-static Value v(float mean, float spread = 0) { Value x; x.mean = mean; x.low = mean - spread; x.high = mean + spread; x.has = true; return x; }
 static std::deque<Point> history() {
   std::deque<Point> all;
   for (int i = 0; i < 100; ++i) {
     Point p;
-    const float wave = std::sin(i * 0.2f);
-    p.network = v(8.3f + (i == 60 ? 12 : 0), i % 17 == 0 ? 5.0f : 1.0f);
-    p.video = v(62 + wave * 8); p.wire = v(74 + wave * 9);
-    p.latency = v(7 + (i > 70 ? 6 : 0)); p.jitter = v(1.5f + wave);
-    p.lost = v(i == 30 || i == 61 ? 2.0f : 0); p.dropped = v(i == 62 ? 1.0f : 0);
-    if (i < 40 || i > 50) p.decoding = v(1.8f + 0.3f * wave, 0.6f); // a hole
-    p.queue = v(float(i % 20 == 0));
-    p.audio = v(i * 0.03f - 1); p.gaps = v(float(i == 45));
-    p.lateness = v(4 + 2 * wave, 1.5f); p.buffer = v(8);
+    for (int g = 0; g < GRAPH_COUNT; ++g) {
+      const SceneValue v = sceneValue(g, i);
+      p.main[g] = {v.mean, v.mean - v.spread, v.mean + v.spread, true};
+      p.second[g] = sceneSecond(g, i);
+    }
     all.push_back(p);
   }
   return all;
 }
+static const uint32_t DEFAULTS = 1u << IncomingFrametime | 1u << Bandwidth | 1u << NetworkLatency | 1u << NetworkJitter | 1u << NetworkDrops | 1u << RenderingFrametime |
+  1u << HostLatency | 1u << Reassembly | 1u << DecodingTime | 1u << QueueDepth | 1u << RenderingTime | 1u << ClientDrops;
 
-static void picture() {
-  Look look; look.visible = (1u << GRAPH_COUNT) - 1;
-  auto c = paint(history(), look, 1, 1888, 1048);
-  check(c && c->width == 328 && c->height > 500 && c->height <= 1048, "one column on a 1080p window");
-  if (c) check(savePng(PICTURES "/graphs.png", c->pixels(), c->width, c->height), "saves the picture");
-  bool premultiplied = true;
-  if (c) for (int i = 0; i < c->width * c->height; ++i) {
-    const uint32_t p = c->pixels()[i], a = p >> 24;
-    premultiplied &= (p & 255) <= a && (p >> 8 & 255) <= a && (p >> 16 & 255) <= a;
+static void pictures() {
+  const auto points = history();
+  StreamInfo info; info.width = 2560; info.height = 1440; info.fps = 120; info.format = 0x0200; info.hdr = true; info.vrr = true; info.timestamp = false; info.upscaler = L"FSR";
+  Cost cost; cost.add(2.31f, 50); cost.add(3.9f, 50);
+  for (bool tv : {false, true}) {
+    Ink ink(tv);
+    check(ink.ok && ink.width(L"Incoming frametime", {15}) > 80, tv ? "the fork's typefaces load" : "Windows' typeface loads");
+    Card card(ink);
+    Canvas c(ink);
+    const std::string name = std::string(PICTURES) + (tv ? "/graphs-tv" : "/graphs-desktop");
+    Look look; look.visible = DEFAULTS;
+    check(card.paint(c, points, look, info, cost, cost, 1, 2560, 1440) && c.width == 652 + 28, "two columns, as wide as the fork's");
+    check(savePng((name + ".png").c_str(), c.pixels(), c.width, c.height), "saves the picture");
+    bool premultiplied = true;
+    for (int i = 0; i < c.width * c.height; ++i) {
+      const uint32_t p = c.pixels()[i], a = p >> 24;
+      premultiplied &= (p & 255) <= a && (p >> 8 & 255) <= a && (p >> 16 & 255) <= a;
+    }
+    check(premultiplied, "colors are premultiplied, as Tsuki needs");
+    // Painted over its own backdrop, the same input gives the same picture
+    std::vector<uint32_t> first(c.pixels(), c.pixels() + c.width * c.height);
+    check(card.paint(c, points, look, info, cost, cost, 1, 2560, 1440) && !std::memcmp(first.data(), c.pixels(), first.size() * 4), "the second card starts from the kept backdrop");
+    look.visible = (1u << GRAPH_COUNT) - 1;
+    check(card.paint(c, points, look, info, cost, cost, 1, 2560, 1440) && c.height < 1440, "all 26 graphs fit in 1440p");
+    savePng((name + "-all.png").c_str(), c.pixels(), c.width, c.height);
+    check(card.paint(c, points, look, info, cost, cost, 2, 3840, 2160) && c.height <= 2160, "and shrink to fit 4K at 200%");
+    savePng((name + "-4k.png").c_str(), c.pixels(), c.width, c.height);
+    check(card.paint(c, {}, look, info, {}, {}, 1, 2560, 1440), "draws without any numbers");
+    savePng((name + "-empty.png").c_str(), c.pixels(), c.width, c.height);
+    look.visible = 1u << Bandwidth; look.chips = false;
+    check(card.paint(c, points, look, info, cost, cost, 1, 2560, 1440) && c.width == 332 + 28, "a single graph has the card to itself");
+    look.visible = 0;
+    check(!card.paint(c, points, look, info, cost, cost, 1, 2560, 1440), "nothing to draw without graphs or labels");
+    LARGE_INTEGER a, b, hz; QueryPerformanceFrequency(&hz);
+    look.visible = DEFAULTS; look.chips = true;
+    card.paint(c, points, look, info, cost, cost, 1.33f, 2560, 1440);
+    QueryPerformanceCounter(&a);
+    for (int i = 0; i < 20; ++i) card.paint(c, points, look, info, cost, cost, 1.33f, 2560, 1440);
+    QueryPerformanceCounter(&b);
+    std::printf("the default graphs for 1440p take %.1f ms, five times a second, on a thread of their own\n", (b.QuadPart - a.QuadPart) * 50.0 / hz.QuadPart);
   }
-  check(premultiplied, "colours are premultiplied, as Tsuki needs");
-  auto wide = paint(history(), look, 1.33f, 1240, 680);
-  check(wide && wide->width > wide->height && wide->height <= 680 && wide->width <= 1240, "two columns when one is too tall");
-  if (wide) savePng(PICTURES "/graphs-two-columns.png", wide->pixels(), wide->width, wide->height);
-  auto tiny = paint(history(), look, 1, 200, 100);
-  check(tiny && tiny->width <= 200 && tiny->height <= 100, "shrinks into a tiny window");
-  auto empty = paint({}, look, 1, 1888, 1048);
-  check(empty != nullptr, "draws without any numbers");
-  look.visible = 0;
-  check(!paint(history(), look, 1, 1888, 1048), "nothing to draw without graphs");
-  LARGE_INTEGER a, b, hz; QueryPerformanceFrequency(&hz);
-  look.visible = (1u << GRAPH_COUNT) - 1;
-  const auto h = history();
-  QueryPerformanceCounter(&a);
-  for (int i = 0; i < 20; ++i) paint(h, look, 1.33f, 2500, 1400);
-  QueryPerformanceCounter(&b);
-  std::printf("painting eight graphs for 1440p takes %.1f ms, five times a second, on a thread of its own\n", (b.QuadPart - a.QuadPart) * 50.0 / hz.QuadPart);
 }
 
 static uint64_t us() { LARGE_INTEGER t, hz; QueryPerformanceCounter(&t); QueryPerformanceFrequency(&hz); return uint64_t(double(t.QuadPart) * 1e6 / hz.QuadPart); }
 
-static void plugin() {
-  HMODULE dll = LoadLibraryA(PLUGIN);
-  auto get = dll ? reinterpret_cast<M7GetProviderV1>(reinterpret_cast<void *>(GetProcAddress(dll, "m7_get_provider_v1"))) : nullptr;
-  check(get && !get("video-filter/1"), "the plugin loads");
-  if (!get) return;
-  auto *draw = reinterpret_cast<const M7DrawMediaV1 *>(get("video-draw/1"));
-  auto *hooks = reinterpret_cast<const M7SessionHooksExV1 *>(get("session-hooks/1"));
+struct Rig {
+  const UINT W = 1920, H = 1080;
   ID3D11Device *device = nullptr; ID3D11DeviceContext *ctx = nullptr;
-  if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &ctx))) { check(false, "D3D11"); return; }
-  const UINT W = 1280, H = 720;
-  D3D11_TEXTURE2D_DESC d{}; d.Width = W; d.Height = H; d.MipLevels = d.ArraySize = 1; d.Format = DXGI_FORMAT_R8G8B8A8_UNORM; d.SampleDesc.Count = 1; d.BindFlags = D3D11_BIND_RENDER_TARGET;
   ID3D11Texture2D *surface = nullptr, *copy = nullptr; ID3D11RenderTargetView *target = nullptr;
-  device->CreateTexture2D(&d, nullptr, &surface); device->CreateRenderTargetView(surface, nullptr, &target);
-  d.Usage = D3D11_USAGE_STAGING; d.BindFlags = 0; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-  device->CreateTexture2D(&d, nullptr, &copy);
-
-  const M7SettingV1 settings[] = {{"queue", "true"}, {"audio", "true"}, {nullptr, nullptr}};
-  M7DrawOpenV1 info{}; info.base.size = sizeof(info); info.base.settings = settings; info.device = device; info.backend = 77;
-  check(!draw->base.open(&info.base), "refuses a graphics API it doesn't know");
-  info.backend = M7_DRAW_D3D11;
-  void *card = draw->base.open(&info.base);
-  void *hook = hooks->hooks.base.open(&info.base);
-  check(card && hook, "both halves open");
-  if (!card || !hook) return;
-  M7CountersV1 c{};
-  int drawn = 0; uint32_t frame = 0; double worst = 0;
+  const M7DrawMediaV1 *draw = nullptr; void *card = nullptr;
+  uint32_t frame = 0; int drawn = 0; double worst = 0;
   M7LayerV1 out{};
-  const uint64_t end = us() + 1500000;
-  while (us() < end) {
-    const uint64_t now = us();
-    ++frame;
-    const M7ArrivalV1 a{frame, 0, 60000, 0, 9, 2, now - 700, now}; hooks->hooks.arrival(hook, &a, nullptr);
-    const M7DecodedV1 e{frame, 0, now, now + 1900}; hooks->hooks.decoded(hook, &e);
-    c.wire_bytes += 70000; if (frame == 60) c.frames_lost = 2;
-    if (frame % 5 == 0) hooks->counters(hook, &c);
-    M7FrameMeta m{}; m.tags[0] = frame; m.reassembled_us = now;
-    M7DrawFrameV1 f{}; f.size = sizeof(f); f.id = frame; f.frame = &m; f.now_us = now; f.width = W; f.height = H; f.context = ctx; f.target = target; f.fresh = frame == 1;
+  bool open() {
+    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &ctx))) return false;
+    D3D11_TEXTURE2D_DESC d{}; d.Width = W; d.Height = H; d.MipLevels = d.ArraySize = 1; d.Format = DXGI_FORMAT_R8G8B8A8_UNORM; d.SampleDesc.Count = 1; d.BindFlags = D3D11_BIND_RENDER_TARGET;
+    device->CreateTexture2D(&d, nullptr, &surface); device->CreateRenderTargetView(surface, nullptr, &target);
+    d.Usage = D3D11_USAGE_STAGING; d.BindFlags = 0; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    device->CreateTexture2D(&d, nullptr, &copy);
+    return copy && target;
+  }
+  int32_t picture() {
+    M7FrameMeta m{}; m.tags[0] = ++frame; m.tags[1] = frame * 750; m.reassembled_us = us();
+    M7DrawFrameV1 f{}; f.size = sizeof(f); f.id = frame; f.frame = &m; f.now_us = us(); f.width = W; f.height = H; f.context = ctx; f.target = target; f.fresh = frame == 1;
     ctx->ClearState();
     ctx->OMSetRenderTargets(1, &target, nullptr);
     const D3D11_VIEWPORT port{0, 0, float(W), float(H), 0, 1}; ctx->RSSetViewports(1, &port);
@@ -148,45 +171,111 @@ static void plugin() {
     const uint64_t t = us();
     const int32_t did = draw->layer(card, &f, &out);
     worst = std::max(worst, (us() - t) / 1000.0);
-    if (did == 1) ++drawn;
-    check(did >= 0, "drawing works");
-    Sleep(8);
+    drawn += did == 1;
+    return did;
   }
-  std::printf("%d new cards for %u pictures, the slowest call took %.2f ms\n", drawn, frame, worst);
-  check(drawn >= 4 && drawn <= 9, "a new card about five times a second");
-  check(out.area[0] + out.area[2] < 1 && out.area[0] > 0.5f && out.area[1] > 0 && out.area[1] + out.area[3] <= 1, "in the top right corner");
-  ctx->CopyResource(copy, surface);
-  D3D11_MAPPED_SUBRESOURCE map;
-  if (SUCCEEDED(ctx->Map(copy, 0, D3D11_MAP_READ, 0, &map))) {
-    std::vector<uint32_t> bgra(size_t(W) * H);
-    int outside = 0, inside = 0;
-    for (UINT y = 0; y < H; ++y) for (UINT x = 0; x < W; ++x) {
-      const uint32_t p = reinterpret_cast<const uint32_t *>(static_cast<const uint8_t *>(map.pData) + y * map.RowPitch)[x];
-      bgra[y * W + x] = (p & 0xff00ff00) | (p & 255) << 16 | (p >> 16 & 255);
-      const bool in = x >= out.area[0] * W - 1 && x <= (out.area[0] + out.area[2]) * W + 1 && y >= out.area[1] * H - 1 && y <= (out.area[1] + out.area[3]) * H + 1;
-      if (p) (in ? inside : outside)++;
-    }
-    ctx->Unmap(copy, 0);
-    check(inside > 50000 && outside == 0, "draws inside its area only");
-    savePng(PICTURES "/graphs-plugin.png", bgra.data(), W, H);
+  bool run(int ms) { // whether it shows at the end
+    const uint64_t end = us() + uint64_t(ms) * 1000;
+    while (us() < end) { check(picture() >= 0, "drawing works"); Sleep(8); }
+    return out.area[2] > 0;
   }
-  auto show = reinterpret_cast<int (*)(int)>(reinterpret_cast<void *>(GetProcAddress(dll, "tsuki_graphs_show_v1")));
-  check(show && show(-1) == 1 && show(0) == 0, "the menu can hide it");
-  M7FrameMeta m{};
-  M7DrawFrameV1 f{}; f.size = sizeof(f); f.frame = &m; f.width = W; f.height = H; f.context = ctx; f.target = target;
-  check(draw->layer(card, &f, &out) == 0 && out.area[2] == 0, "hidden takes no space");
-  hooks->hooks.base.close(hook);
-  draw->base.close(card);
-  for (int i = 0; i < 10; ++i) { void *again = draw->base.open(&info.base); check(again != nullptr, "opens again"); draw->base.close(again); }
-  target->Release(); surface->Release(); copy->Release(); ctx->Release();
-  check(device->Release() == 0, "leaves nothing behind on the graphics card");
+};
+
+static void press(SDL_Keycode key, int mod) {
+  SDL_Event e{}; e.type = SDL_KEYDOWN; e.key.keysym.sym = key; e.key.keysym.mod = Uint16(mod); e.key.state = SDL_PRESSED;
+  SDL_PushEvent(&e);
+}
+static void button(uint8_t b, bool down) {
+  SDL_Event e{}; e.type = down ? SDL_CONTROLLERBUTTONDOWN : SDL_CONTROLLERBUTTONUP; e.cbutton.button = b; e.cbutton.state = down;
+  SDL_PushEvent(&e);
 }
 
-int main() {
+static void plugin(bool shownAtFirst) {
+  HMODULE dll = LoadLibraryA(PLUGIN);
+  auto get = dll ? reinterpret_cast<M7GetProviderV1>(reinterpret_cast<void *>(GetProcAddress(dll, "m7_get_provider_v1"))) : nullptr;
+  check(get && !get("video-filter/1"), "the plugin loads");
+  if (!get) return;
+  Rig rig;
+  check(rig.open(), "D3D11");
+  rig.draw = reinterpret_cast<const M7DrawMediaV1 *>(get("video-draw/1"));
+  auto *hooks = reinterpret_cast<const M7SessionHooksExV1 *>(get("session-hooks/1"));
+  auto *input = reinterpret_cast<const M7MapperV1 *>(get("desktop-input/1"));
+  M7SettingV1 settings[40] = {{"look", "Gamepad UI"}, {"shows", "Text and graphs"}, {"size", "100%"}, {"history", "10 seconds"}, {"opacity", "75%"}, {"height", "Normal"}, {"position", "Right"}, {"chips", "true"}};
+  int n = 8;
+  for (const GraphSpec &g : GRAPHS) if (DEFAULTS >> g.id & 1) settings[n++] = {g.key, "true"};
+  M7DrawOpenV1 info{}; info.base.size = sizeof(info); info.base.settings = settings; info.base.width = 1920; info.base.height = 1080; info.base.fps = 120; info.base.format = 0x0100; info.device = rig.device; info.backend = 77;
+  check(!rig.draw->base.open(&info.base), "refuses a graphics API it doesn't know");
+  info.backend = M7_DRAW_D3D11;
+  rig.card = rig.draw->base.open(&info.base);
+  void *hook = hooks->hooks.base.open(&info.base), *mapper = input->base.open(&info.base);
+  check(rig.card && hook && mapper, "all parts open");
+  if (!rig.card) return;
+  auto asked = [&] { // whether it wants Tsuki's text switched
+    M7FocusedEventV1 e{}; e.base.kind = M7_FOCUSED_POLL;
+    M7InputReportV1 r[4];
+    const int32_t got = input->map(mapper, &e, r, 4);
+    return got == 1 && r[0].base.kind == M7_LOCAL_ACTION && r[0].base.x == M7_LOCAL_STATS;
+  };
+  check(rig.run(700) == shownAtFirst, shownAtFirst ? "shows at once when Tsuki starts with stats" : "stays hidden until the stats show");
+  if (shownAtFirst) check(rig.drawn >= 2 && rig.drawn <= 6, "a new card about five times a second");
+  const int chord = KMOD_LCTRL | KMOD_LALT | KMOD_LSHIFT;
+  press(SDLK_s, KMOD_LCTRL | KMOD_LALT);
+  check(rig.run(300) == shownAtFirst, "other shortcuts change nothing");
+  press(SDLK_s, chord);
+  check(rig.run(400) != shownAtFirst, "Ctrl+Alt+Shift+S switches it");
+  for (uint8_t b : {SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_X}) button(b, true);
+  check(rig.run(400) == shownAtFirst, "Select+L1+R1+X switches it");
+  for (uint8_t b : {SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_X}) button(b, false);
+  auto toggled = reinterpret_cast<void (*)()>(reinterpret_cast<void *>(GetProcAddress(dll, "tsuki_graphs_stats_toggled_v1")));
+  auto toggle = reinterpret_cast<int (*)()>(reinterpret_cast<void *>(GetProcAddress(dll, "tsuki_graphs_toggle_v1")));
+  check(toggle && toggle() == 1 && rig.run(300) != shownAtFirst, "the in-stream menu switches it, and Tsuki's text");
+  if (shownAtFirst) toggled();
+  check(rig.run(300), "and is back");
+  check(!asked(), "Tsuki's text is left alone");
+  check(rig.out.area[0] + rig.out.area[2] > 0.999f && rig.out.area[0] > 0.6f && rig.out.area[1] == 0, "in the top right corner");
+  rig.ctx->CopyResource(rig.copy, rig.surface);
+  D3D11_MAPPED_SUBRESOURCE map;
+  if (SUCCEEDED(rig.ctx->Map(rig.copy, 0, D3D11_MAP_READ, 0, &map))) {
+    std::vector<uint32_t> bgra(size_t(rig.W) * rig.H);
+    int outside = 0, inside = 0;
+    for (UINT y = 0; y < rig.H; ++y) for (UINT x = 0; x < rig.W; ++x) {
+      const uint32_t p = reinterpret_cast<const uint32_t *>(static_cast<const uint8_t *>(map.pData) + y * map.RowPitch)[x];
+      bgra[y * rig.W + x] = (p & 0xff00ff00) | (p & 255) << 16 | (p >> 16 & 255);
+      const bool in = x >= rig.out.area[0] * rig.W - 1 && y <= rig.out.area[3] * rig.H + 1;
+      if (p) (in ? inside : outside)++;
+    }
+    rig.ctx->Unmap(rig.copy, 0);
+    check(inside > 100000 && outside == 0, "draws inside its area only");
+    savePng(PICTURES "/graphs-plugin.png", bgra.data(), int(rig.W), int(rig.H));
+  }
+  // Settings that change during the stream
+  auto live = reinterpret_cast<TsukiGetLiveV1>(reinterpret_cast<void *>(GetProcAddress(dll, "tsuki_live_v1")))();
+  char text[32];
+  check(live->get(live->self, "position", text, 32) == 5 && !std::strcmp(text, "Right") && live->get(live->self, "nothing", text, 32) == -1, "its settings can be read");
+  check(live->set(live->self, "position", "Left") == 1 && rig.run(400) && rig.out.area[0] == 0, "and changed");
+  live->set(live->self, "shows", "Graphs only");
+  check(rig.run(300) && asked() && !asked() && rig.run(200), "graphs only asks Tsuki to hide its text, once, and stays");
+  press(SDLK_s, chord);
+  check(!rig.run(300) && asked() && !asked() && !rig.run(100), "the shortcut hides the graphs, and the text goes away again");
+  press(SDLK_s, chord);
+  check(rig.run(300) && asked(), "and shows them again");
+  check(toggle() == 0 && !rig.run(300) && !asked() && toggle() == 0 && rig.run(300), "the menu switches the graphs without the text");
+  std::printf("the slowest call took %.2f ms\n", rig.worst);
+  input->base.close(mapper);
+  hooks->hooks.base.close(hook);
+  rig.draw->base.close(rig.card);
+  check(live->get(live->self, "position", text, 32) == -1, "no settings without a stream");
+  for (int i = 0; i < 10; ++i) { void *again = rig.draw->base.open(&info.base); check(again != nullptr, "opens again"); rig.draw->base.close(again); }
+  rig.target->Release(); rig.surface->Release(); rig.copy->Release(); rig.ctx->Release();
+  check(rig.device->Release() == 0, "leaves nothing behind on the graphics card");
+}
+
+int main(int count, char **) {
+  SDL_SetMainReady();
+  SDL_Init(SDL_INIT_EVENTS);
   CreateDirectoryA(PICTURES, nullptr);
-  Gdi gdi;
-  numbers();
-  picture();
-  plugin();
+  if (count == 1) { numbers(); pictures(); }
+  plugin(count > 1); // the second run is started with --stats
+  SDL_Quit();
   return finish("graphs");
 }
