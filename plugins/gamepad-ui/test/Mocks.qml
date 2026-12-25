@@ -3,6 +3,7 @@ import QtQuick
 // Stands in for Tsuki's launcher program. It keeps a list of what was asked.
 Item {
     id: mocks
+    property var request: ({}) // from the command line
     readonly property alias backend: client
     readonly property alias discovery: finder
     readonly property alias artwork: covers
@@ -20,7 +21,25 @@ Item {
         property string direct: ""
         property bool idle: true
         property bool exiting: false
-        property var calibration: null
+        readonly property var calibration: QtObject {
+            property bool busy: false
+            property bool stopping: false
+            property bool canProbe: endpoint !== ""
+            property bool bandwidthReady: false
+            property bool resultsReady: false
+            property var budget: ({})
+            property var cells: []
+            property string message: ""
+            property string endpoint: ""
+            signal profileApplied(string endpoint)
+            function configure(ep, id, fps, quality) { endpoint = ep; bandwidthReady = resultsReady = false; budget = {}; cells = []; client.log("calibrate " + [ep, id, fps, quality].join(" ")); }
+            function testBandwidth() { busy = true; client.log("test bandwidth"); return true; }
+            function testDecoder() { busy = true; client.log("test decoder"); return true; }
+            function apply(i) { client.log("apply " + i); profileApplied(endpoint); return true; }
+            function stop() { client.log("stop"); busy = false; }
+            function back() { resultsReady = false; }
+            function closeWizard() { client.log("calibration closed"); endpoint = ""; }
+        }
         property var plugins: MockPlugins { onAsked: what => client.log(what) }
         property var activePluginIds: []
         property var activePluginNames: []

@@ -96,7 +96,7 @@ QtObject {
             flag("grayscale", qsTr("Grayscale"), ""),
             pick("decoder", qsTr("Video decoder"), qsTr("Whether the graphics card or the processor decodes the video."), [["auto", qsTr("Automatic")], ["software", qsTr("Software")], ["hardware", qsTr("Hardware")]]),
             ...(pyro ? [number("pace", qsTr("PyroWave packet speed"), qsTr("How fast packets are sent, not the picture's bitrate."), 0, 9999, 50, v => v ? qsTr("%1 Mbps").arg(v) : qsTr("Automatic"), {title: qsTr("Packet speed in Mbps")})] : []),
-            ...(pyro && app?.calibrate ? [action("calibrate", qsTr("Calibrate PyroWave"), qsTr("Tests the network and this PC's graphics card, and picks settings from that."), () => app.calibrate(scope), {off: f.decoder === "software" ? qsTr("Needs the graphics card") : ""})] : [])
+            ...(pyro && scope.kind !== "game" && app?.canCalibrate ? [action("calibrate", qsTr("Calibrate PyroWave"), qsTr("Tests the network and this PC's graphics card, and picks settings from that."), () => app.calibrate(scope), {off: f.decoder === "software" ? qsTr("Needs the graphics card") : ""})] : [])
         ];
     }
     function display() {

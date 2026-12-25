@@ -112,7 +112,7 @@ Window {
         let to = 0;
         while (to < pcs.count && pcs.get(to).label.toLowerCase().localeCompare(label.toLowerCase()) <= 0) ++to;
         const focused = pcGrid.currentIndex;
-        pcs.insert(to, {endpoint: ep, label: label, status: "checking"});
+        pcs.insert(to, {endpoint: ep, label: label, status: "checking", identity: ""});
         if (focused < 0) pcGrid.currentIndex = 0;
     }
     function select(ep) {
@@ -129,7 +129,8 @@ Window {
         const pc = pcs.get(pcAt(ep));
         if (task || !pc) return;
         select(ep);
-        if (pc.status === "paired") browse(all);
+        if (cli.phase === "pc") cli.go(ep);
+        else if (pc.status === "paired") browse(all);
         else if (pc.status === "candidate" || pc.status === "unverified") askPair(pc);
         else if (pc.status === "unsupported") note = qsTr("%1 doesn't offer a video format Tsuki can play.").arg(pc.label);
         else if (pc.status === "unavailable") pcMenu(ep);
@@ -147,20 +148,87 @@ Window {
         }});
         if (status !== "paired") rows.push({label: qsTr("Check again"), run: () => check(ep)});
         rows.push({label: qsTr("Stream settings for this PC"), run: () => openSettings({kind: "pc", endpoint: ep, name: label})});
+        rows.push({label: qsTr("Rename..."), run: () => textPad.ask({title: qsTr("Rename %1").arg(label), start: label, valid: name => !!name.trim() && name.trim().length <= 64,
+            then: name => { backend.rememberPc(ep, name.trim()); pcs.setProperty(pcAt(ep), "label", name.trim()); }})});
+        if (status === "paired") {
+            rows.push({label: qsTr("Test the network"), run: () => { if (run("test-network", [])) note = qsTr("Testing the network..."); }});
+            if (backend.lastInfo(ep).sleep) rows.push({label: qsTr("Put the PC to sleep..."), run: () => sheet.show({title: qsTr("Put %1 to sleep?").arg(label), text: qsTr("Quit games on it first. You need a way to wake it again from here, such as Wake on LAN."), row: 1,
+                rows: [{label: qsTr("Put to sleep"), run: () => { wantSleep = true; if (!run("ui-library-v3", [])) wantSleep = false; else note = qsTr("Contacting the PC..."); }}, {label: qsTr("Cancel")}]})});
+        }
+        if (Object.keys(backend.lastInfo(ep)).length) rows.push({label: qsTr("Details"), run: () => details(ep, label)});
         rows.push({label: qsTr("Remove from the list"), run: () => sheet.show({
             title: qsTr("Remove %1?").arg(label), text: qsTr("It stays paired, and comes back if it is found on the network."),
             rows: [{label: qsTr("Remove"), run: () => { backend.forgetPc(ep); pcs.remove(pcAt(ep)); }}, {label: qsTr("Cancel")}]
         })});
         sheet.show({title: label, text: ep, rows: rows});
     }
+    property bool wantSleep: false // once Tsuki knows this PC again
+    function details(ep, label) {
+        const info = backend.lastInfo(ep), names = {name: qsTr("Name"), local: qsTr("Local address"), remote: qsTr("Remote address"), ipv6: "IPv6", mac: "MAC", httpsPort: qsTr("HTTPS port"), id: "ID"};
+        sheet.show({title: label, text: [qsTr("Address in use: %1").arg(ep)].concat(Object.keys(names).filter(key => info[key]).map(key => names[key] + ": " + info[key])).join("\n"), rows: [{label: qsTr("Close")}]});
+    }
+    readonly property bool canCalibrate: !!backend.calibration
+    function calibrate(scope) {
+        const ready = [];
+        for (let i = 0; i < pcs.count; ++i) { const pc = pcs.get(i); if (pc.status === "paired" && pc.identity && (scope.kind === "all" || pc.endpoint === scope.endpoint)) ready.push({endpoint: pc.endpoint, identity: pc.identity, label: pc.label}); }
+        const start = pc => calibration.open(pc, options.inspect(levels.values({kind: "pc", endpoint: pc.endpoint})).fps);
+        if (!ready.length) note = qsTr("The PC has to be online and paired for this.");
+        else if (ready.length === 1) start(ready[0]);
+        else sheet.show({title: qsTr("Calibrate for which PC?"), rows: ready.map(pc => ({label: pc.label, run: () => start(pc)}))});
+    }
+
+    // Moonlight7.exe pair [PC], start PC GAME and quit PC. Without a PC, it is picked from the list.
+    readonly property alias commands: cli
+    QtObject {
+        id: cli
+        readonly property string command: app.cliRequest?.command || ""
+        property string phase: "" // pc, pair, library, stream, quit, result
+        function begin() {
+            phase = "pc";
+            if (app.cliRequest.endpoint) return go(app.cliRequest.endpoint);
+            app.note = command === "pair" ? qsTr("Choose the PC to pair with.") : command === "quit" ? qsTr("Choose the PC whose game to quit.") : qsTr("Choose the PC to play on.");
+            app.scan();
+        }
+        function go(ep) {
+            if (!backend.validEndpoint(ep)) return end(false, qsTr("%1 isn't a valid address.").arg(ep));
+            app.addPc(ep, ep); app.select(ep);
+            pcGrid.currentIndex = app.pcAt(ep);
+            phase = command === "pair" ? "pair" : "library";
+            if (phase === "pair") return app.pair(app.pcName(ep));
+            app.browse();
+            app.wantDirect = false;
+            starting.show({name: /^\d+$/.test(app.cliRequest.selector || "") || command === "quit" ? app.pcName(ep) : app.cliRequest.selector, boxart: ""}, qsTr("Contacting the PC..."));
+        }
+        function listed(ok) { // the PC's games are known
+            starting.visible = false;
+            if (!ok) return end(false, app.note || qsTr("The PC didn't answer."));
+            if (command === "quit") {
+                if (!app.runningId) return end(false, qsTr("Nothing is running on %1.").arg(app.hostName));
+                phase = "quit";
+                return app.askQuit();
+            }
+            const wanted = app.cliRequest.selector, found = app.catalog.filter(game => /^\d+$/.test(wanted) ? game.appid === wanted : game.name === wanted);
+            if (found.length !== 1) return end(false, found.length ? qsTr("%1 has more than one game called %2. Use the number from list-apps.").arg(app.hostName).arg(wanted) : qsTr("%1 has no game called %2.").arg(app.hostName).arg(wanted));
+            phase = "stream";
+            app.play(found[0].appid);
+        }
+        property var exit: code => Qt.exit(code)
+        function cancel() { if (phase) exit(1); }
+        function end(ok, text) {
+            phase = "result"; starting.visible = false;
+            const leave = () => exit(ok ? 0 : 1);
+            sheet.show({title: ok ? qsTr("Done") : qsTr("That didn't work"), text: text, rows: [{label: qsTr("Close"), run: leave}], cancelled: leave});
+        }
+    }
+    function pair(label) {
+        if (run("pair", [])) sheet.show({title: qsTr("Pairing with %1").arg(label), text: qsTr("Contacting the PC..."), rows: [{label: qsTr("Cancel"), run: () => backend.cancelPair()}], cancelled: () => backend.cancelPair()});
+    }
     function askPair(pc) {
         const label = pc.label;
         sheet.show({title: qsTr("Pair with %1?").arg(label),
             text: pc.status === "unverified" ? qsTr("This PC was paired before, but could not be verified. Make sure it is the right one before pairing again.")
                                              : qsTr("You will get a PIN to enter on the PC."),
-            rows: [{label: qsTr("Pair"), run: () => {
-                if (run("pair", [])) sheet.show({title: qsTr("Pairing with %1").arg(label), text: qsTr("Contacting the PC..."), rows: [{label: qsTr("Cancel"), run: () => backend.cancelPair()}], cancelled: () => backend.cancelPair()});
-            }}, {label: qsTr("Cancel")}]});
+            rows: [{label: qsTr("Pair"), run: () => pair(label)}, {label: qsTr("Cancel")}]});
     }
     function scan() { if (!discoveryTimer.scanning) { discoveryTimer.scanning = true; discovery.scan(); } }
 
@@ -193,7 +261,7 @@ Window {
         if (task || !game) return;
         if (runningId && runningId !== id) {
             sheet.show({title: qsTr("Quit %1?").arg(runningName), text: qsTr("Any unsaved progress will be lost. %1 will start once it has closed.").arg(game.name),
-                rows: [{label: qsTr("Quit and play"), run: () => { if (quit()) wantPlay = id; }}, {label: qsTr("Cancel")}]});
+                rows: [{label: qsTr("Quit and play"), run: () => { if (quit()) wantPlay = id; }}, {label: qsTr("Cancel"), run: () => cli.cancel()}], cancelled: () => cli.cancel()});
             return;
         }
         note = "";
@@ -234,7 +302,7 @@ Window {
     }
     function askQuit() {
         sheet.show({title: qsTr("Quit %1?").arg(runningName), text: qsTr("Any unsaved progress will be lost."),
-            rows: [{label: qsTr("Quit game"), run: quit}, {label: qsTr("Cancel")}]});
+            rows: [{label: qsTr("Quit game"), run: quit}, {label: qsTr("Cancel"), run: () => cli.cancel()}], cancelled: () => cli.cancel()});
     }
     function gameMenu(index) {
         if (task || index < 0 || index >= library.count) return;
@@ -255,6 +323,7 @@ Window {
         if (sheet.visible) sheet.forceActiveFocus();
         else if (keypad.visible) keypad.forceActiveFocus();
         else if (textPad.visible) textPad.forceActiveFocus();
+        else if (calibration.visible) calibration.forceActiveFocus();
         else if (starting.visible) starting.forceActiveFocus();
         else if (route === "settings" || route === "plugin") settingsPage.forceActiveFocus();
         else if (route === "plugins") pluginsPage.forceActiveFocus();
@@ -304,11 +373,6 @@ Window {
     Component.onCompleted: {
         startFullScreen ? showFullScreen() : show();
         Tsuki.LauncherNavigation.inputMethod = "keyboard";
-        if (cliRequest && cliRequest.command) { // left out of this proof of concept
-            console.error("The Gamepad UI can't run launcher commands yet:", cliRequest.command);
-            Qt.callLater(Qt.exit, 1);
-            return;
-        }
         const saved = backend.savedPcs();
         for (const ep in saved) addPc(ep, saved[ep]);
         const last = backend.savedHost() || backend.rememberedLibrary();
@@ -316,12 +380,13 @@ Window {
         Theme.still = backend.reducedMotion();
         if (last || pcs.count) select(last || pcs.get(0).endpoint); else reread();
         pcGrid.currentIndex = pcs.count ? Math.max(0, pcAt(last)) : -1;
-        if (backend.autoDiscovery()) scan();
         focusPage();
+        if (cli.command) { Qt.callLater(cli.begin); return; }
+        if (backend.autoDiscovery()) scan();
     }
     Timer { // keeps every PC's state fresh, one check at a time
         interval: 2500; repeat: true; triggeredOnStart: true
-        running: app.visible && app.active && !app.task && pcs.count > 0
+        running: app.visible && app.active && !app.task && pcs.count > 0 && (!cli.phase || cli.phase === "pc")
         onTriggered: backend.checkAddress(app.wantOpen || (app.route === "games" ? app.endpoint : pcs.get(app.polled++ % pcs.count).endpoint))
     }
     Timer {
@@ -352,11 +417,11 @@ Window {
         target: backend
         function onAvailability(ep, state, id) {
             const at = app.pcAt(ep);
-            if (at >= 0) pcs.setProperty(at, "status", state);
+            if (at >= 0) { pcs.setProperty(at, "status", state); pcs.setProperty(at, "identity", state === "paired" ? id || "" : ""); }
             if (app.task) return;
             if (app.wantOpen === ep) {
                 app.wantOpen = "";
-                if (app.route !== "pcs" || sheet.visible || keypad.visible || textPad.visible || at < 0) return;
+                if (app.route !== "pcs" || sheet.visible || keypad.visible || textPad.visible || calibration.visible || at < 0) return;
                 if (state === "unavailable") app.note = qsTr("%1 didn't answer.").arg(pcs.get(at).label);
                 else app.openPc(ep);
             } else if (app.wantOpen) backend.checkAddress(app.wantOpen);
@@ -407,7 +472,25 @@ Window {
         function onDone(ok) {
             const did = app.task;
             app.task = "";
-            if (did === "pair") {
+            if (did === "ui-library-v3" && app.wantSleep) {
+                app.wantSleep = false;
+                app.catalog = []; library.clear(); app.runningId = "";
+                if (ok && backend.lastInfo(app.endpoint).sleep && app.run("sleep", [])) { app.note = qsTr("Putting %1 to sleep...").arg(app.pcName(app.endpoint)); return; }
+                if (!app.note || ok) app.note = qsTr("%1 can't be put to sleep from here.").arg(app.pcName(app.endpoint));
+            } else if (did === "sleep") {
+                if (ok) app.note = qsTr("%1 is going to sleep.").arg(app.pcName(app.endpoint));
+            } else if (did === "test-network") {
+                sheet.show({title: qsTr("Network test"), text: app.note, rows: [{label: qsTr("Close")}]});
+                app.note = "";
+            } else if (did === "ui-library-v3" && cli.phase === "library") {
+                cli.listed(ok);
+            } else if (did === "pair" && cli.phase === "pair") {
+                sheet.close();
+                cli.end(ok, ok ? qsTr("Paired with %1.").arg(app.pcName(app.endpoint)) : app.note);
+                app.note = "";
+            } else if (did === "ui-quit-session-v1" && cli.phase === "quit") {
+                cli.end(ok, ok ? qsTr("The game was quit.") : app.note);
+            } else if (did === "pair") {
                 if (ok) { sheet.close(); app.browse(); }
                 else if (sheet.visible) sheet.show({title: qsTr("Pairing didn't work"), text: app.note, rows: [{label: qsTr("Close")}]});
                 app.note = "";
@@ -432,9 +515,15 @@ Window {
             } else if (did === "stream") {
                 starting.visible = false;
                 app.takeAnswer(app.streamed);
+                if (cli.phase === "stream" && !app.wantResume) {
+                    if (ok && app.playing) { cli.exit(0); return; }
+                    if (app.playing) { app.playing = false; app.visibility = app.shownAs; }
+                    cli.end(false, ok ? qsTr("The stream ended before it connected.") : app.note);
+                    return;
+                }
                 if (app.playing) {
                     app.playing = false;
-                    if (ok && backend.exitingViewer()) { app.leaving = true; app.close(); return; }
+                    if (ok && backend.exitingViewer() && !app.wantResume) { app.leaving = true; app.close(); return; }
                     app.visibility = app.shownAs;
                     app.requestActivate();
                 }
@@ -455,7 +544,7 @@ Window {
         scale: unit; transformOrigin: Item.TopLeft
         focus: true
         Keys.onPressed: event => {
-            const menu = sheet.visible || keypad.visible || textPad.visible || starting.visible;
+            const menu = sheet.visible || keypad.visible || textPad.visible || calibration.visible || starting.visible;
             const grid = app.route === "games" ? gameGrid : app.route === "pcs" ? pcGrid : null;
             if (event.key === Qt.Key_F11) app.toggleFullScreen();
             else if (menu) return;
@@ -463,7 +552,7 @@ Window {
             else if (event.key === Qt.Key_F1) app.help();
             else if (event.key === Qt.Key_F2) app.openSettings();
             else if (event.key === Qt.Key_F5 && app.route === "pcs") app.scan();
-            else if (event.key === Qt.Key_Menu && grid) { if (grid.activeFocus && grid.currentIndex >= 0) grid.optionsRequested(grid.currentIndex); }
+            else if (event.key === Qt.Key_Menu && grid) { if (grid.activeFocus && grid.view.usable()) grid.optionsRequested(grid.currentIndex); }
             else if ((event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown) && grid && grid.currentIndex >= 0)
                 grid.currentIndex = Math.max(0, Math.min(grid.view.count - 1, grid.currentIndex + (event.key === Qt.Key_PageUp ? -2 : 2) * grid.columns));
             else return;
@@ -479,7 +568,7 @@ Window {
 
         FocusScope {
             id: top
-            readonly property list<Item> pills: [backButton, helpButton, addButton, controllersButton, settingsButton, pluginButton]
+            readonly property list<Item> pills: [backButton, updateButton, helpButton, addButton, controllersButton, settingsButton, pluginButton]
             property Item last: null // where focus was before
             x: scene.side; y: 34; width: parent.width - 2 * x; height: 60
             function enter() {
@@ -501,8 +590,10 @@ Window {
                 readonly property var names: app.trail.map(page => app.pageNames[page].replace(/&/g, "&amp;").replace(/</g, "&lt;"))
                 anchors.verticalCenter: parent.verticalCenter
                 x: backButton.visible ? backButton.width + 20 : 0; width: bar.x - x - 32
+                TextMetrics { id: whole; font: title.font; text: app.trail.map(page => app.pageNames[page]).join("  ›  ") }
+                readonly property var shown: names.length > 1 && whole.advanceWidth > width ? ["…", names[names.length - 1]] : names // the page matters most
                 textFormat: Text.StyledText
-                text: names.length > 1 ? "<font color=\"" + Theme.secondary + "\">" + names.slice(0, -1).join("  ›  ") + "  ›  </font>" + names[names.length - 1] : names[0]
+                text: shown.length > 1 ? "<font color=\"" + Theme.secondary + "\">" + shown.slice(0, -1).join("  ›  ") + "  ›  </font>" + shown[shown.length - 1] : shown[0]
                 font.family: Theme.display; font.pixelSize: 39; color: Theme.text; elide: Text.ElideRight
             }
             Row {
@@ -510,6 +601,15 @@ Window {
                 readonly property bool compact: scene.width < 1700
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                 spacing: 16
+                Label { visible: app.route === "settings" && !bar.compact; anchors.verticalCenter: parent.verticalCenter; rightPadding: 8; text: qsTr("Tsuki %1").arg(app.launcherUpdates.version); font.pixelSize: 21; color: Theme.tertiary }
+                Pill {
+                    id: updateButton
+                    visible: app.launcherUpdates.stateName === "Available"
+                    icon: "art/update.svg"; text: qsTr("Update"); compact: bar.compact
+                    onClicked: sheet.show({title: qsTr("Tsuki %1 is available").arg(app.launcherUpdates.pendingVersion), text: qsTr("This opens the download page. Installing it is up to you."), rows: [
+                        {label: qsTr("Open the download page"), run: () => { if (!app.launcherUpdates.openDownload()) app.note = qsTr("Could not open the browser."); }},
+                        {label: qsTr("Dismiss this update"), run: () => app.launcherUpdates.dismiss()}, {label: qsTr("Later")}]})
+                }
                 Pill { id: helpButton; icon: "art/help.svg"; Accessible.name: qsTr("Help"); onClicked: app.help() }
                 Pill { id: addButton; visible: app.route === "pcs"; focus: true; icon: "art/add_pc.svg"; text: qsTr("Add PC"); compact: bar.compact; onClicked: if (!app.task) keypad.ask({title: qsTr("Add a PC by address"), hint: "192.168.1.10", done: qsTr("Add PC"), left: ".", right: ":", valid: address => backend.validEndpoint(address),
                     then: address => { app.addPc(address, address); backend.rememberPc(address, address); pcGrid.currentIndex = app.pcAt(address); app.check(address); }}) }
@@ -634,7 +734,7 @@ Window {
             }
             Row {
                 id: hints
-                readonly property bool menu: sheet.visible || keypad.visible || textPad.visible
+                readonly property bool menu: sheet.visible || keypad.visible || textPad.visible || calibration.visible
                 anchors.right: parent.right; anchors.rightMargin: scene.side; anchors.verticalCenter: parent.verticalCenter
                 spacing: 32
                 opacity: Tsuki.LauncherNavigation.pointer || starting.visible ? 0 : 1
@@ -651,6 +751,13 @@ Window {
 
         FocusRing { holder: app.held; on: !Tsuki.LauncherNavigation.pointer }
         Sheet { id: sheet; objectName: "sheet"; onVisibleChanged: if (!visible) Qt.callLater(app.focusPage) }
+        Calibration {
+            id: calibration
+            objectName: "calibration"
+            bridge: backend.calibration
+            onClosed: Qt.callLater(app.focusPage)
+            onSaved: ep => { app.reread(); if (app.route === "settings") settingRows.refresh(); app.note = qsTr("Saved for %1.").arg(app.pcName(ep)); }
+        }
         TextPad { id: textPad; objectName: "textPad"; onVisibleChanged: if (!visible) Qt.callLater(app.focusPage) }
         Keypad {
             id: keypad
@@ -699,9 +806,15 @@ Window {
                 Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; visible: !!text; text: starting.warning; color: Theme.attention; wrapMode: Text.Wrap }
             }
             Label {
+                objectName: "menuTip"
                 anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 60
                 visible: app.task === "stream"
-                text: qsTr("Start+Select+L1+R1 disconnects, or opens the in-stream menu if it is installed.")
+                text: {
+                    const pad = Tsuki.LauncherNavigation.inputMethod === "controller";
+                    if (!store.runs(settingRows.menu)) return pad ? qsTr("Start+Select+L1+R1 disconnects.") : qsTr("Ctrl+Alt+Shift+Q disconnects.");
+                    const how = store.value(settingRows.menu, "shortcut"), hold = /^Hold (.*)$/.exec(how);
+                    return !pad ? qsTr("Ctrl+Alt+Shift+O opens the menu.") : hold ? qsTr("Hold %1 to open the menu.").arg(hold[1]) : qsTr("%1 opens the menu.").arg(how);
+                }
                 font.pixelSize: 21; color: Theme.tertiary
             }
         }

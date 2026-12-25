@@ -14,7 +14,7 @@ TestCase {
         Mocks {
             id: mocks
             property alias window: main
-            Gamepad.Main { id: main; startFullScreen: false; width: 1920; height: 1080; cliRequest: ({}); launcherPreferences: mocks.prefs; launcherUpdates: mocks.updates }
+            Gamepad.Main { id: main; startFullScreen: false; width: 1920; height: 1080; cliRequest: mocks.request; launcherPreferences: mocks.prefs; launcherUpdates: mocks.updates }
         }
     }
     Component {
@@ -565,6 +565,174 @@ TestCase {
         compare(at(), "Done");
         pad("south");
         compare(got, "qZ"); verify(!text.visible);
+    }
+    function test_pc_actions() {
+        online();
+        backend.infos = {"192.0.2.10": {name: "STUDIO", mac: "02:00:00:00:00:01", sleep: true}};
+        pad("west"); choose("Details");
+        verify(item("sheet").text.includes("STUDIO") && item("sheet").text.includes("192.0.2.10"));
+        pad("south", "west"); choose("Rename...");
+        keyClick("!"); keyClick(Qt.Key_Return);
+        verify(backend.calls.includes("remember 192.0.2.10"));
+        compare(win.pcName(studio), "Studio PC!");
+        pad("west"); choose("Test the network");
+        compare(win.task, "test-network");
+        backend.message("Everything arrived."); backend.done(true);
+        compare(item("sheet").text, "Everything arrived.");
+        pad("south", "west"); choose("Put the PC to sleep..."); pad("south");
+        compare(win.task, "", "Cancel comes first");
+        pad("west"); choose("Put the PC to sleep..."); choose("Put to sleep");
+        compare(win.task, "ui-library-v3");
+        backend.snapshot("Studio PC", games(), "2"); backend.done(true);
+        compare(win.task, "sleep"); compare(win.route, "pcs");
+        backend.done(true);
+        verify(win.note.includes("going to sleep"));
+    }
+    function test_calibration() {
+        backend.profiles = {"": {codec: "pyrowave", fps: 120, fpsPreset: "fixed"}};
+        online();
+        pad("west"); choose("Stream settings for this PC");
+        row("calibrate"); pad("south");
+        const page = item("calibration"), bridge = backend.calibration, cell = (tier, more) => Object.assign({state: "measured", wire: 400000, tier: tier, quality: 0}, more);
+        verify(page.visible);
+        verify(backend.calls.includes("calibrate 192.0.2.10 abcd 120 1"));
+        pad("up", "right");
+        verify(backend.calls.includes("calibrate 192.0.2.10 abcd 120 2"));
+        pad("down", "right", "south");
+        verify(!backend.calls.includes("test decoder"), "the network first");
+        pad("left", "south");
+        verify(backend.calls.includes("test bandwidth"));
+        compare(page.buttons[0].label, "Stop");
+        bridge.busy = false; bridge.bandwidthReady = true; bridge.budget = {rate: 900000, received: 10, expected: 10, usable: 800000, target: 500000, pace: 900};
+        pad("right", "south");
+        verify(backend.calls.includes("test decoder") && page.second);
+        bridge.busy = false; bridge.resultsReady = true; bridge.cells = Array.from({length: 16}, (_, i) => i === 5 ? cell(0) : i === 6 ? cell(1, {quality: 1}) : {state: "hdr"});
+        pad("up", "up", "up", "up"); // 4K
+        compare(page.row, 0); pad("south");
+        verify(!backend.calls.some(call => call.startsWith("apply")), "only formats that were measured");
+        pad("down", "right");
+        compare(page.says(page.cell(1, 2)), "Needs VRR · less detail");
+        pad("south");
+        verify(backend.calls.includes("apply 5") && !page.visible);
+        verify(win.note.includes("Saved for Studio PC"));
+        verify(item("settingsList").activeFocus);
+        row("calibrate"); pad("south", "east");
+        verify(!page.visible && backend.calls.includes("calibration closed"));
+        compare(win.route, "settings");
+    }
+    function test_update_notice() {
+        const pills = () => { const all = []; pad("up"); for (let i = 0; i < 9; ++i) pad("left"); for (let i = 0; i < 9; ++i) { if (!all.includes(win.activeFocusItem.text)) all.push(win.activeFocusItem.text); pad("right"); } pad("down"); return all; };
+        verify(!pills().includes("Update"));
+        services.updates.pendingVersion = "9"; services.updates.stateName = "Available";
+        verify(pills().includes("Update"));
+        pad("up"); for (let i = 0; i < 9; ++i) pad("left");
+        pad("south");
+        compare(item("sheet").title, "Tsuki 9 is available");
+        pad("south");
+        verify(backend.calls.includes("download"));
+    }
+    // Commands
+    property var exits: []
+    function command(request, busy) {
+        services.destroy(); wait(0);
+        services = createTemporaryObject(launcher, test, {request: request});
+        win = services.window; backend = services.backend; exits = [];
+        win.commands.exit = code => exits = exits.concat([code]);
+        win.requestActivate(); tryCompare(win, "active", true);
+        wait(0);
+        if (request.command === "pair") return;
+        if (!request.endpoint) { online(); keyClick(Qt.Key_Return); }
+        tryCompare(win, "task", "ui-library-v3");
+        const list = games();
+        if (busy) list[busy - 1].running = true;
+        backend.idle = !busy;
+        backend.snapshot("Studio PC", list, "2"); backend.done(true);
+    }
+    function test_command_start() {
+        command({command: "start", endpoint: "192.0.2.10", selector: "Orbit Relay"});
+        compare(win.task, "stream"); compare(backend.lastArgs[0], "3");
+        backend.streamConnected(); backend.done(true);
+        compare(exits.join(), "0", "closes after the stream");
+        command({command: "start", endpoint: "192.0.2.10", selector: "2"});
+        compare(backend.lastArgs[0], "2", "by number");
+        backend.message("No picture."); backend.done(false);
+        compare(item("sheet").text, "No picture."); compare(exits.length, 0);
+        pad("south"); compare(exits.join(), "1");
+        command({command: "start", endpoint: "", selector: "Nothing"});
+        verify(item("sheet").text.includes("no game called Nothing"));
+        pad("east"); compare(exits.join(), "1");
+        command({command: "start", endpoint: "192.0.2.10", selector: "Desktop"}, 3);
+        compare(sheetRows().join(), "Quit and play,Cancel");
+        pad("down", "south"); compare(exits.join(), "1");
+    }
+    function test_command_start_with_other_settings() {
+        command({command: "start", endpoint: "192.0.2.10", selector: "Orbit Relay"});
+        win.helper = services.hands;
+        backend.streamConnected();
+        services.hands.wants = {bitrate: 30000};
+        backend.done(true);
+        compare(exits.length, 0, "it isn't over yet"); compare(win.task, "refresh-library");
+        const list = games(); list[2].running = true;
+        backend.snapshot("Studio PC", list, "3"); backend.done(true);
+        compare(win.task, "stream"); verify(backend.lastArgs.includes("--bitrate=30000"));
+        backend.streamConnected(); backend.done(true);
+        compare(exits.join(), "0");
+    }
+    function test_command_quit_and_pair() {
+        command({command: "quit", endpoint: "192.0.2.10"}, 3);
+        compare(item("sheet").title, "Quit Orbit Relay?");
+        pad("south"); compare(win.task, "ui-quit-session-v1"); backend.done(true);
+        compare(item("sheet").text, "The game was quit."); pad("south"); compare(exits.join(), "0");
+        command({command: "quit", endpoint: "192.0.2.10"});
+        verify(item("sheet").text.includes("Nothing is running")); pad("south"); compare(exits.join(), "1");
+        command({command: "pair", endpoint: "192.0.2.77"});
+        tryCompare(win, "task", "pair");
+        backend.pairingPin("4821"); compare(item("sheet").big, "4821");
+        backend.done(true);
+        verify(item("sheet").text.includes("Paired with")); pad("south"); compare(exits.join(), "0");
+        command({command: "pair", endpoint: "nonsense"});
+        verify(item("sheet").text.includes("valid address"));
+    }
+    function test_menu_tip() {
+        tryVerify(() => backend.plugins.loaded);
+        open(); win.play("2");
+        const tip = item("menuTip");
+        Shared.LauncherNavigation.inputMethod = "controller";
+        compare(tip.text, "Start+Select+L1+R1 opens the menu.");
+        win.plugins.set("core.video-draw.xanderfrangos.moonlight-menu", "shortcut", "Hold Select");
+        compare(tip.text, "Hold Select to open the menu.");
+        Shared.LauncherNavigation.inputMethod = "keyboard";
+        compare(tip.text, "Ctrl+Alt+Shift+O opens the menu.");
+        backend.plugins.settingsPages = [];
+        compare(tip.text, "Ctrl+Alt+Shift+Q disconnects.");
+    }
+    // Whatever is pressed, there are no script errors and something has the focus
+    function test_random_presses_data() { return [{tag: "seed 1", seed: 1}, {tag: "seed 2", seed: 2}, {tag: "seed 3", seed: 3}]; }
+    function test_random_presses(data) {
+        failOnWarning(/Error|binding loop|undefined|Cannot|Unable/i);
+        let state = data.seed * 7919;
+        const next = below => { state = (state * 48271) % 2147483647; return state % below; }, seen = new Set(), pressed = [];
+        const buttons = ["up", "down", "down", "left", "right", "right", "south", "south", "south", "west", "north", "east", "l", "r"];
+        hands(); online();
+        backend.profiles = {"": {codec: "pyrowave", fps: 120, fpsPreset: "fixed"}};
+        backend.infos = {"192.0.2.10": {name: "STUDIO", mac: "02:00:00:00:00:01", sleep: true}};
+        win.commands.exit = () => {};
+        for (let i = 0; i < 600; ++i) {
+            if (i % 200 === 100 && !win.task && !item("sheet").visible && !item("textPad").visible && !item("calibration").visible) win.go(["plugins", "controllers"][(i / 200 | 0) % 2]);
+            const button = buttons[next(buttons.length)], sheet = item("sheet");
+            pressed.push(button);
+            if (sheet.visible && sheet.title === "Exit Tsuki?") sheet.close(); else pad(button);
+            const did = win.task;
+            if (did === "ui-library-v3" || did === "refresh-library") { backend.snapshot("Studio PC", games(), "2"); backend.done(true); }
+            else if (did === "stream") { backend.streamConnected(); backend.done(next(2) === 1); }
+            else if (did) backend.done(next(2) === 1);
+            backend.calibration.busy = false; backend.calibration.bandwidthReady = backend.calibration.endpoint !== "";
+            wait(0); // the focus can move a moment later
+            seen.add(win.route);
+            if (!win.activeFocusItem || win.activeFocusItem === win.contentItem) tryVerify(() => win.activeFocusItem && win.activeFocusItem !== win.contentItem, 500, "nothing has the focus on " + win.route + " after " + pressed.slice(-8));
+            verify(win.trail[0] === "pcs" && !win.trail.includes(undefined));
+        }
+        verify(seen.size >= 3, "got around: " + [...seen]);
     }
     function test_other_rows() {
         pad("north");

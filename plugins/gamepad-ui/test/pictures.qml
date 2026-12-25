@@ -21,11 +21,20 @@ TestCase {
     function key(button) { win.requestActivate(); tryCompare(win, "active", true); keyClick(win.padKey("playstation", button)); }
     function shot(name) {
         verify(win.visible, "the launcher is still open"); // Qt crashes on pictures of a closed window
+        win.requestActivate(); tryCompare(win, "active", true); // other windows can come to the front
         wait(220); // no animations, only the backdrop takes a moment
         const backdrop = findChild(win.contentItem, "backdrop");
         tryVerify(() => backdrop.front?.ready ?? true);
         wait(60);
-        grabImage(win.contentItem).save("gamepad-" + name + ".png");
+        grabImage(win.contentItem).save("gamepad-" + name + ".jpg"); // much faster to write than PNG
+    }
+    // The same page at other screen sizes
+    function sizes(name) {
+        for (const size of [[1280, 720], [1280, 800], [3440, 1440], [3840, 2160]]) {
+            win.width = size[0]; win.height = size[1];
+            shot(name + "-" + size[0] + "x" + size[1]);
+        }
+        win.width = 1600; win.height = 900;
     }
     function test_pictures() {
         mocks = createTemporaryObject(launcher, test);
@@ -46,6 +55,7 @@ TestCase {
         backend.snapshot("Studio PC", list, "2");
         backend.done(true);
         shot("games");
+        sizes("games");
         key("right");
         key("west");
         shot("options");
@@ -72,10 +82,23 @@ TestCase {
         win.openSettings({kind: "pc", endpoint: "192.0.2.10", name: "Studio PC"});
         for (let i = 0; i < 4; ++i) key("down");
         shot("settings-pc");
+        sizes("settings-pc");
+        const measured = (wire, tier, quality) => ({state: "measured", wire: wire * 1000, tier: tier, quality: quality, ms: 4, image: wire * 900});
+        const pyro = findChild(win.contentItem, "calibration"), bridge = backend.calibration;
+        pyro.open({endpoint: "192.0.2.10", identity: "abcd", label: "Studio PC"}, 120);
+        bridge.bandwidthReady = true;
+        bridge.budget = {rate: 942000, received: 5000, expected: 5000, usable: 850000, target: 620000, pace: 990};
+        shot("calibration");
+        pyro.second = true; pyro.row = 1; pyro.column = 1;
+        bridge.resultsReady = true;
+        bridge.cells = Array.from({length: 16}, (_, i) => i < 2 ? {state: "budget"} : i % 4 === 0 ? {state: "host"} : i === 15 ? {state: "testing"} : measured(700 - i * 30, Math.max(0, 3 - (i >> 2)), i % 3));
+        shot("calibration-results");
+        key("east");
         key("east");
         win.go("plugins");
         key("down");
         shot("plugins");
+        mocks.updates.pendingVersion = "9.0"; mocks.updates.stateName = "Available";
         findChild(win.contentItem, "pluginsPage").addRepository("");
         shot("text-pad");
         key("east"); key("east"); key("east"); key("up"); key("south");

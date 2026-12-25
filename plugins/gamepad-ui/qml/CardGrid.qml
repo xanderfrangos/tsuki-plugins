@@ -41,7 +41,9 @@ FocusScope {
         preferredHighlightBegin: 40
         preferredHighlightEnd: Math.max(41, height - 20)
         highlightMoveDuration: Theme.normal
-        Keys.onReturnPressed: event => { if (!event.isAutoRepeat && currentIndex >= 0) root.activated(currentIndex); }
-        Keys.onEnterPressed: event => { if (!event.isAutoRepeat && currentIndex >= 0) root.activated(currentIndex); }
+        // Not while a list loads. Changes to count are announced late, so this looks each time.
+        function usable() { return currentIndex >= 0 && currentIndex < count; }
+        Keys.onReturnPressed: event => { if (!event.isAutoRepeat && usable()) root.activated(currentIndex); }
+        Keys.onEnterPressed: event => { if (!event.isAutoRepeat && usable()) root.activated(currentIndex); }
     }
 }
