@@ -300,26 +300,179 @@ TestCase {
         store.set(menu, "enabled", false);
         verify(!store.runs(menu), "a plugin that is off isn't in the stream");
     }
+    // Goes to a row of the settings page the way a controller would
+    function row(key) {
+        const page = item("settingsPage"), to = page.rows.findIndex(row => row.key === key);
+        verify(to >= 0, "there is a row " + key);
+        for (let i = 0; i < 200 && page.view.currentIndex !== to; ++i) keyClick(page.view.currentIndex < to ? Qt.Key_Down : Qt.Key_Up);
+        compare(page.row.key, key);
+        return page.row;
+    }
+    function rowKeys() { return item("settingsPage").rows.map(row => row.key); }
+    function saved(ep) { return backend.videoProfile(ep); }
+    readonly property string studio: "192.0.2.10"
+    readonly property string living: "192.0.2.11"
     function test_settings() {
         online();
         pad("north");
         compare(win.route, "settings");
-        const list = item("settingsList");
+        const list = item("settingsList"), page = item("settingsPage");
         verify(list.activeFocus);
+        compare(page.row.key, "size");
         pad("right");
-        compare(backend.profiles["192.0.2.10"].width, 1920);
-        pad("down", "down", "right");
-        verify(backend.profiles["192.0.2.10"].kbps > 0);
-        pad("left", "left", "left", "left", "left", "left");
-        compare(backend.profiles["192.0.2.10"].kbps, 0, "left of the lowest bitrate is automatic");
+        compare(backend.profiles[""].width, 1920);
+        verify(!backend.profiles[studio], "a PC without settings follows by itself");
+        row("kbps"); pad("right");
+        compare(saved("").kbps, 20000, "from automatic to the value it stood for");
+        pad(...Array(12).fill("left"));
+        compare(saved("").kbps, 0, "left of the lowest bitrate is automatic");
+        pad("south"); // type it
+        for (const c of "72.5") keyClick(c);
+        keyClick(Qt.Key_Return);
+        compare(saved("").kbps, 72500);
+        row("hdr"); pad("south");
+        verify(!saved("").hdr, "HDR waits for a codec that has it");
+        row("codec"); pad("south");
+        compare(sheetRows().join(), "Automatic,H.264,HEVC,AV1,PyroWave");
         pad("down", "down", "south");
-        verify(!backend.profiles["192.0.2.10"].hdr, "HDR waits for a codec that has it");
-        pad("up", "right", "right", "down", "south");
-        compare(backend.profiles["192.0.2.10"].codec, "hevc10");
+        row("hdr"); pad("south");
+        compare(saved("").codec, "hevc10");
+        row("rate"); pad("south", "up", "up", "up", "up", "up", "up");
+        pad(...Array(8).fill("down"), "south"); // Other...
+        for (const c of "75") keyClick(c);
+        keyClick(Qt.Key_Return);
+        compare(saved("").fpsPreset + saved("").fps, "custom75");
+        verify(!rowKeys().includes("vrrBuffer"));
+        row("vrr"); pad("south");
+        verify(rowKeys().includes("vrrBuffer"));
+        compare(page.row.key, "vrr", "focus stays when rows come and go");
+        row("vrrPreset"); pad("right");
+        compare(backend.vrr(""), "1,4000,9995,300,500,1");
+        row("grayscale"); pad("south");
+        verify(backend.preference(studio, "grayscale") || backend.calls.includes("flag  grayscale true"));
+        keyClick(Qt.Key_PageDown);
+        compare(page.row.key, "display", "L1 and R1 go from section to section");
+        keyClick(Qt.Key_PageUp);
+        compare(page.row.key, "size");
+        pad("up");
+        verify(!list.activeFocus);
         pad("east");
         compare(win.route, "pcs");
     }
-    // The stream must start exactly as it would from Tsuki's launcher.
+    function test_settings_for_one_pc() {
+        backend.profiles = {"192.0.2.11": {width: 1280, height: 720, fps: 60, fpsPreset: "fixed", codec: "av1", custom: "kept"}};
+        online();
+        pad("west"); // Studio PC's menu
+        verify(sheetRows().includes("Stream settings for this PC"));
+        item("sheet").pick(sheetRows().indexOf("Stream settings for this PC"));
+        compare(win.route, "settings");
+        verify(item("title").text.includes("Settings for Studio PC"));
+        const page = item("settingsPage");
+        verify(!rowKeys().includes("motion"), "only what a PC can have");
+        compare(page.model.status(page.row), "Uses the global setting");
+        row("codec"); pad("right", "right");
+        compare(saved(studio).codec, "hevc");
+        compare(page.model.status(page.row), "Set for this PC. Global setting: Automatic");
+        verify(!backend.profiles[""], "other PCs aren't touched");
+        verify(page.resettable);
+        pad("east");
+        // All PCs
+        pad("north");
+        row("channels"); pad("right");
+        compare([studio, living, ""].map(ep => saved(ep).channels).join(), "6,6,6", "PCs that had the same go along");
+        compare(saved(living).custom, "kept", "also what we don't know");
+        row("codec");
+        compare(page.model.elsewhere(page.row), "Different for Studio PC, Living Room.");
+        pad("right");
+        compare([studio, living, ""].map(ep => saved(ep).codec).join(), "hevc,av1,h264", "PCs that had another keep it");
+        pad("east", "west");
+        item("sheet").pick(sheetRows().indexOf("Stream settings for this PC"));
+        row("codec"); pad("west");
+        compare(saved(studio).codec, "h264", "back to the global setting");
+        compare(page.model.status(page.row), "Uses the global setting");
+    }
+    function test_settings_for_one_game() {
+        open();
+        const pads = hands();
+        tryVerify(() => item("gameGrid").activeFocus);
+        pads.press("xbox", "west");
+        item("sheet").pick(sheetRows().indexOf("Stream settings for this game"));
+        verify(item("title").text.includes("Settings for Night Signal"));
+        const page = item("settingsPage");
+        row("vsync"); pads.press("xbox", "south");
+        row("size"); pads.press("xbox", "right"); pads.press("xbox", "right");
+        compare(JSON.stringify(pads.files.games), JSON.stringify({abcd: {"2": {name: "Night Signal", settings: {vsync: false, size: "2560x1440"}}}}));
+        compare(page.model.status(page.row), "Set for this game. PC setting: 1280 × 720");
+        verify(!backend.profiles[studio]);
+        pads.press("xbox", "west");
+        compare(Object.keys(pads.files.games.abcd["2"].settings).join(), "vsync");
+        pads.press("xbox", "east");
+        pads.press("xbox", "south");
+        verify(backend.lastArgs.includes("--presentation=fullscreen,0,0"), "the game's");
+        verify(backend.lastArgs.includes("--mode=1280x720x60"), "and the PC's");
+        backend.streamConnected(); backend.done(true); backend.done(true);
+        pads.press("xbox", "right"); pads.press("xbox", "south");
+        verify(backend.lastArgs.includes("--presentation=fullscreen,1,0"), "another game isn't affected");
+    }
+    function test_changed_in_the_stream() {
+        open();
+        const pads = hands();
+        tryVerify(() => item("gameGrid").activeFocus);
+        win.scopes.save({kind: "game", endpoint: studio, identity: "abcd", id: "2", name: "Night Signal"}, Object.assign(win.scopes.values({kind: "pc", endpoint: studio}), {vsync: false}));
+        pads.press("xbox", "south");
+        compare(pads.told.app + pads.told.name + pads.told.default_bitrate + pads.told.vrr_possible, "2Night Signal10000true");
+        backend.streamConnected();
+        pads.wants = {bitrate: 30000, vsync: true};
+        backend.done(true);
+        compare(win.task, "refresh-library");
+        const list = games(); list[1].running = true;
+        backend.snapshot("Studio PC", list, "2");
+        backend.done(true);
+        compare(win.task, "stream", "it connects again");
+        verify(backend.lastArgs.includes("--resume") && backend.lastArgs.includes("--bitrate=30000") && backend.lastArgs.includes("--presentation=fullscreen,1,0"));
+        compare(saved(studio).kbps, 30000, "the bitrate is the PC's");
+        verify(!pads.files.games.abcd, "V-Sync was the game's, and now is like the PC's again");
+        backend.streamConnected(); backend.done(true); backend.done(true);
+        compare(win.task, "", "only once");
+    }
+    function test_plugin_settings() {
+        tryVerify(() => backend.plugins.loaded);
+        pad("north");
+        const has = key => rowKeys().includes(key), scaler = "core.video-draw.xanderfrangos.scaler/", graphs = "core.video-draw.xanderfrangos.graphs/", menu = "core.video-draw.xanderfrangos.moonlight-menu/";
+        const heads = () => item("settingsPage").sections.join();
+        compare(heads(), "Video,Display and timing,Timestamp pacing,Scaling and picture,Audio,Game PC,Mouse and keyboard,Controllers,Stats and graphs,In-stream menu,Interface,Network,Diagnostics,About");
+        verify(has(scaler + "fsr1_sharpness") && !has(scaler + "mako_sharpness") && !has(scaler + "temporal"));
+        row(scaler + "upscaler"); pad("right");
+        verify(has(scaler + "mako_sharpness") && !has(scaler + "fsr1_sharpness"), "the sharpness of the one in use");
+        row(scaler + "mako_sharpness"); pad("left");
+        row(menu + "shortcut"); pad("south", "down", "south");
+        verify(has("core.session-hooks.xanderfrangos.graphs/vblank_wait"));
+        row(graphs + "enabled"); pad("south");
+        verify(has(graphs + "enabled") && !has(graphs + "chips"), "only the switch of a plugin that is off");
+        tryVerify(() => !win.plugins.waiting.length && !win.plugins.saving.length);
+        const kept = id => backend.plugins.settingsPages.find(page => page.id === id.slice(0, -1)).config;
+        compare(kept(scaler).upscaler + kept(scaler).mako_sharpness + kept(menu).shortcut + kept(graphs).enabled, "MAKO75Start+Selectfalse");
+        // Without our plugins
+        backend.plugins.settingsPages = [];
+        compare(heads(), "Video,Display and timing,Audio,Game PC,Mouse and keyboard,Controllers,Stats and graphs,Interface,Network,Diagnostics,About");
+        compare(rowKeys().filter(key => key.includes("/")).length, 0);
+    }
+    function test_other_rows() {
+        pad("north");
+        row("demo"); pad("south");
+        compare(win.task, "demo-video");
+        verify(backend.calls.includes("demo-video ") && !win.visible);
+        backend.done(true);
+        verify(win.visible && !win.playing);
+        services.updates.stateName = "Available"; services.updates.pendingVersion = "9";
+        compare(row("update").label, "Download update 9");
+        pad("south");
+        verify(backend.calls.includes("download"));
+        row("dismiss"); pad("south");
+        verify(!rowKeys().includes("dismiss"));
+        row("motion"); pad("right");
+        verify(backend.calls.includes("motion true"));
+    }
     function test_same_options_as_tsuki_data() {
         const input = {absolute: true, grab: 2, swapPad: true, forcePad: false, padMouse: false};
         return [
@@ -335,8 +488,6 @@ TestCase {
         for (const side of [backend, theirs.backend]) {
             side.profiles = {"192.0.2.10": data.profile}; side.vrrSaved = data.vrr ? {"192.0.2.10": data.vrr} : {}; side.flags = data.flags || {};
         }
-        win.endpoint = ""; // read the settings again
-        win.select("192.0.2.10");
         win.requestActivate();
         tryCompare(win, "active", true);
         open();

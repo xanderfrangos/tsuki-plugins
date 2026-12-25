@@ -19,7 +19,11 @@ TestCase {
       }
     }
     function key(button) { win.requestActivate(); tryCompare(win, "active", true); keyClick(win.padKey("playstation", button)); }
-    function shot(name) { wait(600); grabImage(win.contentItem).save("gamepad-" + name + ".png"); }
+    function shot(name) {
+        verify(win.visible, "the launcher is still open"); // Qt crashes on pictures of a closed window
+        wait(600);
+        grabImage(win.contentItem).save("gamepad-" + name + ".png");
+    }
     function test_pictures() {
         mocks = createTemporaryObject(launcher, test);
         win = mocks.window;
@@ -51,8 +55,19 @@ TestCase {
         shot("top-bar");
         key("down"); key("east");
         key("north");
-        for (let i = 0; i < 3; ++i) key("down");
+        for (let i = 0; i < 4; ++i) key("down");
         shot("settings");
+        key("south");
+        shot("settings-choose");
+        key("east");
+        for (let i = 0; i < 3; ++i) keyClick(Qt.Key_PageDown);
+        key("down");
+        shot("settings-plugin");
+        key("east");
+        backend.profiles = {"192.0.2.10": {codec: "hevc", vsync: false}};
+        win.openSettings({kind: "pc", endpoint: "192.0.2.10", name: "Studio PC"});
+        for (let i = 0; i < 4; ++i) key("down");
+        shot("settings-pc");
         key("east"); key("east"); key("up"); key("south");
         shot("address");
         key("east");

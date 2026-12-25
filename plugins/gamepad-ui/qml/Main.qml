@@ -46,7 +46,7 @@ Window {
     function routePadButton(family, button) { return helper?.readsControllers ? 0 : padKey(family, button); }
     function padKey(family, button) {
         if (playing || !visible || !active) return 0;
-        const action = button === "start" ? "done" : Tsuki.LauncherNavigation.padAction(family || Tsuki.LauncherNavigation.family, button, options.swapPad);
+        const action = button === "start" ? "done" : Tsuki.LauncherNavigation.padAction(family || Tsuki.LauncherNavigation.family, button, app.swapPad);
         if (task === "stream" && action !== "back") return 0; // only the helper still reads controllers now
         return ({confirm: Qt.Key_Return, back: Qt.Key_Escape, options: Qt.Key_Menu, done: Qt.Key_F2,
                  up: Qt.Key_Up, down: Qt.Key_Down, left: Qt.Key_Left, right: Qt.Key_Right,
@@ -82,6 +82,23 @@ Window {
     ListModel { id: pcs }
     Tsuki.GameList { id: library }
     StreamOptions { id: options; refreshRates: app.launcherPreferences.refreshRates || [] }
+    property bool swapPad: false // of the selected PC
+    readonly property alias scopes: levels
+    Scopes {
+        id: levels
+        engine: options; helper: app.helper
+        endpoints: () => { const all = Object.keys(backend.savedPcs()); for (let i = 0; i < pcs.count; ++i) if (!all.includes(pcs.get(i).endpoint)) all.push(pcs.get(i).endpoint); return all; }
+    }
+    SettingsRows {
+        id: settingRows
+        engine: options; scopes: levels; store: store; updates: app.launcherUpdates; preferences: app.launcherPreferences; app: app
+        onStored: app.reread()
+        onNoteChanged: if (note) app.note = note
+        onReducedMotionChanged: Theme.still = reducedMotion
+    }
+    function reread() { swapPad = options.read(endpoint).swapPad; }
+    readonly property bool isFullScreen: visibility === Window.FullScreen
+    function pcName(ep) { const at = pcAt(ep); return at >= 0 ? pcs.get(at).label : backend.savedPcs()[ep] || ep; }
     function pcAt(ep) {
         for (let i = 0; i < pcs.count; ++i) if (pcs.get(i).endpoint === ep) return i;
         return -1;
@@ -99,7 +116,7 @@ Window {
     function select(ep) {
         if (endpoint === ep) return;
         endpoint = ep;
-        options.restore(ep);
+        reread();
     }
     function check(ep) {
         wantOpen = ep; note = "";
@@ -127,7 +144,7 @@ Window {
             note = backend.wakePc(ep) ? qsTr("Waking %1. This can take a minute.").arg(label) : qsTr("Could not send the wake signal.");
         }});
         if (status !== "paired") rows.push({label: qsTr("Check again"), run: () => check(ep)});
-        rows.push({label: qsTr("Stream settings"), run: () => openSettings()});
+        rows.push({label: qsTr("Stream settings for this PC"), run: () => openSettings({kind: "pc", endpoint: ep, name: label})});
         rows.push({label: qsTr("Remove from the list"), run: () => sheet.show({
             title: qsTr("Remove %1?").arg(label), text: qsTr("It stays paired, and comes back if it is found on the network."),
             rows: [{label: qsTr("Remove"), run: () => { backend.forgetPc(ep); pcs.remove(pcAt(ep)); }}, {label: qsTr("Cancel")}]
@@ -178,8 +195,34 @@ Window {
             return;
         }
         note = "";
+        streamed = id;
         starting.show(game, qsTr("Contacting the PC..."));
-        if (!run("stream", options.args(id, !!runningId))) starting.visible = false;
+        const set = options.inspect(levels.values({kind: "game", endpoint: endpoint, identity: backend.libraryIdentity(), id: id}));
+        if (helper) helper.announce({app: id, name: game.name, default_bitrate: set.recommended, min_bitrate: set.from, max_bitrate: set.to, vrr_possible: !noVrr});
+        if (!run("stream", options.args(id, !!runningId))) { starting.visible = false; if (helper) helper.answer(); }
+    }
+    property bool noVrr: false // Tsuki said so when a stream started
+    property string streamed: "" // the last game that was started
+    property string wantResume: "" // to connect again with other settings
+    function takeAnswer(id) { // what the in-stream menu wants changed
+        const wants = helper ? helper.answer() : {}, set = {}, game = catalog.find(entry => entry.appid === id);
+        if (Number.isInteger(wants.bitrate) && wants.bitrate >= 0) set.kbps = wants.bitrate;
+        for (const key of ["vsync", "vrr"]) if (typeof wants[key] === "boolean") set[key] = wants[key];
+        if (!Object.keys(set).length || !game) return;
+        levels.keep(endpoint, backend.libraryIdentity(), id, game.name, set);
+        reread();
+        wantResume = id;
+    }
+    function playDemo() {
+        if (task) return;
+        options.read("");
+        task = "demo-video"; note = "";
+        if (backend.run("demo-video", "", options.demoArgs())) { shownAs = visibility; playing = true; hide(); return; }
+        task = ""; note = qsTr("Tsuki could not start this.");
+    }
+    function exportRecording() { note = backend.exportLatest() ? qsTr("Exporting...") : qsTr("There is nothing to export, or a stream is running."); }
+    function askExit() {
+        sheet.show({title: qsTr("Exit Tsuki?"), rows: [{label: qsTr("Exit"), run: () => { leaving = true; close(); }}, {label: qsTr("Cancel")}]});
     }
     function quit() {
         starting.show(catalog.find(entry => entry.appid === runningId) || {name: runningName, boxart: ""}, qsTr("Quitting the game..."));
@@ -199,7 +242,8 @@ Window {
         if (running) rows.push({label: qsTr("Quit game"), run: askQuit});
         if (!hidden) rows.push({label: direct ? qsTr("Stop starting this with the PC") : qsTr("Start this when opening the PC"), run: () => backend.setDirect(direct ? "" : id)});
         if (hidden || (!running && !direct)) rows.push({label: hidden ? qsTr("Show in the list") : qsTr("Hide from the list"), run: () => { backend.setHidden(id, !hidden); rebuild(id); }});
-        rows.push({label: qsTr("Stream settings"), run: openSettings});
+        if (levels.canKeepGames) rows.push({label: qsTr("Stream settings for this game"), run: () => openSettings({kind: "game", endpoint: endpoint, identity: backend.libraryIdentity(), id: id, name: game.name})});
+        rows.push({label: qsTr("Stream settings for this PC"), run: () => openSettings({kind: "pc", endpoint: endpoint, name: hostName})});
         sheet.show({title: game.name, rows: rows});
     }
 
@@ -209,14 +253,16 @@ Window {
         if (sheet.visible) sheet.forceActiveFocus();
         else if (keypad.visible) keypad.forceActiveFocus();
         else if (starting.visible) starting.forceActiveFocus();
-        else if (route === "settings") settingsList.forceActiveFocus();
+        else if (route === "settings") settingsPage.forceActiveFocus();
         else if (route === "controllers") controllersPage.forceActiveFocus();
         else if (route === "games") gameGrid.view.forceActiveFocus();
         else if (pcs.count) pcGrid.view.forceActiveFocus();
         else addButton.forceActiveFocus();
     }
-    function openSettings() {
-        settingsList.currentIndex = 0;
+    function openSettings(scope) {
+        if (task) return;
+        settingRows.open(scope || {kind: "all"});
+        settingsPage.open();
         go("settings");
     }
     function go(page) { // or back to it, if it is further up the trail
@@ -227,9 +273,9 @@ Window {
         note = "";
         focusPage();
     }
-    readonly property var pageNames: ({pcs: qsTr("Computers"), games: hostName, settings: qsTr("Stream settings"), controllers: qsTr("Controllers")})
+    readonly property var pageNames: ({pcs: qsTr("Computers"), games: hostName, settings: settingRows.all ? qsTr("Settings") : qsTr("Settings for %1").arg(settingRows.scope.name), controllers: qsTr("Controllers")})
     function help() {
-        const pad = Tsuki.LauncherNavigation.inputMethod === "controller", at = action => Tsuki.LauncherNavigation.label(action, options.swapPad);
+        const pad = Tsuki.LauncherNavigation.inputMethod === "controller", at = action => Tsuki.LauncherNavigation.label(action, app.swapPad);
         sheet.show({title: qsTr("Help"), text: (pad ? [
                 qsTr("%1  Select").arg(at("confirm")), qsTr("%1  Back").arg(at("back")), qsTr("%1  Options for a PC or game").arg(at("options")),
                 qsTr("%1 or Start  Settings").arg(at("done")), qsTr("%1  Two rows up or down").arg(at("sections"))] : [
@@ -241,7 +287,7 @@ Window {
         if (task) return;
         note = "";
         if (trail.length > 1) { if (route === "games") wantPlay = ""; trail = trail.slice(0, -1); }
-        else { sheet.show({title: qsTr("Exit Tsuki?"), rows: [{label: qsTr("Exit"), run: () => { leaving = true; close(); }}, {label: qsTr("Cancel")}]}); return; }
+        else { askExit(); return; }
         focusPage();
     }
     function toggleFullScreen() { visibility === Window.FullScreen ? showNormal() : showFullScreen(); }
@@ -262,7 +308,8 @@ Window {
         for (const ep in saved) addPc(ep, saved[ep]);
         const last = backend.savedHost() || backend.rememberedLibrary();
         if (last) addPc(last, last);
-        if (last || pcs.count) select(last || pcs.get(0).endpoint); else options.restore("");
+        Theme.still = backend.reducedMotion();
+        if (last || pcs.count) select(last || pcs.get(0).endpoint); else reread();
         pcGrid.currentIndex = pcs.count ? Math.max(0, pcAt(last)) : -1;
         if (backend.autoDiscovery()) scan();
         focusPage();
@@ -336,8 +383,10 @@ Window {
             sheet.text = qsTr("Enter this PIN on the PC. In Sunshine and Apollo, it goes on the PIN page.");
         }
         function onMessage(text) { app.note = text; }
+        function onExported(ok, result) { app.note = ok ? qsTr("Saved to %1").arg(result) : result; }
         function onStageChanged(stage) { if (app.task === "stream" && !starting.stopping) starting.stage = stage; }
         function onLaunchWarning(code) {
+            if (code.split(" ")[0] === "vrr") app.noVrr = true;
             const text = ({vrr: qsTr("VRR isn't available, so this stream won't use it."),
                 "ultra-low-latency": qsTr("Ultra Low Latency isn't available on this display."),
                 software: qsTr("Decoding without the graphics card. This can be slow."),
@@ -366,11 +415,18 @@ Window {
                 app.run("refresh-library", []);
                 app.note = why;
             } else if (did === "refresh-library") {
-                const id = app.wantPlay;
-                app.wantPlay = "";
+                const id = app.wantPlay, again = app.wantResume;
+                app.wantPlay = app.wantResume = "";
                 if (ok && id && !app.runningId) app.play(id);
+                else if (ok && again && app.runningId === again) app.play(again);
+                else if (again) app.note = qsTr("The new settings are saved, but the game is no longer running.");
+            } else if (did === "demo-video") {
+                app.playing = false;
+                app.visibility = app.shownAs;
+                app.requestActivate();
             } else if (did === "stream") {
                 starting.visible = false;
+                app.takeAnswer(app.streamed);
                 if (app.playing) {
                     app.playing = false;
                     if (ok && backend.exitingViewer()) { app.leaving = true; app.close(); return; }
@@ -450,7 +506,8 @@ Window {
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                 spacing: 16
                 Pill { id: helpButton; icon: "art/help.svg"; Accessible.name: qsTr("Help"); onClicked: app.help() }
-                Pill { id: addButton; visible: app.route === "pcs"; focus: true; icon: "art/add_pc.svg"; text: qsTr("Add PC"); compact: bar.compact; onClicked: if (!app.task) keypad.show() }
+                Pill { id: addButton; visible: app.route === "pcs"; focus: true; icon: "art/add_pc.svg"; text: qsTr("Add PC"); compact: bar.compact; onClicked: if (!app.task) keypad.ask({title: qsTr("Add a PC by address"), hint: "192.168.1.10", done: qsTr("Add PC"), left: ".", right: ":", valid: address => backend.validEndpoint(address),
+                    then: address => { app.addPc(address, address); backend.rememberPc(address, address); pcGrid.currentIndex = app.pcAt(address); app.check(address); }}) }
                 Pill {
                     id: controllersButton
                     readonly property var pads: app.helper?.controllers || []
@@ -542,54 +599,13 @@ Window {
                 text: app.task ? qsTr("Loading games...") : qsTr("No games to show")
                 font.family: Theme.display; font.pixelSize: 39
             }
-            ListView {
-                id: settingsList
-                objectName: "settingsList"
-                readonly property Item ringItem: currentItem
-                readonly property string hint: qsTr("Change")
+            SettingsPage {
+                id: settingsPage
+                objectName: "settingsPage"
                 visible: app.route === "settings"
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: 24; width: Math.min(1100, parent.width - 2 * scene.side); height: parent.height - 24
-                clip: true
-                model: options.rows.length
-                highlightRangeMode: ListView.ApplyRange
-                preferredHighlightBegin: 80; preferredHighlightEnd: Math.max(81, height - 160)
-                highlightMoveDuration: Theme.normal
-                boundsBehavior: Flickable.StopAtBounds
-                Keys.onLeftPressed: options.change(currentIndex, -1)
-                Keys.onRightPressed: options.change(currentIndex, 1)
-                Keys.onReturnPressed: event => { if (!event.isAutoRepeat) options.change(currentIndex, 0); }
-                Keys.onEnterPressed: event => { if (!event.isAutoRepeat) options.change(currentIndex, 0); }
-                header: Label {
-                    width: settingsList.width; height: 56; leftPadding: 28
-                    text: app.endpoint ? qsTr("For %1. Changes apply to the next stream.").arg(pcs.count && app.pcAt(app.endpoint) >= 0 ? pcs.get(app.pcAt(app.endpoint)).label : app.endpoint)
-                                       : qsTr("For PCs without settings yet. Changes apply to the next stream.")
-                    color: Theme.secondary; font.pixelSize: 21
-                }
-                delegate: Rectangle {
-                    id: setting
-                    required property int index
-                    readonly property var row: options.rows[index]
-                    readonly property bool picked: ListView.isCurrentItem && settingsList.activeFocus
-                    width: settingsList.width; height: 72; radius: 19
-                    color: picked ? Theme.raised : "transparent"
-                    MouseArea { anchors.fill: parent; onClicked: { settingsList.currentIndex = setting.index; settingsList.forceActiveFocus(); } }
-                    Label { x: 28; anchors.verticalCenter: parent.verticalCenter; text: setting.row.label; font.pixelSize: 28; opacity: setting.row.off ? 0.5 : 1 }
-                    Row {
-                        anchors.right: parent.right; anchors.rightMargin: 20; anchors.verticalCenter: parent.verticalCenter
-                        spacing: 8
-                        component Arrow: Label {
-                            property int by
-                            width: 48; height: 56; font.pixelSize: 34; color: Theme.accent
-                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            opacity: setting.row.off ? 0 : setting.picked ? 1 : 0.35
-                            MouseArea { anchors.fill: parent; onClicked: { settingsList.currentIndex = setting.index; settingsList.forceActiveFocus(); options.change(setting.index, parent.by); } }
-                        }
-                        Arrow { text: "‹"; by: -1 }
-                        Label { anchors.verticalCenter: parent.verticalCenter; width: 380; horizontalAlignment: Text.AlignHCenter; text: setting.row.value; font.weight: Font.DemiBold; color: setting.row.off ? Theme.tertiary : Theme.text }
-                        Arrow { text: "›"; by: 1 }
-                    }
-                }
+                x: scene.side - 24; width: parent.width - 2 * x; height: parent.height
+                model: settingRows; sheet: sheet; keypad: keypad
+                onLeftTop: top.enter()
             }
         }
 
@@ -609,10 +625,12 @@ Window {
                 spacing: 32
                 opacity: Tsuki.LauncherNavigation.pointer || starting.visible ? 0 : 1
                 Behavior on opacity { NumberAnimation { duration: Theme.normal } }
-                Hint { action: "confirm"; swapped: options.swapPad; text: app.held?.hint || qsTr("Select") }
-                Hint { action: "options"; swapped: options.swapPad; visible: !hints.menu && (app.held === pcGrid.view || app.held === gameGrid.view); text: qsTr("Options") }
-                Hint { action: "done"; swapped: options.swapPad; visible: !hints.menu && app.route !== "settings"; text: qsTr("Settings") }
-                Hint { action: "back"; swapped: options.swapPad; text: hints.menu ? qsTr("Close") : app.trail.length > 1 ? qsTr("Back") : qsTr("Exit") }
+                Hint { action: "confirm"; swapped: app.swapPad; visible: app.held?.hint !== ""; text: app.held?.hint || qsTr("Select") }
+                Hint { action: "options"; swapped: app.swapPad; visible: !hints.menu && (app.held === pcGrid.view || app.held === gameGrid.view); text: qsTr("Options") }
+                Hint { action: "options"; swapped: app.swapPad; visible: !hints.menu && settingsPage.resettable; text: settingRows.scope.kind === "game" ? qsTr("Use PC setting") : qsTr("Use global setting") }
+                Hint { action: "sections"; swapped: app.swapPad; visible: !hints.menu && app.held === settingsPage.view; text: qsTr("Sections") }
+                Hint { action: "done"; swapped: app.swapPad; visible: !hints.menu && app.route !== "settings"; text: qsTr("Settings") }
+                Hint { action: "back"; swapped: app.swapPad; text: hints.menu ? qsTr("Close") : app.trail.length > 1 ? qsTr("Back") : qsTr("Exit") }
             }
         }
 
@@ -621,9 +639,7 @@ Window {
         Keypad {
             id: keypad
             objectName: "keypad"
-            valid: address => backend.validEndpoint(address)
             onVisibleChanged: if (!visible) Qt.callLater(app.focusPage)
-            onAccepted: address => { app.addPc(address, address); backend.rememberPc(address, address); pcGrid.currentIndex = app.pcAt(address); app.check(address); }
         }
 
         FocusScope { // while a game starts or quits

@@ -23,8 +23,9 @@ QtObject {
     readonly property color attention: "#F2B84B"
     readonly property color error: "#F0707A"
 
-    readonly property int fast: 120
-    readonly property int normal: 200
+    property bool still: false // Tsuki's "Reduce interface motion"
+    readonly property int fast: still ? 0 : 120
+    readonly property int normal: still ? 0 : 200
 
     readonly property string display: sora.name
     readonly property string body: figtree.name

@@ -1,23 +1,20 @@
 import QtQuick
 import "tsuki" as Tsuki
 
-// A PC's stream settings. Tsuki's settings rows sit in here, never shown, to
-// hold the values and turn them into options. That way both launchers share
-// what is saved and start streams with the same options.
+// Stream settings as one flat list of values, such as {size: "1920x1080", codec:
+// "hevc"}. Tsuki's settings rows sit in here, never shown, to read what Tsuki
+// saved, fill in what depends on something else and turn it into options. That
+// way both launchers share what is saved and start streams the same way.
 Item {
     id: options
     required property var refreshRates
-    property string endpoint: ""
-    property var saved: ({})
     property string codec: ""
     property bool hdr: false
     property bool fullColor: false
-    property int channels: 2
-    property bool muteHost: true
-    property bool stats: false
+    property var plain: ({}) // values that depend on nothing else
     readonly property bool canHdr: !!codec && codec !== "h264"
     readonly property string requested: codec ? codec + (canHdr && hdr ? "10" : "") + (fullColor ? "-444" : "") : ""
-    readonly property bool swapPad: input.swapPad
+    readonly property var codecs: ["", "h264", "hevc", "av1", "pyrowave"]
     visible: false
 
     Tsuki.ModeSettings { id: mode; refreshRates: options.refreshRates; belowRefresh: vrr.active }
@@ -26,21 +23,14 @@ Item {
         streamWidth: mode.streamWidth; streamHeight: mode.streamHeight; fps: mode.fps
         codec: options.requested; hdr: options.canHdr && options.hdr
     }
-    Tsuki.PresentationSettings { id: show; vrr: options.vrrOn }
-    Tsuki.VrrVideoSettings {
-        id: vrr
-        onEdited: (settings, rateChanged) => { backend.saveVrr(options.endpoint, settings); if (rateChanged) options.save(); }
-    }
+    Tsuki.PresentationSettings { id: show; vrr: vrr.active }
+    Tsuki.VrrVideoSettings { id: vrr }
     Tsuki.InputSettings { id: input }
-    readonly property bool vrrOn: vrr.active
 
-    function restore(ep) {
-        endpoint = ep;
-        const p = saved = backend.videoProfile(ep);
-        const wanted = p.codec || "";
-        const base = wanted.replace(/-444$/, "").replace(/10$/, "");
-        vrr.restore(backend.vrr(ep));
-        codec = codecs.some(c => c[0] === base) ? base : "";
+    function restore(p, timing, grayscale, overlay) {
+        const wanted = p.codec || "", base = wanted.replace(/-444$/, "").replace(/10$/, "");
+        vrr.restore(timing);
+        codec = codecs.includes(base) ? base : "";
         fullColor = !!codec && wanted.endsWith("-444");
         hdr = p.hdr === true;
         rate.unlocked = p.unlocked === true;
@@ -48,100 +38,80 @@ Item {
         show.restore(p);
         mode.restore(p.width, p.height, p.fps, p.fpsPreset);
         rate.restore(p.kbps);
-        channels = [2, 6, 8].includes(p.channels) ? p.channels : 2;
-        muteHost = p.muteHost !== false;
-        stats = p.stats === true;
+        plain = {
+            pace: Number.isInteger(p.pace) && p.pace >= 0 && p.pace <= 9999 ? p.pace : 0,
+            decoder: ["software", "hardware"].includes(p.decoder) ? p.decoder : "auto",
+            channels: [6, 8].includes(p.channels) ? p.channels : 2,
+            muteHost: p.muteHost !== false, muteInactive: p.muteInactive === true, optimize: p.optimize !== false,
+            stats: p.stats === true, tracing: p.tracing === true, grayscale: grayscale, overlay: overlay
+        };
     }
-    // Settings that have no row here stay as Tsuki saved them.
-    function save() {
-        saved = Object.assign({}, saved, {
+    function profile() { // as Tsuki saves it
+        return {
             width: mode.streamWidth, height: mode.streamHeight, fps: mode.fps, fpsPreset: mode.fpsPreset,
-            codec: requested, hdr: hdr, kbps: rate.manualKbps, channels: channels, muteHost: muteHost, stats: stats,
-            vsync: show.vsync, ultraLowLatency: show.ultraLowLatency, pacing: show.pacing
-        });
-        backend.saveVideo(endpoint, saved);
+            codec: requested, hdr: hdr, kbps: rate.manualKbps, unlocked: rate.unlocked, pace: plain.pace, decoder: plain.decoder,
+            channels: plain.channels, muteHost: plain.muteHost, muteInactive: plain.muteInactive, optimize: plain.optimize,
+            stats: plain.stats, tracing: plain.tracing, input: input.snapshot(),
+            display: show.savedMode, vsync: show.vsync, ultraLowLatency: show.ultraLowLatency, pacing: show.pacing
+        };
     }
-    // The same options, in the same order, as play() in Tsuki's Main.qml.
-    function args(id, resume) {
-        const p = saved, decoder = ["auto", "software", "hardware"].includes(p.decoder) ? p.decoder : "auto";
-        const list = [id, resume ? "--resume" : "--launch",
-            "--mode=" + mode.streamWidth + "x" + mode.streamHeight + "x" + mode.fps, "--bitrate=" + rate.value,
-            "--presentation=" + show.request, "--decoder=" + decoder, "--vrr=" + vrr.request];
-        if (show.requestUltraLowLatency) list.push("--ultra-low-latency");
-        if (rate.pyro && Number.isInteger(p.pace) && p.pace > 0 && p.pace <= 9999) list.push("--packet-pace=" + p.pace);
-        list.push("--desktop=" + input.desktop, "--pad=" + input.pad);
-        if (stats) list.push("--stats");
-        list.push("--channels=" + channels);
-        if (!muteHost) list.push("--host-speakers");
-        if (p.muteInactive === true) list.push("--mute-inactive");
-        if (p.optimize !== false) list.push("--optimize");
-        if (p.tracing === true && backend.diagnosticsDir()) list.push("--trace-dir=" + backend.diagnosticsDir());
-        if (codec) list.push("--profile=" + requested + (canHdr && hdr ? "-hdr" : ""));
-        if (backend.preference(endpoint, "grayscale")) list.push("--grayscale");
-        if (backend.preference(endpoint, "overlay")) list.push("--overlay");
-        return list;
+    function flat() {
+        const v = vrr.values;
+        return Object.assign({
+            size: mode.streamWidth + "x" + mode.streamHeight, rate: mode.fpsPreset === "maximum" ? "maximum" : mode.fpsPreset + " " + mode.fps,
+            kbps: rate.manualKbps, unlocked: rate.unlocked, codec: codec, hdr: hdr, fullColor: fullColor,
+            display: show.savedMode, vsync: show.vsync, ultraLowLatency: show.ultraLowLatency, pacing: show.pacing,
+            vrr: v[0] === 1, vrrBuffer: v[1], vrrTarget: v[2], vrrHistory: v[3], vrrTolerance: v[4], vrrSmooth: v[5] === 1
+        }, plain, input.snapshot());
+    }
+    function load(f) {
+        const size = f.size.split("x").map(Number), speed = f.rate.split(" ");
+        restore(Object.assign({}, f, {width: size[0], height: size[1], fpsPreset: speed[0], fps: Number(speed[1]) || 60,
+            codec: f.codec ? f.codec + (f.fullColor ? "-444" : "") : "", input: f}),
+            [f.vrr, f.vrrBuffer, f.vrrTarget, f.vrrHistory, f.vrrTolerance, f.vrrSmooth].map(Number).join(","), f.grayscale, f.overlay);
     }
 
-    // What the settings page shows, and what left, right and select do there.
-    readonly property var codecs: [["", qsTr("Automatic")], ["h264", "H.264"], ["hevc", "HEVC"], ["av1", "AV1"], ["pyrowave", "PyroWave"]]
-    readonly property var layouts: [[2, qsTr("Stereo")], [6, qsTr("5.1 surround")], [8, qsTr("7.1 surround")]]
-    function flag(on) { return on ? qsTr("On") : qsTr("Off"); }
-    readonly property var rows: [
-        {key: "size", label: qsTr("Resolution"), value: mode.streamWidth + " × " + mode.streamHeight},
-        {key: "fps", label: qsTr("Frame rate"), value: qsTr("%1 FPS").arg(mode.fps)},
-        {key: "rate", label: qsTr("Bitrate"), value: rate.manualKbps ? qsTr("%1 Mbps").arg(rate.value / 1000) : qsTr("Automatic, %1 Mbps").arg(rate.value / 1000)},
-        {key: "codec", label: qsTr("Video codec"), value: codecs.find(c => c[0] === codec)[1]},
-        {key: "hdr", label: qsTr("HDR"), value: canHdr ? flag(hdr) : qsTr("Needs HEVC, AV1 or PyroWave"), off: !canHdr},
-        {key: "color", label: qsTr("Full color (4:4:4)"), value: codec ? flag(fullColor) : qsTr("Needs a chosen codec"), off: !codec},
-        {key: "vrr", label: qsTr("VRR"), value: flag(vrrOn)},
-        {key: "vsync", label: qsTr("V-Sync"), value: flag(show.vsync)},
-        {key: "ultra", label: qsTr("Ultra Low Latency"), value: show.vsync ? flag(show.ultraLowLatency) : qsTr("Needs V-Sync"), off: !show.vsync},
-        {key: "pacing", label: qsTr("Frame pacing"), value: vrrOn ? qsTr("Not used with VRR") : show.vsync ? flag(show.pacing) : qsTr("Needs V-Sync"), off: vrrOn || !show.vsync},
-        {key: "audio", label: qsTr("Speakers"), value: layouts.find(l => l[0] === channels)[1]},
-        {key: "mute", label: qsTr("Mute the PC while streaming"), value: flag(muteHost)},
-        {key: "stats", label: qsTr("Show stats while streaming"), value: flag(stats)}
-    ]
-    // by is -1 or 1 for left and right, or 0 for select, which goes around.
-    function change(index, by) {
-        const row = rows[index];
-        if (!row || row.off) return;
-        const next = (list, at) => by ? list[Math.max(0, Math.min(list.length - 1, at + by))] : list[(at + 1) % list.length];
-        const toggled = now => by ? by > 0 : !now;
-        switch (row.key) {
-        case "size": {
-            const list = mode.resolutions().filter(r => r.w);
-            const to = next(list, list.findIndex(r => r.w === mode.streamWidth && r.h === mode.streamHeight));
-            mode.streamWidth = to.w; mode.streamHeight = to.h;
-            break;
-        }
-        case "fps": {
-            const list = mode.frameRates().filter(r => r.n);
-            const to = next(list, list.findIndex(r => mode.selectedRate(r)));
-            mode.selectRate(to.n, to.custom);
-            break;
-        }
-        case "rate": { // automatic sits below the lowest
-            const step = rate.pyro ? 25000 : 5000, now = rate.manualKbps;
-            const to = !by ? 0 : now ? (by > 0 ? Math.floor(now / step) + 1 : Math.ceil(now / step) - 1) * step
-                                     : by > 0 ? Math.ceil(rate.recommended / step) * step : 0;
-            rate.manualKbps = to > 0 ? Math.min(rate.to, to) : 0;
-            break;
-        }
-        case "codec":
-            codec = next(codecs, codecs.findIndex(c => c[0] === codec))[0];
-            if (!codec) fullColor = false;
-            rate.changedFamily();
-            break;
-        case "hdr": hdr = toggled(hdr); break;
-        case "color": fullColor = toggled(fullColor); rate.changedFamily(); break;
-        case "vrr": vrr.change(0, toggled(vrrOn) ? 1 : 0); return; // saves by itself
-        case "vsync": show.vsync = toggled(show.vsync); break;
-        case "ultra": show.ultraLowLatency = toggled(show.ultraLowLatency); break;
-        case "pacing": show.pacing = toggled(show.pacing); break;
-        case "audio": channels = next(layouts, layouts.findIndex(l => l[0] === channels))[0]; break;
-        case "mute": muteHost = toggled(muteHost); break;
-        case "stats": stats = toggled(stats); break;
-        }
-        save();
+    // What is saved for a PC, or with "" for PCs without saved settings
+    function read(ep) { restore(backend.videoProfile(ep), backend.vrr(ep), backend.preference(ep, "grayscale"), backend.preference(ep, "overlay")); return flat(); }
+    function write(ep, to) {
+        const was = read(ep), changed = Object.keys(to).filter(key => to[key] !== was[key]);
+        load(to);
+        if (changed.some(key => key.startsWith("vrr"))) backend.saveVrr(ep, vrr.values.join(","));
+        for (const name of ["grayscale", "overlay"]) if (changed.includes(name)) backend.savePreference(ep, name, to[name]);
+        if (changed.some(key => key === "vrr" || !(key.startsWith("vrr") || key === "grayscale" || key === "overlay")))
+            backend.saveVideo(ep, Object.assign({}, backend.videoProfile(ep), profile()));
+    }
+    // What can be chosen with these settings
+    function inspect(f) {
+        load(f);
+        return {
+            flat: flat(), fps: mode.fps, recommended: rate.recommended, from: rate.from, to: rate.to, pyro: rate.pyro,
+            sizes: mode.resolutions().filter(r => r.w).map(r => [r.w + "x" + r.h, r.w + " × " + r.h]),
+            rates: mode.frameRates().filter(r => r.n).map(r => [mode.selectedRate(r) ? flat().rate : r.custom ? "custom " + r.n : r.n === mode.maximumPreset ? "maximum" : "fixed " + r.n, r.n])
+        };
+    }
+    function validSize(w, h) { return mode.validSize(w, h); }
+    // The same options, in the same order, as play() in Tsuki's Main.qml.
+    function args(id, resume) {
+        const list = [id, resume ? "--resume" : "--launch",
+            "--mode=" + mode.streamWidth + "x" + mode.streamHeight + "x" + mode.fps, "--bitrate=" + rate.value,
+            "--presentation=" + show.request, "--decoder=" + plain.decoder, "--vrr=" + vrr.request];
+        if (show.requestUltraLowLatency) list.push("--ultra-low-latency");
+        if (rate.pyro && plain.pace) list.push("--packet-pace=" + plain.pace);
+        list.push("--desktop=" + input.desktop, "--pad=" + input.pad);
+        if (plain.stats) list.push("--stats");
+        list.push("--channels=" + plain.channels);
+        if (!plain.muteHost) list.push("--host-speakers");
+        if (plain.muteInactive) list.push("--mute-inactive");
+        if (plain.optimize) list.push("--optimize");
+        if (plain.tracing && backend.diagnosticsDir()) list.push("--trace-dir=" + backend.diagnosticsDir());
+        if (codec) list.push("--profile=" + requested + (canHdr && hdr ? "-hdr" : ""));
+        if (plain.grayscale) list.push("--grayscale");
+        if (plain.overlay) list.push("--overlay");
+        return list;
+    }
+    function demoArgs() { // Tsuki's test clip
+        return ["--presentation=" + show.request, "--vrr=" + vrr.request, "--decoder=" + plain.decoder]
+            .concat(show.requestUltraLowLatency ? ["--ultra-low-latency"] : [], plain.stats ? ["--stats"] : []);
     }
 }

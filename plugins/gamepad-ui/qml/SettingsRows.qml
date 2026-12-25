@@ -1,0 +1,227 @@
+import QtQuick
+
+// Every row of the settings page, for the scope it shows. Rows that a plugin
+// adds come from the settings that plugin has, so they are gone when it is.
+// Row: {key, kind, section, label, help, off, text, set, ...} with kind
+//   head (a section), sub (a smaller heading), flag, pick {list}, number {from, to, step, show}, action, text
+QtObject {
+    id: model
+    required property var engine
+    required property var scopes
+    required property var store
+    required property var updates
+    required property var preferences
+    property var app // Main.qml, for the actions
+    property var scope: ({kind: "all"})
+    property var info: null // from StreamOptions.inspect
+    property var now: ({})
+    property var under: null // the PC's or the global values below these
+    property var others: [] // for all PCs: [{name, flat}] of each
+    property string note: "" // why something couldn't be done
+    property bool reducedMotion: false
+    property bool discovers: true
+    property bool prereleases: false
+    readonly property bool all: scope.kind === "all"
+    readonly property var rows: info ? build() : []
+    signal stored
+
+    readonly property string timestamp: "core.vrr.xanderfrangos.timestamp"
+    readonly property string scaler: "core.video-draw.xanderfrangos.scaler"
+    readonly property string frames: "core.video-filter.xanderfrangos.scaler"
+    readonly property string sound: "core.audio-output.xanderfrangos.buffer"
+    readonly property string pads: "core.controller-source.xanderfrangos.pads"
+    readonly property string graphs: "core.video-draw.xanderfrangos.graphs"
+    readonly property string pacingGraphs: "core.session-hooks.xanderfrangos.graphs"
+    readonly property string menu: "core.video-draw.xanderfrangos.moonlight-menu"
+    readonly property string repair: "core.video-repair.fsr3"
+
+    function open(to) {
+        scope = to; note = "";
+        reducedMotion = backend.reducedMotion(); discovers = backend.autoDiscovery(); prereleases = updates.notifyPrereleases;
+        refresh();
+    }
+    function refresh() {
+        const base = scopes.under(scope);
+        others = all ? scopes.endpoints().map(ep => ({name: app.pcName(ep), flat: engine.read(ep)})) : [];
+        info = engine.inspect(scopes.values(scope)); under = base; now = info.flat;
+    }
+    function change(what) {
+        const to = engine.inspect(Object.assign({}, now, what)).flat; // some values limit others
+        if (!scopes.save(scope, to)) note = qsTr("Could not save this.");
+        refresh();
+        stored();
+    }
+    function apart(row) { return !!under && (row.keys || [row.key]).some(key => key in now && now[key] !== under[key]); }
+    function reset(row) { const back = {}; for (const key of row.keys || [row.key]) back[key] = under[key]; change(back); }
+    function status(row) { // for one PC or game
+        if (!under || !row.say) return "";
+        const base = row.say(under);
+        if (scope.kind === "game") return apart(row) ? qsTr("Set for this game. PC setting: %1").arg(base) : qsTr("Uses the PC setting");
+        return apart(row) ? qsTr("Set for this PC. Global setting: %1").arg(base) : qsTr("Uses the global setting");
+    }
+    function elsewhere(row) { // for all PCs: the ones that go their own way
+        if (!all || !row?.say) return "";
+        const names = others.filter(pc => (row.keys || [row.key]).some(key => pc.flat[key] !== now[key])).map(pc => pc.name);
+        return names.length ? qsTr("Different for %1.").arg(names.join(", ")) : "";
+    }
+
+    function onOff(on) { return on ? qsTr("On") : qsTr("Off"); }
+    // Rows for stream settings
+    function flag(key, label, help, more) { return Object.assign({key: key, kind: "flag", label: label, help: help, value: now[key], text: onOff(now[key]), say: f => onOff(f[key]), set: v => change({[key]: v})}, more); }
+    function pick(key, label, help, list, more) {
+        const say = f => { const found = list.find(one => one[0] === f[key]); return found ? found[1] : qsTr("Custom"); };
+        return Object.assign({key: key, kind: "pick", label: label, help: help, list: list, value: now[key], text: say(now), say: say, set: v => change({[key]: v})}, more);
+    }
+    function number(key, label, help, from, to, step, show, more) {
+        return Object.assign({key: key, kind: "number", label: label, help: help, value: now[key], from: from, to: to, step: step, show: show, text: show(now[key]), say: f => show(f[key]), set: v => change({[key]: v})}, more);
+    }
+    function action(key, label, help, run, more) { return Object.assign({key: key, kind: "action", label: label, help: help, run: run, text: ""}, more); }
+
+    function video() {
+        const f = now, i = info, mbps = v => qsTr("%1 Mbps").arg(v / 1000), pyro = f.codec === "pyrowave";
+        return [
+            pick("size", qsTr("Resolution"), qsTr("The picture size to ask the game PC for."), i.sizes, {say: s => s.size.replace("x", " × "), custom: {
+                title: qsTr("Resolution"), hint: "2560×1440", right: "×", valid: s => { const n = s.split("×").map(Number); return n.length === 2 && engine.validSize(n[0], n[1]); }, then: s => change({size: s.replace("×", "x")})}}),
+            pick("rate", qsTr("Frame rate"), qsTr("How many frames per second the game PC should send."), i.rates.map(r => [r[0], qsTr("%1 FPS").arg(r[1])]), {
+                text: qsTr("%1 FPS").arg(i.fps), say: s => s.rate === "maximum" ? qsTr("Highest for the display") : qsTr("%1 FPS").arg(s.rate.split(" ")[1]), custom: {
+                title: qsTr("Frame rate"), hint: "120", valid: s => /^\d+$/.test(s) && Number(s) >= 10 && Number(s) <= 9999, then: s => change({rate: "custom " + Number(s)})}}),
+            number("kbps", qsTr("Bitrate"), qsTr("Lower it on slower connections. Raise it for a better picture."), i.from, i.to, pyro ? 25000 : 5000, mbps, {
+                text: f.kbps ? mbps(f.kbps) : qsTr("Automatic, %1").arg(mbps(i.recommended)), say: s => s.kbps ? mbps(s.kbps) : qsTr("Automatic"), automatic: 0, start: i.recommended, unit: 1000, title: qsTr("Bitrate in Mbps")}),
+            flag("unlocked", qsTr("Unlock bitrate limit"), qsTr("Experimental. Allows up to 500 Mbps for codecs other than PyroWave.")),
+            pick("codec", qsTr("Video codec"), qsTr("Automatic picks one that both PCs support. PyroWave is for fast wired networks."), [["", qsTr("Automatic")], ["h264", "H.264"], ["hevc", "HEVC"], ["av1", "AV1"], ["pyrowave", "PyroWave"]],
+                {set: v => change(v ? {codec: v} : {codec: v, fullColor: false})}),
+            flag("hdr", qsTr("HDR"), qsTr("Needs HDR on the game PC and on this display."), {off: f.codec && f.codec !== "h264" ? "" : qsTr("Needs HEVC, AV1 or PyroWave")}),
+            flag("fullColor", qsTr("Full color (YUV 4:4:4)"), qsTr("Sharper colored text. Good for desktops, not worth it for fast games."), {off: f.codec ? "" : qsTr("Needs a chosen codec")}),
+            flag("grayscale", qsTr("Grayscale"), ""),
+            pick("decoder", qsTr("Video decoder"), qsTr("Whether the graphics card or the processor decodes the video."), [["auto", qsTr("Automatic")], ["software", qsTr("Software")], ["hardware", qsTr("Hardware")]]),
+            ...(pyro ? [number("pace", qsTr("PyroWave packet speed"), qsTr("How fast packets are sent, not the picture's bitrate."), 0, 9999, 50, v => v ? qsTr("%1 Mbps").arg(v) : qsTr("Automatic"), {title: qsTr("Packet speed in Mbps")})] : []),
+            ...(pyro && app?.calibrate ? [action("calibrate", qsTr("Calibrate PyroWave"), qsTr("Tests the network and this PC's graphics card, and picks settings from that."), () => app.calibrate(scope), {off: f.decoder === "software" ? qsTr("Needs the graphics card") : ""})] : [])
+        ];
+    }
+    function display() {
+        const f = now, adaptive = f.vrr || (f.vsync && f.ultraLowLatency), presets = {low: [500, 9900, 60, 500], balanced: [1000, 9950, 120, 500], smooth: [4000, 9995, 300, 500]};
+        const keys = ["vrrBuffer", "vrrTarget", "vrrHistory", "vrrTolerance"], named = s => Object.keys(presets).find(name => keys.every((key, i) => s[key] === presets[name][i])) || "custom";
+        const names = [["low", qsTr("Low Latency")], ["balanced", qsTr("Balanced")], ["smooth", qsTr("Smooth")]], again = qsTr("Applies to the next stream.");
+        const fixed = (v, digits) => Number(v).toLocaleString(Qt.locale(), "f", digits);
+        const rows = [
+            pick("display", qsTr("Display mode"), qsTr("Full screen usually performs best. Borderless works better with overlays and Alt+Tab."), [["fullscreen", qsTr("Full screen")], ["borderless", qsTr("Borderless window")], ["windowed", qsTr("Window")]],
+                {off: adaptive ? f.vrr ? qsTr("Borderless with VRR") : qsTr("Borderless with Ultra Low Latency") : ""}),
+            flag("vsync", qsTr("V-Sync"), qsTr("Prevents tearing. Turning it off can reduce delay.")),
+            flag("ultraLowLatency", qsTr("Ultra Low Latency"), qsTr("Keeps only one frame waiting for the display."), {off: f.vsync ? "" : qsTr("Needs V-Sync")}),
+            flag("pacing", qsTr("Frame pacing"), qsTr("Spreads frames evenly on a display with a fixed refresh rate."), {off: f.vrr ? qsTr("Not used with VRR") : f.vsync ? "" : qsTr("Needs V-Sync")}),
+            flag("vrr", qsTr("VRR"), qsTr("Variable refresh rate, for G-SYNC and FreeSync displays. The highest frame rate moves a little below the display's."))
+        ];
+        if (f.vrr) rows.push(
+            {key: "vrrPreset", kind: "pick", keys: keys, label: qsTr("VRR timing"), help: qsTr("Fills in the four values below. Smooth adds delay for steadier frames."), list: names, value: named(f),
+                text: names.find(n => n[0] === named(f))?.[1] || qsTr("Custom"), say: s => names.find(n => n[0] === named(s))?.[1] || qsTr("Custom"),
+                set: v => { const to = {}; keys.forEach((key, i) => to[key] = presets[v][i]); change(to); }},
+            number("vrrBuffer", qsTr("Largest buffer"), qsTr("How many frames may wait to even out their timing."), 250, 4000, 250, v => qsTr("%1 frames").arg(fixed(v / 1000, 2)), {unit: 1000, title: qsTr("Largest buffer in frames")}),
+            number("vrrTarget", qsTr("Timing target"), qsTr("How smooth the timing should be. The buffer grows until this is reached."), 9000, 9999, 50, v => fixed(v / 100, 2) + "%", {unit: 100, title: qsTr("Timing target in percent")}),
+            number("vrrHistory", qsTr("History"), qsTr("How much recent timing counts."), 10, 300, 10, v => qsTr("%1 seconds").arg(v), {title: qsTr("History in seconds")}),
+            number("vrrTolerance", qsTr("Tolerance"), qsTr("How far off a frame may be before it counts as uneven."), 250, 2000, 250, v => fixed(v / 1000, 2) + " ms", {unit: 1000, title: qsTr("Tolerance in milliseconds")}),
+            flag("vrrSmooth", qsTr("Smooth VRR timing"), qsTr("Evens out small changes in the game PC's frame timing. Can add a little delay.")));
+        if (all && store.page(repair)?.settings.some(s => s.key === "enabled"))
+            rows.push(...plugin(repair, {enabled: {label: qsTr("FSR Frame Smoothing"), help: qsTr("Evens out microstuttering by moving frames that arrive early or late. Needs VRR and adds up to a frame of delay. Can't be used with upscalers and picture effects.")}}, ["enabled"]));
+        for (const row of rows) if (!row.help.includes(again) && !row.plugin) row.help += " " + again;
+        return rows;
+    }
+
+    // Rows for a plugin's settings. words replaces labels and help, only limits which.
+    readonly property var steps: ({target: 1, ls1_sharpness: 25, vsync_margin_us: 250})
+    function plugin(id, words, only) {
+        const page = store.page(id);
+        if (!page) return [];
+        return page.settings.filter(s => !only || only.includes(s.key)).map(s => {
+            const value = store.value(id, s.key), set = v => store.set(id, s.key, v);
+            const row = Object.assign({key: id + "/" + s.key, plugin: id, label: s.label, help: s.help || "", value: value, set: set}, words?.[s.key]);
+            if (s.kind === "boolean") return Object.assign(row, {kind: "flag", text: onOff(value)});
+            if (s.kind === "choice") return Object.assign(row, {kind: "pick", list: s.choices.map(c => [c, c]), text: String(value)});
+            const range = s.max - s.min;
+            return Object.assign(row, {kind: "number", from: s.min, to: s.max, step: steps[s.key] || (range <= 30 ? 1 : range <= 100 ? 5 : Math.pow(10, Math.floor(Math.log10(range)) - 1)), show: v => String(v), text: String(value), title: s.label});
+        });
+    }
+    // Only its switch while a plugin is off
+    function switched(id, key, always) { const rows = plugin(id); return store.value(id, key) ? rows : rows.filter(row => row.key === id + "/" + key || (always || []).some(k => row.key === id + "/" + k)); }
+    function scaling() {
+        if (!store.page(scaler)) return [];
+        const both = store.page(frames) ? [scaler, frames] : [scaler], on = both.every(id => store.value(id, "enabled")), value = key => store.value(scaler, key);
+        const first = {key: "scaling", plugin: scaler, kind: "flag", label: qsTr("Upscalers and picture effects"), value: on, text: onOff(on), set: v => { for (const id of both) store.set(id, "enabled", v); },
+            help: qsTr("While this is on, PyroWave can't decode straight into graphics memory, which adds a little delay.")};
+        const sharp = {FSR1: "fsr1_sharpness", MAKO: "mako_sharpness", LS1: "ls1_sharpness"}, noise = value("dithering") !== "Off" || value("grain") !== "Off";
+        return [first].concat(on ? plugin(scaler).filter(row => {
+            const key = row.key.split("/")[1];
+            return key !== "enabled" && (!key.endsWith("_sharpness") || key === sharp[value("upscaler")]) && (key !== "temporal" || noise);
+        }) : []);
+    }
+
+    function build() {
+        const rows = [], f = now;
+        const section = (label, list) => { if (list.length) { rows.push({key: "head " + label, kind: "head", label: label}); for (const row of list) rows.push(row); } };
+        section(qsTr("Video"), video());
+        section(qsTr("Display and timing"), display());
+        if (all) {
+            section(qsTr("Timestamp pacing"), switched(timestamp, "pacing", ["vrr_vsync_off"]));
+            section(qsTr("Scaling and picture"), scaling());
+        }
+        section(qsTr("Audio"), [
+            pick("channels", qsTr("Speakers"), qsTr("The layout to ask the game PC for."), [[2, qsTr("Stereo")], [6, qsTr("5.1 surround")], [8, qsTr("7.1 surround")]]),
+            flag("muteHost", qsTr("Mute the game PC while streaming"), qsTr("Restart a running game for this to take effect.")),
+            flag("muteInactive", qsTr("Mute while Tsuki is in the background"), ""),
+            ...(all ? switched(sound, "enabled") : [])
+        ]);
+        section(qsTr("Game PC"), [flag("optimize", qsTr("Optimize game settings for streaming"), qsTr("Lets the game PC change a game's settings to fit the stream."))]);
+        section(qsTr("Mouse and keyboard"), [
+            flag("absolute", qsTr("Mouse for desktops instead of games"), qsTr("Moves the pointer without capturing it. Doesn't work in most games.")),
+            pick("grab", qsTr("Send system shortcuts to the game PC"), qsTr("Such as Alt+Tab and the Windows key."), [[0, qsTr("Off")], [1, qsTr("In full screen")], [2, qsTr("Always")]]),
+            flag("trackpad", qsTr("Use a touchscreen as a trackpad"), qsTr("When off, touching moves the pointer there directly.")),
+            flag("swapMouse", qsTr("Swap left and right mouse buttons"), ""),
+            flag("reverse", qsTr("Reverse mouse scrolling"), "")
+        ]);
+        section(qsTr("Controllers"), [
+            ...(all && app?.hasControllersPage ? [action("controllers", qsTr("Controller order"), qsTr("Choose which controller is which player, or turn one off."), () => app.go("controllers"))] : []),
+            flag("swapPad", qsTr("Swap A/B and X/Y"), qsTr("For the button layout of Nintendo controllers. Also applies here.")),
+            flag("padMouse", qsTr("Hold Start to control the mouse"), ""),
+            flag("forcePad", qsTr("Always connect a controller"), qsTr("Games see a controller even when none is connected here.")),
+            flag("background", qsTr("Use controllers while Tsuki is in the background"), ""),
+            ...(all ? switched(pads, "enabled") : [])
+        ]);
+        const measured = all ? switched(graphs, "enabled") : [], first = measured.findIndex(row => row.key === graphs + "/incoming_frametime");
+        if (first > 0) measured.splice(first, 0, {key: "sub graphs", kind: "sub", label: qsTr("Graphs")});
+        section(qsTr("Stats and graphs"), [
+            flag("stats", qsTr("Show stats while streaming"), measured.length ? qsTr("The performance graphs show and hide along with them.") : qsTr("Ctrl+Alt+Shift+S or Select+L1+R1+X shows and hides them.")),
+            ...measured, ...(first > 0 && store.runs(timestamp) ? plugin(pacingGraphs) : []),
+            flag("overlay", qsTr("Tsuki's submit timing graph"), qsTr("F3 shows and hides it."))
+        ]);
+        if (!all) return rows;
+        section(qsTr("In-stream menu"), switched(menu, "enabled"));
+        const languages = [["auto", qsTr("Automatic")]].concat(Array.from(preferences.languages || []).map(l => [l.key, l.label]));
+        section(qsTr("Interface"), [
+            {key: "motion", kind: "flag", label: qsTr("Reduce interface motion"), help: "", value: reducedMotion, text: onOff(reducedMotion), set: v => { reducedMotion = v; backend.setReducedMotion(v); }},
+            {key: "language", kind: "pick", label: qsTr("Language"), help: qsTr("For Tsuki's launcher and messages. The Gamepad UI is only in English."), list: languages, value: preferences.language,
+                text: languages.find(l => l[0] === preferences.language)?.[1] || "", set: v => preferences.language = v},
+            action("fullscreen", app?.isFullScreen ? qsTr("Leave full screen") : qsTr("Full screen"), qsTr("F11 does the same."), () => app.toggleFullScreen())
+        ]);
+        section(qsTr("Network"), [
+            {key: "discover", kind: "flag", label: qsTr("Find PCs on the network"), help: "", value: discovers, text: onOff(discovers), set: v => { discovers = v; backend.setAutoDiscovery(v); if (v) app.scan(); }}
+        ]);
+        section(qsTr("Diagnostics"), [
+            action("demo", qsTr("Play a test clip"), qsTr("Plays a short clip from this PC with your display settings and plugins. No game PC is needed."), () => app.playDemo()),
+            flag("tracing", qsTr("Record frame timing"), qsTr("Applies to the next stream. Uses disk space until it ends.")),
+            action("export", qsTr("Export the latest recording"), qsTr("Makes a ZIP file. Look through it before sharing, since it contains connection details."), () => app.exportRecording()),
+            action("folder", qsTr("Open the diagnostics folder"), "", () => { const url = backend.diagnosticsFolder(); if (!url?.toString() || !Qt.openUrlExternally(url)) note = qsTr("There is no diagnostics folder yet."); })
+        ]);
+        const state = updates.stateName, web = done => note = done ? qsTr("Opened in the browser.") : qsTr("Could not open the browser.");
+        section(qsTr("About"), [
+            {key: "version", kind: "text", label: qsTr("Tsuki version"), help: "", text: updates.version},
+            action("update", state === "Available" ? qsTr("Download update %1").arg(updates.pendingVersion) : state === "Checking" ? qsTr("Checking for updates...") : qsTr("Check for updates"),
+                ({Current: qsTr("Tsuki is up to date."), Failed: qsTr("Could not check for updates."), Unconfigured: qsTr("This build of Tsuki has no place to look for updates.")})[state] || "",
+                () => state === "Available" ? web(updates.openDownload()) : updates.check()),
+            ...(state === "Available" ? [action("dismiss", qsTr("Dismiss this update"), "", () => updates.dismiss())] : []),
+            {key: "prerelease", kind: "flag", label: qsTr("Tell me about test versions"), help: "", value: prereleases, text: onOff(prereleases), set: v => { prereleases = v; updates.notifyPrereleases = v; }},
+            action("guide", qsTr("Setup guide"), qsTr("Opens in the browser."), () => web(updates.openSetupGuide())),
+            action("community", qsTr("Community"), qsTr("Opens in the browser."), () => web(updates.openCommunity())),
+            action("quit", qsTr("Exit Tsuki"), "", () => app.askExit())
+        ]);
+        return rows;
+    }
+}

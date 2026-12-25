@@ -7,7 +7,7 @@ FocusScope {
     property string title
     property string text
     property string big // a PIN
-    property var rows: [] // [{label, run}]
+    property var rows: [] // [{label, run, on}], on for the current choice
     property var cancelled: null
     property int row: 0
     anchors.fill: parent
@@ -15,7 +15,8 @@ FocusScope {
 
     function show(what) {
         title = what.title || ""; text = what.text || ""; big = what.big || "";
-        rows = what.rows || []; cancelled = what.cancelled || null; row = 0;
+        rows = what.rows || []; cancelled = what.cancelled || null; row = what.row || 0;
+        list.positionViewAtIndex(row, ListView.Contain);
         visible = true;
         forceActiveFocus();
     }
@@ -46,18 +47,28 @@ FocusScope {
             Label { visible: !!text; width: parent.width; text: sheet.text; font.pixelSize: 22; color: Theme.secondary; wrapMode: Text.Wrap; maximumLineCount: 12 }
             Label { visible: !!text; width: parent.width; text: sheet.big; font.family: Theme.display; font.pixelSize: 90; font.letterSpacing: 16; horizontalAlignment: Text.AlignHCenter }
             Item { width: 1; height: 6 }
-            Repeater {
+            ListView {
+                id: list
+                width: parent.width; height: Math.min(contentHeight, Math.max(200, sheet.height - 380))
                 model: sheet.rows
+                currentIndex: sheet.row
+                spacing: 17
+                clip: contentHeight > height
+                interactive: clip
+                boundsBehavior: Flickable.StopAtBounds
+                highlightMoveDuration: Theme.fast
+                keyNavigationEnabled: false
                 delegate: Rectangle {
                     id: button
                     required property int index
                     required property var modelData
                     readonly property bool picked: sheet.row === index
-                    width: column.width; height: 67; radius: 19
+                    width: list.width; height: 67; radius: 19
                     color: picked ? Theme.accent : Theme.raised
                     Accessible.role: Accessible.Button
                     Accessible.name: modelData.label
-                    Label { anchors.centerIn: parent; width: parent.width - 32; horizontalAlignment: Text.AlignHCenter; text: button.modelData.label; font.weight: Font.DemiBold; color: button.picked ? Theme.accentText : Theme.text }
+                    Label { anchors.centerIn: parent; width: parent.width - 96; horizontalAlignment: Text.AlignHCenter; text: button.modelData.label; font.weight: Font.DemiBold; color: button.picked ? Theme.accentText : Theme.text }
+                    Rectangle { visible: button.modelData.on === true; anchors { right: parent.right; rightMargin: 26; verticalCenter: parent.verticalCenter } width: 12; height: 12; radius: 6; color: button.picked ? Theme.accentText : Theme.accent }
                     MouseArea { anchors.fill: parent; onClicked: sheet.pick(button.index) }
                 }
             }

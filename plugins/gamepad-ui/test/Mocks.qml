@@ -53,12 +53,16 @@ Item {
         function setHidden(id, hide) { hidden = hide ? hidden.concat([id]) : hidden.filter(other => other !== id); }
         function recentIds() { return []; }
         function selectApp(id) {}
-        function videoProfile(ep) { return profiles[ep] || ({}); }
+        function videoProfile(ep) { return profiles[ep] || profiles[""] || ({}); }
         function saveVideo(ep, values) { profiles[ep] = values; log("save " + ep); }
-        function vrr(ep) { return vrrSaved[ep] || "0,1000,9950,120,500,1"; }
+        function vrr(ep) { return vrrSaved[ep] || vrrSaved[""] || "0,1000,9950,120,500,1"; }
         function saveVrr(ep, value) { vrrSaved[ep] = value; }
-        function preference(ep, name) { return flags[name] === true; }
-        function savePreference(ep, name, value) {}
+        function preference(ep, name) { return (flags[ep + name] ?? flags[name]) === true; }
+        function savePreference(ep, name, value) { flags[ep + name] = value; log("flag " + ep + " " + name + " " + value); }
+        function setReducedMotion(on) { log("motion " + on); }
+        function setAutoDiscovery(on) { log("discovery " + on); }
+        function exportLatest() { log("export"); return true; }
+        function diagnosticsFolder() { return ""; }
         function diagnosticsDir() { return "C:/diagnostics"; }
         function autoDiscovery() { return false; }
         function exitingViewer() { return exiting; }
@@ -122,6 +126,9 @@ Item {
         property bool notifyPrereleases: false
         property string channel: "stable"
         function check() {}
-        function openSetupGuide() { client.log("setup guide"); }
+        function dismiss() { stateName = "Dismissed"; }
+        function openDownload() { client.log("download"); return true; }
+        function openCommunity() { client.log("community"); return true; }
+        function openSetupGuide() { client.log("setup guide"); return true; }
     }
 }
