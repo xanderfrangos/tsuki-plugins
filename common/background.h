@@ -1,9 +1,16 @@
 #pragma once
-// Runs moonlight-7.exe out of sight, on a thread of ours, so the stream never
+// Runs Tsuki's program out of sight, on a thread of ours, so the stream never
 // waits. Saves plugin settings the way Tsuki's plugin page does.
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "file_settings.h"
+#include "process_linux.h"
+#endif
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
+#include <cstdio>
 #include <deque>
 #include <functional>
 #include <map>
@@ -11,6 +18,9 @@
 #include <thread>
 #include "json.h"
 #include "look.h"
+
+#ifdef _WIN32
+inline uint64_t tickMs() { return GetTickCount64(); }
 
 // Waits for it to end and returns what it wrote. ok means that it reported success.
 inline std::string runProgram(const std::wstring &program, const std::vector<std::string> &arguments, DWORD timeoutMs, bool *ok = nullptr,
@@ -49,7 +59,7 @@ inline std::string runProgram(const std::wstring &program, const std::vector<std
   const bool started = ready && CreateProcessW(program.c_str(), &line[0], nullptr, nullptr, TRUE, CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr, &start.StartupInfo, &p);
   CloseHandle(to);
   if (started) {
-    const ULONGLONG end = GetTickCount64() + timeoutMs;
+    const uint64_t end = tickMs() + timeoutMs;
     for (bool running = true;;) {
       DWORD waiting = 0, n = 0;
       char part[4096];
@@ -59,7 +69,7 @@ inline std::string runProgram(const std::wstring &program, const std::vector<std
       }
       if (!running) break;
       running = WaitForSingleObject(p.hProcess, 5) != WAIT_OBJECT_0;
-      if (running && (GetTickCount64() > end || (cancel && *cancel))) { TerminateProcess(p.hProcess, 1); break; }
+      if (running && (tickMs() > end || (cancel && *cancel))) { TerminateProcess(p.hProcess, 1); break; }
     }
     DWORD code = 1;
     if (ok) *ok = GetExitCodeProcess(p.hProcess, &code) && code == 0;
@@ -69,17 +79,26 @@ inline std::string runProgram(const std::wstring &program, const std::vector<std
   CloseHandle(from);
   return out;
 }
+#endif
+
+inline FilePath tsukiProgram() {
+#ifdef _WIN32
+  return programFolder() + L"moonlight-7.exe";
+#else
+  return programFolder() + "moonlight-7";
+#endif
+}
 
 class Background {
 public:
-  explicit Background(std::wstring program = programFolder() + L"moonlight-7.exe") : program(std::move(program)) {}
+  explicit Background(FilePath program = tsukiProgram()) : program(std::move(program)) {}
   ~Background() { finish(); }
   // Later changes to the same setting replace earlier ones that weren't saved yet.
   void save(const std::string &page, const std::string &key, const std::string &value) {
-    { std::lock_guard<std::mutex> hold(lock); changes[page][key] = value; saveAt = GetTickCount64() + 400; }
+    { std::lock_guard<std::mutex> hold(lock); changes[page][key] = value; saveAt = tickMs() + 400; }
     start();
   }
-  void run(std::function<void(const std::wstring &program)> task) {
+  void run(std::function<void(const FilePath &program)> task) {
     { std::lock_guard<std::mutex> hold(lock); tasks.push_back(std::move(task)); }
     start();
   }
@@ -95,13 +114,13 @@ public:
 
 private:
   using Changes = std::map<std::string, std::map<std::string, std::string>>;
-  const std::wstring program;
+  const FilePath program;
   std::mutex lock;
   std::condition_variable wake;
   std::thread worker;
-  std::deque<std::function<void(const std::wstring &)>> tasks;
+  std::deque<std::function<void(const FilePath &)>> tasks;
   Changes changes;
-  ULONGLONG saveAt = 0;
+  uint64_t saveAt = 0;
 
   void start() {
     if (!worker.joinable()) worker = std::thread([this] { work(); });
@@ -114,7 +133,7 @@ private:
         const auto task = std::move(tasks.front());
         tasks.pop_front();
         hold.unlock(); task(program); hold.lock();
-      } else if (!changes.empty() && (stopping || GetTickCount64() >= saveAt)) {
+      } else if (!changes.empty() && (stopping || tickMs() >= saveAt)) {
         const Changes now = std::move(changes);
         changes.clear();
         hold.unlock(); store(now); hold.lock();
@@ -135,6 +154,10 @@ private:
       const Json *found = nullptr;
       const Json &pages = state["state"]["settings"]["pages"];
       for (auto &p : pages.members) if (p.second["id"].text == page.first) found = &p.second;
+#ifndef _WIN32
+      // Ours that take the place of a part of Tsuki have no page there
+      if (!found && state && !sharedFolder().empty() && saveFileSettings(page.first, page.second)) break;
+#endif
       if (!found) { std::fprintf(stderr, "[settings] %s can't be saved now\n", page.first.c_str()); break; }
       // Saving replaces all of a page's changed settings, so keep the others.
       std::map<std::string, std::string> values = page.second;

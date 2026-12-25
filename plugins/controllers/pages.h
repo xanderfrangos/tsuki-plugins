@@ -20,7 +20,7 @@ struct Choice { std::string value; std::wstring label, note; };
 
 class LiveRows {
 public:
-  static constexpr const wchar_t *SCALER = L"core.video-draw.xanderfrangos.scaler.dll", *TIMESTAMP = L"core.vrr.xanderfrangos.timestamp.dll";
+  static constexpr PluginFile SCALER = PLUGIN_FILE("core.video-draw.xanderfrangos.scaler"), TIMESTAMP = PLUGIN_FILE("core.vrr.xanderfrangos.timestamp");
   StreamArgs stream;
 
   static std::wstring label(Item i) {
@@ -152,7 +152,7 @@ public:
   }
 
 private:
-  struct Place { const wchar_t *dll; const char *key; };
+  struct Place { PluginFile dll; const char *key; };
   static Place place(Item i) {
     switch (i) {
       case Item::Timestamp: return {TIMESTAMP, "pacing"};
@@ -168,19 +168,17 @@ private:
     }
   }
   // Null if it isn't in this stream
-  static const TsukiLiveV1 *plugin(const wchar_t *dll) {
+  static const TsukiLiveV1 *plugin(PluginFile dll) {
     const TsukiLiveV1 *t = liveSettings(dll);
     char text[64];
     return t && t->get(t->self, dll == TIMESTAMP ? "pacing" : "upscaler", text, sizeof(text)) >= 0 ? t : nullptr;
   }
   static uint32_t scalerState() {
-    const HMODULE dll = GetModuleHandleW(SCALER);
-    const auto get = dll ? reinterpret_cast<uint32_t (*)()>(reinterpret_cast<void *>(GetProcAddress(dll, "tsuki_scaler_state_v1"))) : nullptr;
+    const auto get = reinterpret_cast<uint32_t (*)()>(pluginExport(SCALER, "tsuki_scaler_state_v1"));
     return get ? get() : 0;
   }
   static bool timestampFits() { // in this stream's V-Sync and VRR mode
-    const HMODULE dll = plugin(TIMESTAMP) ? GetModuleHandleW(TIMESTAMP) : nullptr;
-    const auto get = dll ? reinterpret_cast<TsukiTimestampStatsV2>(reinterpret_cast<void *>(GetProcAddress(dll, "tsuki_timestamp_stats_v2"))) : nullptr;
+    const auto get = plugin(TIMESTAMP) ? reinterpret_cast<TsukiTimestampStatsV2>(pluginExport(TIMESTAMP, "tsuki_timestamp_stats_v2")) : nullptr;
     return get && get()->possible;
   }
   static std::wstring rate(int kbps) {

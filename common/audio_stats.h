@@ -49,6 +49,7 @@ public:
     if (map) CloseHandle(map);
     stats = nullptr; map = nullptr;
   }
+  static DWORD self() { return GetCurrentProcessId(); }
   static DWORD parent() {
     const HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     PROCESSENTRY32W e{};
@@ -81,6 +82,7 @@ public:
     if (owner) shm_unlink(name);
     stats = nullptr; owner = false;
   }
+  static pid_t self() { return getpid(); }
   static pid_t parent() { return getppid(); }
 #endif
   AudioStats *stats = nullptr;

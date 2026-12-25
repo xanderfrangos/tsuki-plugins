@@ -117,4 +117,24 @@ inline std::string narrow(const std::wstring &s) {
   WideCharToMultiByte(CP_UTF8, 0, s.data(), int(s.size()), &out[0], int(out.size()), nullptr, nullptr);
   return out;
 }
+#else
+inline std::wstring wide(const std::string &s) {
+  std::wstring out;
+  for (size_t at = 0; at < s.size();) {
+    const auto first = static_cast<unsigned char>(s[at++]);
+    const int more = first >= 0xf0 ? 3 : first >= 0xe0 ? 2 : first >= 0xc0 ? 1 : 0;
+    unsigned c = more ? first & (0x3f >> more) : first < 0x80 ? first : 0xfffd;
+    for (int i = 0; i < more; ++i) {
+      if (at >= s.size() || (s[at] & 0xc0) != 0x80) { c = 0xfffd; break; }
+      c = c << 6 | (s[at++] & 0x3f);
+    }
+    out += wchar_t(c);
+  }
+  return out;
+}
+inline std::string narrow(const std::wstring &s) {
+  std::string out;
+  for (const wchar_t c : s) Json::append(out, unsigned(c));
+  return out;
+}
 #endif

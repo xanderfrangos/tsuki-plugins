@@ -31,3 +31,7 @@ endforeach()
 # Timing runs alone, so nothing disturbs it.
 add_test(NAME scaler-cost COMMAND scaler-test $<TARGET_FILE:${id}> cost)
 set_tests_properties(scaler-cost PROPERTIES RUN_SERIAL TRUE TIMEOUT 60 ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${tools}")
+add_executable(scaler-recipe-test test/test_recipe.cpp)
+target_include_directories(scaler-recipe-test PRIVATE . "${CMAKE_SOURCE_DIR}/common" "${TSUKI}/sdk/client/include")
+target_link_options(scaler-recipe-test PRIVATE -static)
+add_test(NAME scaler-recipe COMMAND scaler-recipe-test)

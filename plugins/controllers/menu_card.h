@@ -2,6 +2,7 @@
 // Draws the in-stream menu as the fork does (paintGamepadMenu in its
 // overlaypainter.cpp), in the Desktop and the Gamepad UI style.
 // tools/compare.py puts both next to each other.
+#include <cwctype>
 #include "canvas.h"
 
 struct MenuRow { std::wstring label, value; bool submenu = false, checked = false; };
@@ -78,7 +79,14 @@ private:
     bool scrolls;
     std::vector<float> glyphWide, hintWide;
   };
-  static std::wstring capitals(std::wstring s) { if (!s.empty()) CharUpperBuffW(&s[0], DWORD(s.size())); return s; }
+  static std::wstring capitals(std::wstring s) {
+#ifdef _WIN32
+    if (!s.empty()) CharUpperBuffW(&s[0], DWORD(s.size()));
+#else
+    for (wchar_t &c : s) c = wchar_t(std::towupper(std::wint_t(c)));
+#endif
+    return s;
+  }
 
   Plan measure(const MenuView &m, float s) {
     const Look &l = look();

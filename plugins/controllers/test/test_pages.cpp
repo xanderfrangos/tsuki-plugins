@@ -2,10 +2,22 @@
 // they do, and what the game gets meanwhile. Time is made up, so it runs at once.
 // Started as "... stream 10.0.0.5 42 --pad=0,0,0,1 ..." like a stream of Tsuki's.
 #define SDL_MAIN_HANDLED
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include <SDL.h>
 #include "check.h"
 #include "menu.h"
+
+#ifdef _WIN32
+static void forget(const FilePath &file) { DeleteFileW(file.c_str()); }
+static FilePath beside(const char *name) { return programFolder() + wide(name); }
+static std::string utf8(const FilePath &file) { return narrow(file); }
+#else
+static void forget(const FilePath &file) { unlink(file.c_str()); }
+static FilePath beside(const char *name) { return programFolder() + name; }
+static std::string utf8(const FilePath &file) { return file; }
+#endif
 
 static uint64_t ms = 10000;
 struct Rig {
@@ -14,7 +26,7 @@ struct Rig {
   Rig(Shortcut how = Shortcut::FourButtons, uint32_t family = XboxPad) {
     plug(1, family); m.listening(true); m.playing(true); m.drawing(true, how); step(0);
     step(CHORD); step(0); // the game's name comes from the PC
-    for (int i = 0; i < 400 && m.look().view.subtitle.empty(); ++i) Sleep(5);
+    for (int i = 0; i < 400 && m.look().view.subtitle.empty(); ++i) SDL_Delay(5);
     step(CHORD); step(0); poll();
   }
   ~Rig() { m.drawing(false); m.playing(false); m.listening(false); }
@@ -60,7 +72,7 @@ struct Rig {
   }
   bool is(const wchar_t *want, const char *what) { const std::wstring now = rows(); if (now != want) std::printf("got  %s\nwant %s\n", narrow(now).c_str(), narrow(want).c_str()); check(now == want, what); return now == want; }
 };
-static std::string asked() { const std::wstring f = programFolder() + L"asked.txt"; std::string s = readFile(f); DeleteFileW(f.c_str()); return s; }
+static std::string asked() { const FilePath f = beside("asked.txt"); std::string s = readFile(f); forget(f); return s; }
 
 static void shortcuts() {
   {
@@ -205,17 +217,22 @@ static void pointing() {
 }
 
 struct Fake {
-  HMODULE dll;
-  explicit Fake(const wchar_t *name) : dll(LoadLibraryW((programFolder() + L"fakes\\" + name).c_str())) { check(dll, "the stand-in loads"); }
-  ~Fake() { load(nullptr); FreeLibrary(dll); }
-  void load(const M7SettingV1 *s) { reinterpret_cast<void (*)(const M7SettingV1 *)>(reinterpret_cast<void *>(GetProcAddress(dll, "fake_load")))(s); }
-  void state(uint32_t s) { reinterpret_cast<void (*)(uint32_t)>(reinterpret_cast<void *>(GetProcAddress(dll, "fake_state")))(s); }
+  void *dll;
+  explicit Fake(const char *id) : dll(SDL_LoadObject(utf8(beside((std::string("fakes/") + id).c_str())).c_str())) { check(dll, "the stand-in loads"); }
+  ~Fake() { load(nullptr); SDL_UnloadObject(dll); }
+  void load(const M7SettingV1 *s) { reinterpret_cast<void (*)(const M7SettingV1 *)>(SDL_LoadFunction(dll, "fake_load"))(s); }
+  void state(uint32_t s) { reinterpret_cast<void (*)(uint32_t)>(SDL_LoadFunction(dll, "fake_state"))(s); }
 };
+#ifdef _WIN32
+static const char *const SCALER = "core.video-draw.xanderfrangos.scaler.dll", *const TIMESTAMP = "core.vrr.xanderfrangos.timestamp.dll";
+#else
+static const char *const SCALER = "core.video-draw.xanderfrangos.scaler.so", *const TIMESTAMP = "core.vrr.xanderfrangos.timestamp.so";
+#endif
 static const M7SettingV1 SCALER_SETTINGS[] = {{"upscaler", "FSR1"}, {"downscaler", "Off"}, {"dithering", "Off"}, {"debanding", "Off"}, {"grain", "Off"}, {"fsr1_sharpness", "20"}, {"mako_sharpness", "80"}, {"ls1_sharpness", "0"}, {nullptr, nullptr}};
 static const M7SettingV1 TIMESTAMP_SETTINGS[] = {{"pacing", "true"}, {nullptr, nullptr}};
 
 static void settings() {
-  Fake scaler(LiveRows::SCALER), timestamp(LiveRows::TIMESTAMP);
+  Fake scaler(SCALER), timestamp(TIMESTAMP);
   scaler.load(SCALER_SETTINGS); timestamp.load(TIMESTAMP_SETTINGS);
   asked();
   {
@@ -250,16 +267,16 @@ static void settings() {
 }
 
 static void gamepadUi() {
-  const std::wstring file = programFolder() + L"answer.json";
-  DeleteFileW(file.c_str());
+  const FilePath file = beside("answer.json");
+  forget(file);
   auto note = [&](const char *app) {
-    const std::string s = std::string("{\"app\":\"") + app + "\",\"name\":\"Hades II\",\"answer\":" + Json::quote(narrow(file)) + ",\"default_bitrate\":40000,\"vrr_possible\":true}";
-    SetEnvironmentVariableW(L"TSUKI_GAMEPAD_UI_STREAM", wide(s).c_str());
+    const std::string s = std::string("{\"app\":\"") + app + "\",\"name\":\"Hades II\",\"answer\":" + Json::quote(utf8(file)) + ",\"default_bitrate\":40000,\"vrr_possible\":true}";
+    SDL_setenv("TSUKI_GAMEPAD_UI_STREAM", s.c_str(), 1);
   };
   note("41");
   { Rig r; r.open(); r.go(L"Advanced"); check(r.rows().find(L"Change Settings") == std::wstring::npos, "a note about another stream is ignored"); }
   note("42");
-  Fake timestamp(LiveRows::TIMESTAMP); timestamp.load(TIMESTAMP_SETTINGS); timestamp.state(1);
+  Fake timestamp(TIMESTAMP); timestamp.load(TIMESTAMP_SETTINGS); timestamp.state(1);
   asked();
   {
     Rig r; r.open();
@@ -277,13 +294,15 @@ static void gamepadUi() {
   check(asked().find("quit") == std::string::npos, "the game keeps running");
   { Rig r; r.open(); r.go(L"End Session"); check(r.action() == M7_LOCAL_DISCONNECT && asked().find("quit") == std::string::npos, "End Session disconnects first"); }
   check(asked() == "quit 10.0.0.5\n", "and then ends the game on the PC");
-  DeleteFileW(file.c_str());
-  SetEnvironmentVariableW(L"TSUKI_GAMEPAD_UI_STREAM", nullptr);
+  forget(file);
+  SDL_setenv("TSUKI_GAMEPAD_UI_STREAM", "{}", 1);
 }
 
 int main() {
   SDL_SetMainReady();
+#ifdef _WIN32
   SetConsoleOutputCP(CP_UTF8);
+#endif
   asked();
   shortcuts(); pages(); keyboard(); pointing(); settings(); gamepadUi();
   { // changed settings while the plugin page saved something else, and strings with quotes

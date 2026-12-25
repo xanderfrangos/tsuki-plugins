@@ -1,17 +1,17 @@
-// Fixed input to numbers and to pictures, then the finished plugin on a real
-// D3D11 device. Pictures go to build/pictures for a person to look at.
+// Fixed input to numbers and to pictures, then the finished plugin on a
+// screen like Tsuki's. Pictures go to build/pictures for a person to look at.
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <cstdlib>
-#include <d3d11.h>
+#include <filesystem>
 #include <memory>
 #include "card.h"
 #include "check.h"
 #include "live.h"
-#include "draw_provider.h"
 #include "provider_extensions.h"
 #include "save_png.h"
 #include "scene.h"
+#include "test_screen.h"
 
 static bool about(float a, float b, float within = 0.01f) { return std::fabs(a - b) <= within; }
 
@@ -145,7 +145,7 @@ static void numbers() {
         about(p.second[VblankWait], -0.5f) && is(ScheduleError, 0.04f) && is(ReleaseToPresent, 0.9f) && about(p.second[ReleaseToPresent], 1.2f), "Timestamp Pacing's numbers");
 
   AudioStatsMap writer;
-  check(writer.open(GetCurrentProcessId(), true) && f.audio.open(GetCurrentProcessId(), false), "sound numbers are shared between processes");
+  check(writer.open(AudioStatsMap::self(), true) && f.audio.open(AudioStatsMap::self(), false), "sound numbers are shared between processes");
   if (writer.stats && f.audio.stats) {
     writer.stats->target_ms = 30; writer.stats->underruns = 2; writer.stats->refused = 1;
     for (int i = 0; i < 5; ++i) writer.stats->add({i ? 10.0f : 0, 10, 25.0f + float(i)});
@@ -178,7 +178,7 @@ static void pictures() {
   Cost cost; cost.add(2.31f, 50); cost.add(3.9f, 50);
   for (bool tv : {false, true}) {
     Ink ink(tv);
-    check(ink.ok && ink.width(L"Incoming frametime", {15}) > 80, tv ? "the fork's typefaces load" : "Windows' typeface loads");
+    check(ink.ok && ink.width(L"Incoming frametime", {15}) > 80, "the typefaces load");
     Card card(ink);
     Canvas c(ink);
     const std::string name = std::string(PICTURES) + (tv ? "/graphs-tv" : "/graphs-desktop");
@@ -216,39 +216,24 @@ static void pictures() {
     check(card.paint(c, points, look, info, cost, cost, 1, 2560, 1440) && c.width == 332 + 28, "a single graph has the card to itself");
     look.visible = 0;
     check(!card.paint(c, points, look, info, cost, cost, 1, 2560, 1440), "nothing to draw without graphs or labels");
-    LARGE_INTEGER a, b, hz; QueryPerformanceFrequency(&hz);
     look.visible = DEFAULTS; look.chips = true;
     card.paint(c, points, look, info, cost, cost, 1.33f, 2560, 1440);
-    QueryPerformanceCounter(&a);
+    const double from = testMs();
     for (int i = 0; i < 20; ++i) card.paint(c, points, look, info, cost, cost, 1.33f, 2560, 1440);
-    QueryPerformanceCounter(&b);
-    std::printf("the default graphs for 1440p take %.1f ms, five times a second, on a thread of their own\n", (b.QuadPart - a.QuadPart) * 50.0 / hz.QuadPart);
+    std::printf("the default graphs for 1440p take %.1f ms, five times a second, on a thread of their own\n", (testMs() - from) / 20);
   }
 }
 
-static uint64_t us() { LARGE_INTEGER t, hz; QueryPerformanceCounter(&t); QueryPerformanceFrequency(&hz); return uint64_t(double(t.QuadPart) * 1e6 / hz.QuadPart); }
+static uint64_t us() { return uint64_t(testMs() * 1000); }
 
 struct Rig {
-  const UINT W = 1920, H = 1080;
-  ID3D11Device *device = nullptr; ID3D11DeviceContext *ctx = nullptr;
-  ID3D11Texture2D *surface = nullptr, *copy = nullptr; ID3D11RenderTargetView *target = nullptr;
+  TestScreen at{1920, 1080};
   const M7DrawMediaV1 *draw = nullptr; void *card = nullptr;
   uint32_t frame = 0; int drawn = 0; double worst = 0;
   M7LayerV1 out{};
-  bool open() {
-    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &ctx))) return false;
-    D3D11_TEXTURE2D_DESC d{}; d.Width = W; d.Height = H; d.MipLevels = d.ArraySize = 1; d.Format = DXGI_FORMAT_R8G8B8A8_UNORM; d.SampleDesc.Count = 1; d.BindFlags = D3D11_BIND_RENDER_TARGET;
-    device->CreateTexture2D(&d, nullptr, &surface); device->CreateRenderTargetView(surface, nullptr, &target);
-    d.Usage = D3D11_USAGE_STAGING; d.BindFlags = 0; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    device->CreateTexture2D(&d, nullptr, &copy);
-    return copy && target;
-  }
   int32_t picture() {
     M7FrameMeta m{}; m.tags[0] = ++frame; m.tags[1] = frame * 750; m.reassembled_us = us();
-    M7DrawFrameV1 f{}; f.size = sizeof(f); f.id = frame; f.frame = &m; f.now_us = us(); f.width = W; f.height = H; f.context = ctx; f.target = target; f.fresh = frame == 1;
-    ctx->ClearState();
-    ctx->OMSetRenderTargets(1, &target, nullptr);
-    const D3D11_VIEWPORT port{0, 0, float(W), float(H), 0, 1}; ctx->RSSetViewports(1, &port);
+    M7DrawFrameV1 f{}; at.lend(f); f.id = frame; f.frame = &m; f.now_us = us(); f.fresh = frame == 1;
     out.size = sizeof(out);
     const uint64_t t = us();
     const int32_t did = draw->layer(card, &f, &out);
@@ -258,7 +243,7 @@ struct Rig {
   }
   bool run(int ms) { // whether it shows at the end
     const uint64_t end = us() + uint64_t(ms) * 1000;
-    while (us() < end) { check(picture() >= 0, "drawing works"); Sleep(8); }
+    while (us() < end) { check(picture() >= 0, "drawing works"); SDL_Delay(8); }
     return out.area[2] > 0;
   }
 };
@@ -273,21 +258,21 @@ static void button(uint8_t b, bool down) {
 }
 
 static void plugin(bool shownAtFirst) {
-  HMODULE dll = LoadLibraryA(PLUGIN);
-  auto get = dll ? reinterpret_cast<M7GetProviderV1>(reinterpret_cast<void *>(GetProcAddress(dll, "m7_get_provider_v1"))) : nullptr;
+  void *dll = SDL_LoadObject(PLUGIN);
+  auto get = dll ? reinterpret_cast<M7GetProviderV1>(SDL_LoadFunction(dll, "m7_get_provider_v1")) : nullptr;
   check(get && !get("video-filter/1"), "the plugin loads");
   if (!get) return;
   Rig rig;
-  check(rig.open(), "D3D11");
+  check(rig.at.ready(), "there is a screen");
   rig.draw = reinterpret_cast<const M7DrawMediaV1 *>(get("video-draw/1"));
   auto *hooks = reinterpret_cast<const M7SessionHooksExV1 *>(get("session-hooks/1"));
   auto *input = reinterpret_cast<const M7MapperV1 *>(get("desktop-input/1"));
   M7SettingV1 settings[40] = {{"look", "Gamepad UI"}, {"shows", "Text and graphs"}, {"size", "100%"}, {"history", "10 seconds"}, {"opacity", "75%"}, {"height", "Normal"}, {"position", "Right"}, {"chips", "true"}};
   int n = 8;
   for (const GraphSpec &g : GRAPHS) if (DEFAULTS >> g.id & 1) settings[n++] = {g.key, "true"};
-  M7DrawOpenV1 info{}; info.base.size = sizeof(info); info.base.settings = settings; info.base.width = 1920; info.base.height = 1080; info.base.fps = 120; info.base.format = 0x0100; info.device = rig.device; info.backend = 77;
+  M7DrawOpenV1 info{}; rig.at.lend(info); const uint32_t backend = info.backend; info.base.settings = settings; info.base.width = 1920; info.base.height = 1080; info.base.fps = 120; info.base.format = 0x0100; info.backend = 77;
   check(!rig.draw->base.open(&info.base), "refuses a graphics API it doesn't know");
-  info.backend = M7_DRAW_D3D11;
+  info.backend = backend;
   rig.card = rig.draw->base.open(&info.base);
   void *hook = hooks->hooks.base.open(&info.base), *mapper = input->base.open(&info.base);
   check(rig.card && hook && mapper, "all parts open");
@@ -308,30 +293,25 @@ static void plugin(bool shownAtFirst) {
   for (uint8_t b : {SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_X}) button(b, true);
   check(rig.run(400) == shownAtFirst, "Select+L1+R1+X switches it");
   for (uint8_t b : {SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_X}) button(b, false);
-  auto toggled = reinterpret_cast<void (*)()>(reinterpret_cast<void *>(GetProcAddress(dll, "tsuki_graphs_stats_toggled_v1")));
-  auto toggle = reinterpret_cast<int (*)()>(reinterpret_cast<void *>(GetProcAddress(dll, "tsuki_graphs_toggle_v1")));
+  auto toggled = reinterpret_cast<void (*)()>(SDL_LoadFunction(dll, "tsuki_graphs_stats_toggled_v1"));
+  auto toggle = reinterpret_cast<int (*)()>(SDL_LoadFunction(dll, "tsuki_graphs_toggle_v1"));
   check(toggle && toggle() == 1 && rig.run(300) != shownAtFirst, "the in-stream menu switches it, and Tsuki's text");
   if (shownAtFirst) toggled();
   check(rig.run(300), "and is back");
   check(!asked(), "Tsuki's text is left alone");
   check(rig.out.area[0] + rig.out.area[2] > 0.999f && rig.out.area[0] > 0.6f && rig.out.area[1] == 0, "in the top right corner");
-  rig.ctx->CopyResource(rig.copy, rig.surface);
-  D3D11_MAPPED_SUBRESOURCE map;
-  if (SUCCEEDED(rig.ctx->Map(rig.copy, 0, D3D11_MAP_READ, 0, &map))) {
-    std::vector<uint32_t> bgra(size_t(rig.W) * rig.H);
+  {
+    const std::vector<uint32_t> all = rig.at.read();
     int outside = 0, inside = 0;
-    for (UINT y = 0; y < rig.H; ++y) for (UINT x = 0; x < rig.W; ++x) {
-      const uint32_t p = reinterpret_cast<const uint32_t *>(static_cast<const uint8_t *>(map.pData) + y * map.RowPitch)[x];
-      bgra[y * rig.W + x] = (p & 0xff00ff00) | (p & 255) << 16 | (p >> 16 & 255);
-      const bool in = x >= rig.out.area[0] * rig.W - 1 && y <= rig.out.area[3] * rig.H + 1;
-      if (p) (in ? inside : outside)++;
+    for (int y = 0; y < rig.at.H; ++y) for (int x = 0; x < rig.at.W; ++x) {
+      const bool in = float(x) >= rig.out.area[0] * float(rig.at.W) - 1 && float(y) <= rig.out.area[3] * float(rig.at.H) + 1;
+      if (all[size_t(y) * rig.at.W + x]) (in ? inside : outside)++;
     }
-    rig.ctx->Unmap(rig.copy, 0);
     check(inside > 100000 && outside == 0, "draws inside its area only");
-    savePng(PICTURES "/graphs-plugin.png", bgra.data(), int(rig.W), int(rig.H));
+    savePng(PICTURES "/graphs-plugin.png", all.data(), rig.at.W, rig.at.H);
   }
   // Settings that change during the stream
-  auto live = reinterpret_cast<TsukiGetLiveV1>(reinterpret_cast<void *>(GetProcAddress(dll, "tsuki_live_v1")))();
+  auto live = reinterpret_cast<TsukiGetLiveV1>(SDL_LoadFunction(dll, "tsuki_live_v1"))();
   char text[32];
   check(live->get(live->self, "position", text, 32) == 5 && !std::strcmp(text, "Right") && live->get(live->self, "nothing", text, 32) == -1, "its settings can be read");
   check(live->set(live->self, "position", "Left") == 1 && rig.run(400) && rig.out.area[0] == 0, "and changed");
@@ -348,16 +328,33 @@ static void plugin(bool shownAtFirst) {
   rig.draw->base.close(rig.card);
   check(live->get(live->self, "position", text, 32) == -1, "no settings without a stream");
   for (int i = 0; i < 10; ++i) { void *again = rig.draw->base.open(&info.base); check(again != nullptr, "opens again"); rig.draw->base.close(again); }
-  rig.target->Release(); rig.surface->Release(); rig.copy->Release(); rig.ctx->Release();
-  check(rig.device->Release() == 0, "leaves nothing behind on the graphics card");
 }
+
+#ifdef REAL
+// The build without the guess, which must not take anything it is lent
+static void refuses() {
+  void *lib = SDL_LoadObject(REAL);
+  auto get = lib ? reinterpret_cast<M7GetProviderV1>(SDL_LoadFunction(lib, "m7_get_provider_v1")) : nullptr;
+  const M7MediaV1 *draw = get ? get("video-draw/1") : nullptr;
+  check(draw, "the normal build loads");
+  TestScreen at(64, 64);
+  M7DrawOpenV1 info{}; at.lend(info);
+  for (uint32_t backend = 0; draw && backend < 8; ++backend) { info.backend = backend; check(!draw->open(&info.base), "and refuses what it can't know"); }
+  at.lend(info);
+  check(draw && !draw->open(&info.base), "even the guess");
+  if (lib) SDL_UnloadObject(lib);
+}
+#endif
 
 int main(int count, char **) {
   SDL_SetMainReady();
   SDL_Init(SDL_INIT_EVENTS);
-  CreateDirectoryA(PICTURES, nullptr);
+  std::filesystem::create_directories(PICTURES);
   if (count == 1) { numbers(); pictures(); }
   plugin(count > 1); // the second run is started with --stats
+#ifdef REAL
+  if (count == 1) refuses();
+#endif
   SDL_Quit();
   return finish("graphs");
 }

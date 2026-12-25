@@ -83,18 +83,26 @@ private:
 };
 #define TSUKI_LIVE(name) TSUKI_EXPORT const TsukiLiveV1 *tsuki_live_v1() { return &name.table; }
 
-// For the reader: another plugin's settings, or null if it isn't in this stream
+// For the reader: another plugin's file, if it is in this stream. On Linux that
+// is the name the library was built with (its soname), wherever Tsuki keeps it.
 #ifdef _WIN32
-inline const TsukiLiveV1 *liveSettings(const wchar_t *dll) {
-  const HMODULE module = GetModuleHandleW(dll);
-  const auto get = module ? reinterpret_cast<TsukiGetLiveV1>(reinterpret_cast<void *>(GetProcAddress(module, "tsuki_live_v1"))) : nullptr;
-  return get ? get() : nullptr;
+using PluginFile = const wchar_t *;
+#define PLUGIN_FILE(id) L"" id L".dll"
+inline void *pluginExport(PluginFile file, const char *name) {
+  const HMODULE module = GetModuleHandleW(file);
+  return module ? reinterpret_cast<void *>(GetProcAddress(module, name)) : nullptr;
 }
 #else
-inline const TsukiLiveV1 *liveSettings(const char *file) {
-  void *module = dlopen(file, RTLD_NOW | RTLD_NOLOAD);
-  const auto get = module ? reinterpret_cast<TsukiGetLiveV1>(dlsym(module, "tsuki_live_v1")) : nullptr;
+using PluginFile = const char *;
+#define PLUGIN_FILE(id) id ".so"
+inline void *pluginExport(PluginFile file, const char *name) {
+  void *module = dlopen(file, RTLD_NOW | RTLD_NOLOAD), *found = module ? dlsym(module, name) : nullptr;
   if (module) dlclose(module); // only gives back what this call took
-  return get ? get() : nullptr;
+  return found;
 }
 #endif
+// Its settings, or null if it isn't in this stream
+inline const TsukiLiveV1 *liveSettings(PluginFile file) {
+  const auto get = reinterpret_cast<TsukiGetLiveV1>(pluginExport(file, "tsuki_live_v1"));
+  return get ? get() : nullptr;
+}

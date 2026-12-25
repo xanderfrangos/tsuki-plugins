@@ -2,6 +2,7 @@
 // stream, and in between the controllers and the game while it is open. Its
 // pages and behavior are the fork's (session.cpp and gamepad.cpp there).
 #pragma once
+#include <SDL.h>
 #include <functional>
 #include <mutex>
 #include "background.h"
@@ -122,10 +123,15 @@ public:
     else if (repeat && open && !opener) key(code, true);
   }
 
-  static std::string savedOrder() { return readFile(sharedFolder(programFolder()) + L"controllers.json"); }
+  static std::string savedOrder() {
+#ifdef _WIN32
+    return readFile(sharedFolder(programFolder()) + L"controllers.json");
+#else
+    return readFile(sharedFolder() + "controllers.json");
+#endif
+  }
   static void *graphs(const char *name) { // our Performance Graphs plugin, if it is in this stream
-    const HMODULE dll = GetModuleHandleW(L"core.video-draw.xanderfrangos.graphs.dll");
-    return dll ? reinterpret_cast<void *>(GetProcAddress(dll, name)) : nullptr;
+    return pluginExport(PLUGIN_FILE("core.video-draw.xanderfrangos.graphs"), name);
   }
 
   // For the drawing half.
@@ -353,11 +359,7 @@ private:
     const LiveRows::Change c = rows.change(item, to);
     if (!c.page.empty()) background.save(c.page, c.key, c.value);
     if (!c.again.empty()) { // the Gamepad UI saves it and starts the stream again
-      const HANDLE f = CreateFileW(rows.stream.answer.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-      DWORD n = 0;
-      const bool ok = f != INVALID_HANDLE_VALUE && WriteFile(f, c.again.data(), DWORD(c.again.size()), &n, nullptr);
-      if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
-      if (ok) { shut(); return leave(); }
+      if (writeFile(rows.stream.answer, c.again)) { shut(); return leave(); }
     }
     rebuild();
   }
@@ -365,7 +367,7 @@ private:
   void findName() {
     if (!game.empty() || rows.stream.address.empty()) return;
     const std::string address = rows.stream.address, id = rows.stream.app;
-    background.run([this, address, id](const std::wstring &program) {
+    background.run([this, address, id](const FilePath &program) {
       const std::string all = "\n" + runProgram(program, {"list-apps", address}, 10000, nullptr, &background.stopping);
       const size_t at = all.find("\n" + id + "\t");
       if (at == std::string::npos) return;
@@ -384,7 +386,7 @@ private:
     const std::string address = rows.stream.address;
     quitting = false;
     h.unlock();
-    if (quit) background.run([address](const std::wstring &program) { runProgram(program, {"quit", address}, 6000); });
+    if (quit) background.run([address](const FilePath &program) { runProgram(program, {"quit", address}, 6000); });
     background.finish();
     h.lock();
   }

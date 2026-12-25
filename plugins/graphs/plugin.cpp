@@ -3,9 +3,12 @@
 // desktop-input/1 can turn Tsuki's stats text off so that only the graphs show.
 // A thread of ours paints, so a picture never waits for text.
 #define SDL_MAIN_HANDLED
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include <SDL.h>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstring>
 #include <memory>
@@ -76,7 +79,7 @@ private:
     if (e->type == SDL_KEYDOWN && !e->key.repeat && e->key.keysym.sym == SDLK_s && (e->key.keysym.mod & KMOD_CTRL) && (e->key.keysym.mod & KMOD_ALT) &&
         (e->key.keysym.mod & KMOD_SHIFT)) s.toggled();
     // Our Controllers plugin reports the buttons itself, after merging controllers.
-    if ((e->type == SDL_CONTROLLERBUTTONDOWN || e->type == SDL_CONTROLLERBUTTONUP) && !GetModuleHandleW(L"core.controller-source.xanderfrangos.pads.dll")) {
+    if ((e->type == SDL_CONTROLLERBUTTONDOWN || e->type == SDL_CONTROLLERBUTTONUP) && !pluginExport(PLUGIN_FILE("core.controller-source.xanderfrangos.pads"), "m7_get_provider_v1")) {
       const uint32_t bit = e->cbutton.button == SDL_CONTROLLER_BUTTON_BACK ? 1 : e->cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER ? 2 :
                            e->cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER ? 4 : e->cbutton.button == SDL_CONTROLLER_BUTTON_X ? 8 : 0;
       const uint32_t was = s.held;
@@ -94,8 +97,8 @@ public:
     ink.reset(new Ink(tvLook(live.text("look").c_str())));
     overlay = overlay_open(&info.base);
     if (!overlay || !ink->ok) return false;
-    pacing = reinterpret_cast<TsukiTimestampStatsV2>(reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"core.vrr.xanderfrangos.timestamp.dll"), "tsuki_timestamp_stats_v2")));
-    upscaler = reinterpret_cast<const char *(*)()>(reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"core.video-draw.xanderfrangos.scaler.dll"), "tsuki_scaler_active_v1")));
+    pacing = reinterpret_cast<TsukiTimestampStatsV2>(pluginExport(PLUGIN_FILE("core.vrr.xanderfrangos.timestamp"), "tsuki_timestamp_stats_v2"));
+    upscaler = reinterpret_cast<const char *(*)()>(pluginExport(PLUGIN_FILE("core.video-draw.xanderfrangos.scaler"), "tsuki_scaler_active_v1"));
     stream.width = int(info.base.width); stream.height = int(info.base.height); stream.fps = int(info.base.fps); stream.format = info.base.format;
     const StreamArgs started = StreamArgs::read();
     stream.vsync = started.vsync; stream.vrr = started.vrr;
@@ -132,11 +135,9 @@ public:
     out.area[0] = std::max(0.0f, float(x) / width); out.area[1] = 0;
     out.area[2] = std::min(1 - out.area[0], float(front->width) / width); out.area[3] = std::min(1.0f, float(front->height) / height);
     if (!changed && !f.fresh) return 0;
-    LARGE_INTEGER a, b, hz;
-    QueryPerformanceCounter(&a);
+    const auto from = std::chrono::steady_clock::now();
     if (!overlay_upload(overlay, &f, front->pixels(), front->width, front->height)) return -1;
-    QueryPerformanceCounter(&b); QueryPerformanceFrequency(&hz);
-    if (changed) uploadMs = float(b.QuadPart - a.QuadPart) * 1000 / hz.QuadPart;
+    if (changed) uploadMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - from).count();
     overlay_draw(overlay, &f, x, 0);
     changed = false;
     return 1;
@@ -198,7 +199,7 @@ private:
         uploadMs = -1;
       }
       if (settings != live.version() + livePacing.version()) { settings = live.version() + livePacing.version(); read(look, size); }
-      if (tick % 10 == 0) feed.audio.open(GetCurrentProcessId(), false); // sound may start later, or never
+      if (tick % 10 == 0) feed.audio.open(AudioStatsMap::self(), false); // sound may start later, or never
       const auto now = Clock::now();
       points.push_back(feed.take(std::chrono::duration<double>(now - before).count()));
       before = now;
@@ -235,8 +236,8 @@ TSUKI_LIVE(live)
 // For our Controllers plugin and its menu. The first is for when Tsuki is about to
 // switch its stats text. The second switches the graphs, and returns 1 if Tsuki's
 // text has to be switched with them.
-extern "C" __declspec(dllexport) void tsuki_graphs_stats_toggled_v1() { stats.toggled(); }
-extern "C" __declspec(dllexport) int tsuki_graphs_toggle_v1() { return stats.toggle(); }
+TSUKI_EXPORT void tsuki_graphs_stats_toggled_v1() { stats.toggled(); }
+TSUKI_EXPORT int tsuki_graphs_toggle_v1() { return stats.toggle(); }
 
 extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_provider_v1(const char *contract) {
   static const M7DrawMediaV1 draw = [] {

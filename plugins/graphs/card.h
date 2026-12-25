@@ -91,7 +91,11 @@ inline std::vector<std::wstring> streamChips(const StreamInfo &i) {
     c.push_back(i.hdr ? L"HDR" : L"SDR");
     c.push_back(i.format & M7_FORMAT_444 ? L"4:4:4" : L"4:2:0");
   }
+#ifdef _WIN32
   c.push_back(L"D3D11");
+#else
+  c.push_back(L"OpenGL"); // what Tsuki draws with there, except for PyroWave
+#endif
   if (i.upscaler) c.push_back(i.upscaler);
   return c;
 }

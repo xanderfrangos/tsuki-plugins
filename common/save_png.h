@@ -1,5 +1,6 @@
 #pragma once
 // Only for tests: saves premultiplied BGRA pixels as a PNG file.
+#ifdef _WIN32
 #include <windows.h>
 #include <algorithm>
 #include <cstdint>
@@ -14,3 +15,41 @@ inline bool savePng(const char *path, const uint32_t *pixels, int w, int h) {
   const std::string s = path;
   return in.Save(std::wstring(s.begin(), s.end()).c_str(), &png, nullptr) == Gdiplus::Ok;
 }
+#else
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <vector>
+#include <algorithm>
+inline bool savePng(const char *path, const uint32_t *pixels, int w, int h) { // not compressed
+  const auto number = [](std::string &s, uint32_t v) { for (int by = 24; by >= 0; by -= 8) s += char(v >> by); };
+  std::string rows, data("\x78\x01", 2), all("\x89PNG\r\n\x1a\n", 8), head;
+  for (int y = 0; y < h; ++y) {
+    rows += '\0';
+    for (int x = 0; x < w; ++x) {
+      const uint32_t p = pixels[size_t(y) * w + x], a = p >> 24;
+      for (const int by : {16, 8, 0}) rows += char(a ? ((p >> by & 255) * 255 + a / 2) / a : 0);
+      rows += char(a);
+    }
+  }
+  uint32_t one = 1, two = 0;
+  for (const char c : rows) { one = (one + uint8_t(c)) % 65521; two = (two + one) % 65521; }
+  for (size_t at = 0; at < rows.size(); at += 65535) {
+    const auto n = uint32_t(std::min<size_t>(65535, rows.size() - at));
+    for (const uint32_t v : {uint32_t(at + n == rows.size()), n & 255, n >> 8, ~n & 255, ~n >> 8 & 255}) data += char(v);
+    data.append(rows, at, n);
+  }
+  number(data, two << 16 | one);
+  number(head, uint32_t(w)); number(head, uint32_t(h)); head += std::string("\x08\x06\0\0\0", 5);
+  const auto part = [&](const char *kind, const std::string &s) {
+    const std::string body = kind + s;
+    uint32_t sum = ~0u;
+    for (const char c : body) { sum ^= uint8_t(c); for (int i = 0; i < 8; ++i) sum = sum >> 1 ^ (sum & 1 ? 0xedb88320u : 0); }
+    number(all, uint32_t(s.size())); all += body; number(all, ~sum);
+  };
+  part("IHDR", head); part("IDAT", data); part("IEND", "");
+  std::FILE *f = std::fopen(path, "wb");
+  const bool ok = f && std::fwrite(all.data(), 1, all.size(), f) == all.size();
+  return f && !std::fclose(f) && ok;
+}
+#endif

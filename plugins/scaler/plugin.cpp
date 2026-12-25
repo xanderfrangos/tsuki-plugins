@@ -18,50 +18,14 @@
 #include <vector>
 #include <atomic>
 #include "draw_provider.h"
-#include "blue_noise.h"
-#include "live.h"
 #include "ls1.h"
+#include "recipe.h"
 #include "shaders.h"
 
 using Microsoft::WRL::ComPtr;
 
 namespace {
-enum class Up { Off, Fsr1, Mako, Ls1 };
-enum class Down { Off, Bicubic, Mitchell, Lanczos };
-enum class Dither { Off, Ordered, BlueNoise };
-
-struct Settings {
-  Up up = Up::Fsr1;
-  Down down = Down::Off;
-  Dither dither = Dither::Off;
-  int fsr1Sharpness = 20, makoSharpness = 80, ls1Sharpness = 0;
-  int deband = 0, grain = 0; // indexes into the presets below
-  bool temporal = false;
-};
-// The fork's presets, from debandpresets.h and dithergrain.h
-struct Deband { uint32_t iterations; float threshold, radius, grain; };
-constexpr Deband Debands[] = {{0, 0, 0, 0}, {0, 3, 16, 4}, {1, 2, 16, 2}, {1, 3, 16, 4}, {2, 4, 24, 6}};
-struct Grain { float sdrHigh, sdrLow, hdrHigh, hdrLow; }; // in steps of the display
-constexpr Grain Grains[] = {{0, 0, 0, 0}, {.5f, .5f, 1, .5f}, {1.5f, 1, 2.5f, 1.5f}, {2.5f, 2, 4.5f, 2.5f}};
-constexpr float PhaseStep = 0.61803399f; // for temporal dithering
-
 LiveSettings live{"core.video-draw.xanderfrangos.scaler"};
-Settings read() {
-  Settings o;
-  const auto percent = [](const char *key, int fallback) { return std::clamp(live.number(key, fallback), 0, 100); };
-  o.up = Up(live.pick("upscaler", {"Off", "FSR1", "MAKO", "LS1"}, int(o.up)));
-  o.down = Down(live.pick("downscaler", {"Off", "Bicubic", "Mitchell", "Lanczos"}, int(o.down)));
-  o.dither = Dither(live.pick("dithering", {"Off", "Fast", "Balanced"}, int(o.dither)));
-  o.deband = live.pick("debanding", {"Off", "Grain only", "Light", "Medium", "Strong"}, 0);
-  o.grain = live.pick("grain", {"Off", "Light", "Medium", "Strong"}, 0);
-  o.fsr1Sharpness = percent("fsr1_sharpness", o.fsr1Sharpness);
-  o.makoSharpness = percent("mako_sharpness", o.makoSharpness);
-  o.ls1Sharpness = percent("ls1_sharpness", o.ls1Sharpness);
-  o.temporal = live.on("temporal", false);
-  // Grain goes in ahead of the dithering step, so it needs one.
-  if (o.grain && o.dither == Dither::Off) o.dither = Dither::BlueNoise;
-  return o;
-}
 // For the in-stream menu, which only offers what applies to this stream
 enum { SCALER_LARGER = 1, SCALER_SMALLER = 2, SCALER_HDR = 4, SCALER_HAS_LS1 = 8 };
 std::atomic<uint32_t> state{0};
@@ -101,7 +65,6 @@ struct Frame {
   uint32_t sequence = 0, rtp = 0;
   bool ready = false, hdr = false, full = false;
 };
-struct Area { int x, y, w, h; };
 
 // The screen the stream is on, as far as Windows says
 struct Display { int bits = 0; float peakNits = 0; };
@@ -133,20 +96,6 @@ Display displayOf(ID3D11Device *device, UINT width, UINT height) {
     }
   }
   return {};
-}
-
-double kernel(Down filter, double distance) {
-  const double x = std::fabs(distance), pi = 3.14159265358979323846;
-  if (filter == Down::Lanczos) {
-    if (x >= 3) return 0;
-    if (x < 1e-12) return 1;
-    return std::sin(pi * x) * std::sin(pi * x / 3) / (pi * pi * x * x / 3);
-  }
-  // As in the fork: a cubic B-spline (1, 0) or Mitchell-Netravali (1/3, 1/3)
-  const double b = filter == Down::Mitchell ? 1. / 3 : 1, c = filter == Down::Mitchell ? 1. / 3 : 0;
-  if (x < 1) return ((12 - 9 * b - 6 * c) * x * x * x + (-18 + 12 * b + 6 * c) * x * x + 6 - 2 * b) / 6;
-  if (x < 2) return ((-b - 6 * c) * x * x * x + (6 * b + 30 * c) * x * x + (-12 * b - 48 * c) * x + 8 * b + 24 * c) / 6;
-  return 0;
 }
 
 class Scaler {
@@ -217,12 +166,11 @@ public:
     const Area area{int(std::lround(to[0] * d.width)), int(std::lround(to[1] * d.height)),
                     int(std::lround(to[2] * d.width)), int(std::lround(to[3] * d.height))};
     if (area.w < 1 || area.h < 1) return 0;
-    const bool larger = int64_t(area.w) * area.h > int64_t(width) * height;
-    const bool smaller = area.w <= int(width) && area.h <= int(height) && !larger && (area.w < int(width) || area.h < int(height));
-    state = (larger ? SCALER_LARGER : 0) | (smaller ? SCALER_SMALLER : 0) | (f.hdr ? SCALER_HDR : 0) | (hasLs1 ? SCALER_HAS_LS1 : 0);
-    const Up up = larger && !(settings.up == Up::Ls1 && (f.hdr || !ls1Ready || width > 8192 || height > 8192)) ? settings.up : Up::Off;
-    const Down reduce = smaller ? settings.down : Down::Off;
-    if (up == Up::Off && reduce == Down::Off && !settings.deband && !dithers()) { upscaling = nullptr; note(d, area, "nothing to do", f.hdr); return 0; }
+    const Work work = choose(settings, stream(), area, f.hdr, ls1Ready);
+    const Up up = work.up;
+    const Down reduce = work.down;
+    state = (work.larger ? SCALER_LARGER : 0) | (work.smaller ? SCALER_SMALLER : 0) | (f.hdr ? SCALER_HDR : 0) | (hasLs1 ? SCALER_HAS_LS1 : 0);
+    if (work.nothing) { upscaling = nullptr; note(d, area, "nothing to do", f.hdr); return 0; }
 
     upscaling = up == Up::Fsr1 ? "FSR1" : up == Up::Mako ? "MAKO" : up == Up::Ls1 ? "LS1" : nullptr;
     refreshLevels(d);
@@ -257,7 +205,7 @@ private:
     const Settings was = settings;
     const bool first = !seen;
     seen = live.version();
-    settings = read();
+    settings = Settings::read(live);
     const bool deband = settings.deband != 0, edges = first || dithers() != (was.dither != Dither::Off);
     bool ok = true;
     if (first || deband != (was.deband != 0))
@@ -282,7 +230,8 @@ private:
     if (dithers() && !bayer.texture) ok = ok && thresholds();
     return ok;
   }
-  bool dithers() const { return settings.dither != Dither::Off; }
+  bool dithers() const { return settings.dithers(); }
+  Stream stream() const { return {width, height, ten, leftChroma}; }
   bool pixel(const Shader &s, ComPtr<ID3D11PixelShader> &out) { return SUCCEEDED(device->CreatePixelShader(s.code, s.size, nullptr, out.ReleaseAndGetAddressOf())); }
   bool buffer(ComPtr<ID3D11Buffer> &out, UINT bytes) {
     D3D11_BUFFER_DESC d{};
@@ -307,16 +256,8 @@ private:
   }
   // The dithering pattern, and blue noise for the grain whatever the pattern is
   bool thresholds() {
-    std::vector<float> noise(4096), ordered(64);
-    for (int i = 0; i < 4096; ++i) noise[i] = (BlueNoise[i] + .5f) / 4096;
-    for (int i = 0; i < 64; ++i) {
-      const int x = i % 8, y = i / 8;
-      int v = 0;
-      for (int k = 0; k < 3; ++k) v |= (((x ^ y) >> k & 1) << (5 - 2 * k)) | ((y >> k & 1) << (4 - 2 * k));
-      ordered[i] = (v + .5f) / 64;
-    }
-    return blueNoise.size(device.Get(), 64, 64, DXGI_FORMAT_R32_FLOAT, 0, noise.data(), 256) &&
-           bayer.size(device.Get(), 8, 8, DXGI_FORMAT_R32_FLOAT, 0, ordered.data(), 32);
+    return blueNoise.size(device.Get(), 64, 64, DXGI_FORMAT_R32_FLOAT, 0, blueNoisePattern().data(), 256) &&
+           bayer.size(device.Get(), 8, 8, DXGI_FORMAT_R32_FLOAT, 0, orderedPattern().data(), 32);
   }
   // Dither to what the screen shows, which can be less than the window holds.
   void refreshLevels(const M7DrawFrameV1 &d) {
@@ -330,32 +271,11 @@ private:
     levels = float((1 << bits) - 1);
   }
   void prepare(const Frame &f) {
-    const float top = ten ? 1023.f : 255.f, unit = ten ? 4.f : 1.f; // 8-bit levels in sample values
-    struct { float rv, gu, gv, bu, scale, black, range, chroma, neutral, levels, offset[2]; } c{};
-    if (f.hdr) { c.rv = 1.4746f; c.gu = 0.164553f; c.gv = 0.571353f; c.bu = 1.8814f; }
-    else { c.rv = 1.5748f; c.gu = 0.187324f; c.gv = 0.468124f; c.bu = 1.8556f; }
-    c.scale = ten ? 65535.f / 1023 : 1;
-    c.black = f.full ? 0 : 16 * unit / top;
-    c.range = f.full ? 1 : 219 * unit / top;
-    c.chroma = f.full ? 1 : 224 * unit / top;
-    c.neutral = 128 * unit / top;
-    c.levels = levels;
-    c.offset[0] = leftChroma ? .5f / float(width) : 0;
-    set(constants[0], c);
-
-    const Grain &g = Grains[settings.grain];
-    const float peak = 10000.f / (display.peakNits >= 80 && display.peakNits <= 10000 ? display.peakNits : 1000.f);
+    const ConvertConstants c(stream(), f.hdr, f.full, levels);
     if (settings.temporal && (phase += PhaseStep) >= 1) phase -= 1;
-    struct { float phase, high, low, lowBelow, pq, peakScale, panelMax; } n{};
-    n = f.hdr ? decltype(n){phase, g.hdrHigh, g.hdrLow, 25.f / 1023, 1, peak, 1023 * std::pow(peak, 1 / 2.2f)}
-              : decltype(n){phase, g.sdrHigh, g.sdrLow, 35.f / 255, 0, 0, 0};
-    set(constants[1], n);
-
-    const Deband &b = Debands[settings.deband];
-    struct { float neutral[3]; uint32_t iterations; float max[2], radius, threshold, grain; uint32_t frame; } k{};
-    k = {{c.black, c.neutral, c.neutral}, b.iterations, {1, 1}, b.radius, b.threshold / 1000,
-         b.grain / 1000 / (f.hdr ? 10000.f / 203 : 1), frameIndex++};
-    set(constants[3], k);
+    set(constants[0], c);
+    set(constants[1], DitherConstants(settings, f.hdr, display.peakNits, phase));
+    set(constants[3], DebandConstants(settings, c, f.hdr, frameIndex++));
 
     ID3D11Buffer *all[4] = {constants[0].Get(), constants[1].Get(), constants[2].Get(), constants[3].Get()};
     ID3D11ShaderResourceView *patterns[2] = {settings.dither == Dither::Ordered ? bayer.view.Get() : blueNoise.view.Get(), blueNoise.view.Get()};
@@ -383,20 +303,13 @@ private:
 
   bool drawFsr1(ID3D11RenderTargetView *target, const Area &a, bool hdr) {
     if (!middle.size(device.Get(), a.w, a.h, DXGI_FORMAT_R16G16B16A16_UNORM, D3D11_BIND_RENDER_TARGET)) return false;
-    const float w = float(width), h = float(height), ow = float(a.w), oh = float(a.h);
-    const float stops = (100 - settings.fsr1Sharpness) / 50.f;
-    const struct { float easu[16], rcas[4]; int32_t offset[2]; float levels; } c = {
-      {w / ow, h / oh, .5f * w / ow - .5f, .5f * h / oh - .5f, 1 / w, 1 / h, 1 / w, -1 / h, -1 / w, 2 / h, 1 / w, 2 / h, 0, 4 / h, 0, 0},
-      {std::exp2(-stops), 0, 0, 0}, {a.x, a.y}, levels};
-    set(constants[2], c);
+    set(constants[2], Fsr1Constants(stream(), a, settings.fsr1Sharpness, levels));
     pass(hdr ? easuPq : easu, middle.target.Get(), {0, 0, a.w, a.h}, rgb);
     pass(hdr ? rcasPq : rcas, target, a, middle);
     return true;
   }
   bool drawMako(ID3D11RenderTargetView *target, const Area &a) {
-    const struct { float sizes[4], sharpness, levels; int32_t offset[2]; } c = {
-      {float(width), float(height), float(a.w), float(a.h)}, settings.makoSharpness / 100.f, levels, {a.x, a.y}};
-    set(constants[2], c);
+    set(constants[2], MakoConstants(stream(), a, settings.makoSharpness, levels));
     pass(mako, target, a, rgb);
     return true;
   }
@@ -427,43 +340,23 @@ private:
     }
     ID3D11UnorderedAccessView *closed = nullptr;
     context->CSSetUnorderedAccessViews(0, 1, &closed, nullptr);
-    const struct { int32_t offset[2]; float levels; } c = {{a.x, a.y}, levels};
-    set(constants[2], c);
+    set(constants[2], CopyConstants{{a.x, a.y}, levels});
     pass(copy, target, a, result);
     return true;
   }
   // Weights are worked out once per window size, one row per output pixel.
   bool weigh(Down filter, int in, int out, Image &image, int &taps) {
-    const double ratio = std::max(1., double(in) / out), support = (filter == Down::Lanczos ? 3 : 2) * ratio;
-    const int wanted = in == out ? 1 : std::min(in, int(std::ceil(2 * support)) + 1);
+    const int wanted = tapsFor(filter, in, out);
     if (image.texture && taps == wanted && int(image.height) == out) return true;
     taps = wanted;
-    std::vector<float> w(size_t(taps) * out * 2);
-    for (int o = 0; o < out; ++o) {
-      float *row = &w[size_t(o) * taps * 2];
-      if (in == out) { row[0] = 1; row[1] = float(o); continue; }
-      const double centre = (o + .5) * in / out - .5;
-      const int from = int(std::ceil(centre - support)), to = int(std::floor(centre + support)), start = std::max(0, from);
-      double sum = 0;
-      for (int t = 0; t < taps; ++t) row[t * 2 + 1] = float(std::min(start + t, in - 1));
-      for (int i = from; i <= to; ++i) {
-        const double v = kernel(filter, (i - centre) / ratio);
-        row[(std::clamp(i, 0, in - 1) - start) * 2] += float(v);
-        sum += v;
-      }
-      for (int t = 0; t < taps; ++t) row[t * 2] /= float(sum);
-    }
-    return image.size(device.Get(), taps, out, DXGI_FORMAT_R32G32_FLOAT, 0, w.data(), taps * 8);
+    return image.size(device.Get(), taps, out, DXGI_FORMAT_R32G32_FLOAT, 0, weights(filter, in, out).data(), taps * 8);
   }
   bool drawDown(ID3D11RenderTargetView *target, const Area &a, Down filter, bool hdr) {
     if (!weigh(filter, width, a.w, across, acrossTaps) || !weigh(filter, height, a.h, along, alongTaps) ||
         !middle.size(device.Get(), a.w, height, hdr ? DXGI_FORMAT_R32G32B32A32_FLOAT : DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_BIND_RENDER_TARGET)) return false;
-    // Filtered as light: BT.1886 for SDR and PQ for HDR
-    struct { int32_t offset[2], vertical, transfer; float levels; int32_t taps; } c = {{0, 0}, 0, hdr ? 5 : 1, levels, acrossTaps};
-    set(constants[2], c);
+    set(constants[2], DownscaleConstants{{0, 0}, 0, transferOf(hdr), levels, acrossTaps});
     pass(down, middle.target.Get(), {0, 0, a.w, int(height)}, rgb, &across);
-    c = {{a.x, a.y}, 1, c.transfer, levels, alongTaps};
-    set(constants[2], c);
+    set(constants[2], DownscaleConstants{{a.x, a.y}, 1, transferOf(hdr), levels, alongTaps});
     pass(downLast, target, a, middle, &along);
     return true;
   }

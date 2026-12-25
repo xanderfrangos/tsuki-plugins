@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include "json.h"
+#include "look.h"
 
 struct StreamArgs {
   std::string address, app; // empty for the test clip
@@ -19,11 +20,7 @@ struct StreamArgs {
   bool swapFaces = false, background = false, padMouse = false; // Tsuki's controller options
   // From the Gamepad UI. Changing one of these means connecting again, which
   // it does when the stream ends with an answer in this file.
-#ifdef _WIN32
-  std::wstring answer;
-#else
-  std::string answer;
-#endif
+  FilePath answer;
   int bitrate = 0, defaultBitrate = 0, minBitrate = 500, maxBitrate = 150000; // kbps
   bool vrrPossible = false;
 

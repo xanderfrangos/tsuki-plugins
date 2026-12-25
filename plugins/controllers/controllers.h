@@ -1,7 +1,7 @@
 // The controller half of the plugin: settings, both kinds of controllers and
 // what the game sends back.
 #pragma once
-#ifdef _WIN32
+#if defined(_WIN32) || defined(TSUKI_MENU) // see linux/CMakeLists.txt
 #include "menu.h"
 #else
 #include "no_menu.h"
