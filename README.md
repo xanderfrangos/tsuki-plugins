@@ -24,13 +24,13 @@ Close Tsuki, then run one of these in PowerShell:
 .\install.ps1 -Launcher gamepad            # start Tsuki with the Gamepad UI. "tsuki" switches back
 ```
 
-Settings are on Tsuki's plugin page, and apply to the next stream. Rebuilding Tsuki replaces its folder, so install again after that. Use `-Tsuki <folder>` for a copy somewhere else.
+Settings are on Tsuki's plugin page and in the Gamepad UI, and apply to the next stream. Some can also change during a stream, from the in-stream menu. Rebuilding Tsuki replaces its folder, so install again after that. Use `-Tsuki <folder>` for a copy somewhere else.
 
 ## Build and test
 
 ```powershell
 .\build.ps1          # into build\plugins
-.\test.ps1 -Play     # every check, in about half a minute. Shows a fullscreen clip for a few seconds
+.\test.ps1 -Play     # every check, in about a minute. Shows a fullscreen clip for a few seconds
 ```
 
 Tests use a separate copy of Tsuki in `build\tsuki`, so your Tsuki isn't touched.
@@ -38,7 +38,7 @@ Tests use a separate copy of Tsuki in `build\tsuki`, so your Tsuki isn't touched
 You need:
 - `Tsuki` (built, with the `sdk` submodule) beside this folder
 - MSYS2 in `C:\msys64` with the UCRT64 versions of gcc, cmake, ninja, python, pkgconf and SDL2
-- Qt 6 for `gamepad-ui`, which is skipped without it. Pass `-Qt <folder>` to both scripts if it isn't found
+- Qt 6 (the version Tsuki uses) and Visual Studio's C++ tools for `gamepad-ui`, which is skipped without Qt. Pass `-Qt <folder>` to both scripts if it isn't found
 - Lossless Scaling in the default Steam folder, for LS1
 
 Last tested with Tsuki `96b5b3e`, Streaming SDK `62170b4` and the fork at `3d9f1f65`. Tsuki's plugin rules are new and may change.

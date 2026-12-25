@@ -43,8 +43,11 @@ try {
             $env:QT_QPA_PLATFORM, $env:QT_QUICK_BACKEND, $env:QT_FORCE_STDERR_LOGGING = $saved
             Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) $($ids.id)"
             if (!$ok) { $failed += $ids.id }
-            & pwsh -NoProfile -File "$PSScriptRoot\plugins\$name\test\run.ps1" -Qt $Qt -Tsuki (Resolve-Path $Tsuki) | Where-Object { $_ -match 'FAIL|Totals' }
-            if ($LASTEXITCODE) { $failed += "$name tests" }
+            # Its tests, with and without the helper at the same time
+            $runs = @{}, @{NoHelper = $true} | ForEach-Object { Start-ThreadJob { param($run, $qt, $tsuki, $how) & pwsh -NoProfile -File $run -Qt $qt -Tsuki $tsuki $(if ($how.NoHelper) { '-NoHelper' }) | Where-Object { $_ -match 'FAIL|Totals' }; "exit $LASTEXITCODE" } -ArgumentList "$PSScriptRoot\plugins\$name\test\run.ps1", $Qt, (Resolve-Path $Tsuki).Path, $_ }
+            $told = @($runs | Receive-Job -Wait -AutoRemoveJob)
+            $told | Where-Object { $_ -notmatch '^exit' } | Write-Host
+            if (@($told -match '^exit 0$').Count -ne 2) { $failed += "$name tests" }
             $helper = "$PSScriptRoot\build\cmake\plugins\$name\helper\helper-test.exe"
             if (Test-Path $helper) {
                 $path = $env:PATH; $env:PATH = "$Qt\bin;$path"

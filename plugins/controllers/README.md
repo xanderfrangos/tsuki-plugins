@@ -8,6 +8,7 @@ Several controllers at once in Tsuki, the Steam Controller (2026), and a menu ov
 
 - **Up to 16 controllers**, each as a separate player. Tsuki alone sends one.
 - **Order:** PlayStation, Nintendo and Steam first, first connected first, or first to press a button. A player keeps the same place when a controller is unplugged and comes back.
+- **Pick single controllers:** the Controllers page in our [Gamepad UI](../gamepad-ui/README.md) sets the order, turns controllers off and has Identify. Streams follow it, whichever launcher they start from.
 - **Leave out** one kind of controller. *Xbox, while another kind is connected* is for handhelds, whose built-in controls count as an Xbox controller.
 - **All play as player one:** combines every controller. The stick pushed further wins, as in the fork. Rumble goes to the controller in use.
 - **Steam Controller (2026)** over USB, the wireless puck or Bluetooth, with the fork's driver.
@@ -46,7 +47,7 @@ With the menu turned off, Start+Select+L1+R1 disconnects, as in Tsuki.
 - Tsuki only passes rumble, touch and gyro for **player one**. Other players get buttons, sticks, triggers and battery.
 - Steam Controller grip sensing, stick touch and pad haptics only reach a game PC over Tsuki's extended connection. Sunshine gets buttons, paddles, trackpads, gyro and rumble.
 - Tsuki tells the game PC what kind of controller player one is once per stream. Swapping to a different kind works, but the game keeps seeing the first one.
-- No live controller list, so no picking single controllers and no Identify. Tsuki's plugin settings can't show one.
+- Tsuki's plugin settings can't show a list of controllers, so that needs the Gamepad UI. The Steam Controller isn't in its list yet.
 - A stream starts about 0.3 s later while a Steam Controller or puck is plugged in.
 - **Menu:** when the four buttons are pressed one by one, the first three reach the game before the fourth. The fork does the same.
 - **Menu:** audio settings can't change during a stream, because Tsuki plays sound in a separate program. Tsuki's text stats stay on top of the menu. Windows with Tsuki's D3D11 renderer only.
