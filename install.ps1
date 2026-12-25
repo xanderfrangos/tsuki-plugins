@@ -2,35 +2,96 @@
 #   .\install.ps1                              all built plugins, into ..\Tsuki\target\Tsuki
 #   .\install.ps1 timestamp-pacing scaler      only these
 #   .\install.ps1 -Remove                      take out everything this script can install
-# Rebuilding Tsuki replaces its folder, so run this again afterwards.
-param([Parameter(Position = 0, ValueFromRemainingArguments)][string[]]$Plugin, [string]$Tsuki = "$PSScriptRoot\..\Tsuki\target\Tsuki", [switch]$Remove)
+#   .\install.ps1 -Launcher gamepad            start Tsuki with the Gamepad UI from now on
+#   .\install.ps1 -Launcher tsuki              start it with Tsuki's launcher
+# Installing gamepad-ui doesn't switch to it. Settings from before the plugins were
+# renamed move to the new names. Rebuilding Tsuki replaces its folder, so run this again afterwards.
+param([Parameter(Position = 0, ValueFromRemainingArguments)][string[]]$Plugin, [string]$Tsuki = "$PSScriptRoot\..\Tsuki\target\Tsuki", [switch]$Remove, [ValidateSet('gamepad', 'tsuki')][string]$Launcher)
 $ErrorActionPreference = 'Stop'
 $built = "$PSScriptRoot\build\plugins"
 if (!(Test-Path "$Tsuki\moonlight-7.exe")) { throw "There is no Tsuki in $Tsuki" }
 $Tsuki = (Resolve-Path $Tsuki).Path
 if (!(Test-Path $built)) { throw 'Run build.ps1 first' }
-if (!$Plugin) { $Plugin = (Get-ChildItem $built -Directory).Name }
+$onlyLauncher = $Launcher -and !$Plugin -and !$Remove
+if ($onlyLauncher) { $Plugin = 'gamepad-ui' } elseif (!$Plugin) { $Plugin = (Get-ChildItem $built -Directory).Name }
+foreach ($name in $Plugin) { if (!(Test-Path "$built\$name")) { throw "$name is not built" } }
 if (Get-Process | Where-Object { "$($_.Path)".StartsWith("$Tsuki\", 'OrdinalIgnoreCase') }) { throw "Close Tsuki first. It is running from $Tsuki." }
-foreach ($name in $Plugin) {
-    if (!(Test-Path "$built\$name")) { throw "$name is not built" }
-    # A launcher takes the place of Tsuki's. Tsuki's file is kept next to it, to put back.
-    if ($scene = Get-ChildItem "$built\$name\*.rcc") {
-        $ui = "$Tsuki\UI\core-plugins"
-        $mine = (Get-Content "$ui\launcher-ui.json" -Raw | ConvertFrom-Json).id -eq $scene.BaseName
-        if ($Remove) {
-            if ($mine) { Move-Item -LiteralPath "$ui\launcher-ui.json.tsuki" -Destination "$ui\launcher-ui.json" -Force }
-            Remove-Item "$ui\$($scene.Name)", "$ui\launcher-ui.json.tsuki" -ErrorAction SilentlyContinue
-        } else {
-            if (!$mine) { Copy-Item -LiteralPath "$ui\launcher-ui.json" -Destination "$ui\launcher-ui.json.tsuki" }
-            Copy-Item "$built\$name\launcher-ui.json", $scene.FullName -Destination $ui
-        }
-        Write-Host "$(if ($Remove) { 'Removed' } else { 'Installed' }) $name"
-        continue
+$core = "$Tsuki\core-plugins"; $ui = "$Tsuki\UI\core-plugins"
+
+# The names each plugin had before "xanderfrangos" was part of them
+$renamed = @{
+    'timestamp-pacing' = 'core.vrr.timestamp'
+    'scaler' = 'core.video-draw.scaler', 'core.video-filter.scaler'
+    'audio-buffer' = 'core.audio-output.buffer'
+    'controllers' = 'core.controller-source.pads', 'core.desktop-input.moonlight-menu', 'core.video-draw.moonlight-menu'
+    'graphs' = 'core.video-draw.graphs', 'core.session-hooks.graphs', 'core.client-protocol.graphs'
+}
+function Get-NewName([string]$old) { $parts = $old.Split('.'); "$($parts[0]).$($parts[1]).xanderfrangos.$($parts[2])" }
+function Remove-Old([string]$name) {
+    foreach ($id in $renamed[$name]) {
+        $binding = ($id -replace '^core\.', '') -replace '^vrr\.', 'video-pacing.'
+        Remove-Item "$core\$binding.json", "$core\$id.dll", "$core\$id.json" -ErrorAction SilentlyContinue
     }
-    foreach ($file in Get-ChildItem "$built\$name" -File | Where-Object Extension -in '.dll', '.json') {
-        $target = "$Tsuki\core-plugins\$($file.Name)"
-        if ($Remove) { if (Test-Path $target) { Remove-Item -LiteralPath $target } }
-        else { Copy-Item -LiteralPath $file.FullName -Destination $target }
+}
+# A setting is only copied if the new plugin has it and nothing is saved for the new name yet.
+function Move-Settings {
+    $data = if (Test-Path "$Tsuki\portable.dat") { "$Tsuki\data\plugins" } else { "$env:LOCALAPPDATA\moonlight-7\plugins" }
+    if (!(Test-Path "$data\core-settings-v1.json")) { return }
+    $saved = Get-Content "$data\core-settings-v1.json" -Raw | ConvertFrom-Json -AsHashtable
+    $exe = "$Tsuki\moonlight-7.exe"
+    foreach ($old in $renamed.Values | ForEach-Object { $_ }) {
+        $new = Get-NewName $old
+        if (!$saved[$old] -or $saved[$new]) { continue }
+        $state = & $exe plugins manage state 2>$null | Select-Object -Last 1 | ConvertFrom-Json
+        $page = $state.state.settings.pages | Where-Object id -eq $new
+        if (!$page) { continue }
+        $keep = @{}
+        foreach ($key in $saved[$old].Keys) { if ($key -in $page.settings.key) { $keep[$key] = $saved[$old][$key] } }
+        if (!$keep.Count) { continue }
+        # Quotes have to survive PowerShell versions that don't escape them for programs
+        $reply = & $exe plugins manage save-settings $new $page.revision (ConvertTo-Json $keep -Compress) 2>$null | Select-Object -Last 1 | ConvertFrom-Json
+        if ($reply.ok) { Write-Host "Moved the settings of $old" } else { Write-Warning "Could not move the settings of ${old}: $($reply.message)" }
+    }
+}
+
+# Tsuki starts the launcher that launcher-ui.json names. Its file is kept next to it, to put back.
+$scene = (Get-ChildItem "$built\gamepad-ui\*.rcc" -ErrorAction SilentlyContinue).BaseName
+function Get-Launcher { if ((Get-Content "$ui\launcher-ui.json" -Raw | ConvertFrom-Json).id -match '^core\.launcher-ui\.(xanderfrangos\.)?gamepad$') { 'gamepad' } else { 'tsuki' } }
+function Set-Launcher([string]$which) {
+    $active = Get-Launcher
+    if ($which -eq 'tsuki' -and $active -eq 'gamepad') { Move-Item -LiteralPath "$ui\launcher-ui.json.tsuki" -Destination "$ui\launcher-ui.json" -Force }
+    if ($which -eq 'gamepad') {
+        if ($active -eq 'tsuki') { Copy-Item -LiteralPath "$ui\launcher-ui.json" -Destination "$ui\launcher-ui.json.tsuki" -Force }
+        Copy-Item "$built\gamepad-ui\launcher-ui.json" -Destination $ui
+    }
+}
+
+foreach ($name in $Plugin) {
+    if ($name -eq 'gamepad-ui') {
+        Remove-Item "$ui\core.launcher-ui.gamepad.rcc" -ErrorAction SilentlyContinue
+        if ($Remove) {
+            Set-Launcher tsuki
+            Remove-Item "$ui\$scene.rcc", "$ui\launcher-ui.json.tsuki" -ErrorAction SilentlyContinue
+            if (Test-Path "$Tsuki\UI\qml\XanderFrangos") { Remove-Item -LiteralPath "$Tsuki\UI\qml\XanderFrangos" -Recurse }
+        } else {
+            Copy-Item "$built\gamepad-ui\$scene.rcc" -Destination $ui
+            if (Test-Path "$built\gamepad-ui\qml") { Copy-Item "$built\gamepad-ui\qml\*" -Destination "$Tsuki\UI\qml" -Recurse -Force }
+            if ((Get-Launcher) -eq 'gamepad') { Set-Launcher gamepad } # it may still have the old name
+        }
+    } else {
+        Remove-Old $name
+        foreach ($file in Get-ChildItem "$built\$name" -File | Where-Object Extension -in '.dll', '.json') {
+            $target = "$core\$($file.Name)"
+            if ($Remove) { if (Test-Path $target) { Remove-Item -LiteralPath $target } }
+            else { Copy-Item -LiteralPath $file.FullName -Destination $target }
+        }
     }
     Write-Host "$(if ($Remove) { 'Removed' } else { 'Installed' }) $name"
+}
+if (!$Remove) {
+    Move-Settings
+    if ($Launcher) { Set-Launcher $Launcher }
+    if ($Launcher -or $Plugin -contains 'gamepad-ui') {
+        Write-Host $(if ((Get-Launcher) -eq 'gamepad') { 'Tsuki starts with the Gamepad UI. -Launcher tsuki switches back.' } else { "Tsuki starts with the Tsuki launcher. -Launcher gamepad switches to the Gamepad UI." })
+    }
 }

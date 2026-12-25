@@ -152,7 +152,7 @@ private:
   float area[4] = {}, first = 0, each = 1; // where it was drawn, for the pointer
 
   static int (*graphs())(int) {
-    const HMODULE dll = GetModuleHandleW(L"core.video-draw.graphs.dll");
+    const HMODULE dll = GetModuleHandleW(L"core.video-draw.xanderfrangos.graphs.dll");
     return dll ? reinterpret_cast<int (*)(int)>(reinterpret_cast<void *>(GetProcAddress(dll, "tsuki_graphs_show_v1"))) : nullptr;
   }
   void show() {

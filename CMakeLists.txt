@@ -27,6 +27,7 @@ function(plugin folder id)
   # One file per plugin: only Windows' DLLs and the SDL2.dll that ships with Tsuki are loaded.
   target_link_options(${target} PRIVATE -static)
   file(GLOB bindings CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/plugins/${folder}/*.json")
+  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${bindings})
   add_custom_command(TARGET ${target} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${bindings} "${out}")
 endfunction()

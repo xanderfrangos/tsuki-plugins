@@ -1,9 +1,9 @@
 {
   "contract": "video-filter/1",
-  "id": "core.video-filter.scaler",
+  "id": "core.video-filter.xanderfrangos.scaler",
   "version": "0.1.0",
-  "name": "Upscalers and Picture Effects (frame copy)",
-  "library": "core.video-draw.scaler",
+  "name": "Upscalers and Picture Effects: frame copy (xanderfrangos)",
+  "library": "core.video-draw.xanderfrangos.scaler",
   "settings": [
     {"key": "enabled", "kind": "boolean", "label": "Copy frames for upscalers and picture effects", "default": true,
      "help": "Needed by Upscalers and Picture Effects. While this is on, PyroWave can't decode straight into GPU memory, which adds a little delay. Turn both off when you don't use them."}

@@ -1,4 +1,4 @@
-# The launcher is one resource file, core.launcher-ui.gamepad.rcc. The settings
+# The launcher is one resource file, core.launcher-ui.xanderfrangos.gamepad.rcc. The settings
 # logic and controller names come from Tsuki's launcher sources at build time.
 find_program(QT_RCC rcc HINTS "${QT}/bin" "$ENV{QTDIR}/bin" NO_CACHE)
 if(NOT QT_RCC)
@@ -27,9 +27,9 @@ foreach(line ${listed})
   endif()
 endforeach()
 file(WRITE "${scene}/scene.qrc" "<RCC>\n  <qresource prefix=\"/\">\n${entries}  </qresource>\n</RCC>\n")
-set(rcc "${out}/core.launcher-ui.gamepad.rcc")
+set(rcc "${out}/core.launcher-ui.xanderfrangos.gamepad.rcc")
 add_custom_command(OUTPUT "${rcc}" DEPENDS ${sources} "${scene}/scene.qrc" "${CMAKE_CURRENT_SOURCE_DIR}/launcher-ui.json"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/launcher-ui.json" "${out}/launcher-ui.json"
   COMMAND "${QT_RCC}" --binary scene.qrc -o "${rcc}"
-  WORKING_DIRECTORY "${scene}" COMMENT "Packing core.launcher-ui.gamepad.rcc" VERBATIM)
+  WORKING_DIRECTORY "${scene}" COMMENT "Packing core.launcher-ui.xanderfrangos.gamepad.rcc" VERBATIM)
 add_custom_target(gamepad-ui ALL DEPENDS "${rcc}")

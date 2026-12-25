@@ -1,8 +1,8 @@
 {
   "contract": "video-pacing/1",
-  "id": "core.vrr.timestamp",
+  "id": "core.vrr.xanderfrangos.timestamp",
   "version": "0.1.0",
-  "name": "Timestamp Pacing",
+  "name": "Timestamp Pacing (xanderfrangos)",
   "supports": {"core.vrr": ">=1.9, <2"},
   "settings": [
     {"key": "enabled", "kind": "boolean", "label": "Use Timestamp Pacing", "default": true,

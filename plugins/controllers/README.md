@@ -4,7 +4,7 @@ Several controllers at once in Tsuki, the Steam Controller (2026), and a menu ov
 
 ## Controllers
 
-`core.controller-source.pads`
+`core.controller-source.xanderfrangos.pads`
 
 - **Up to 16 controllers**, each as a separate player. Tsuki alone sends one.
 - **Order:** PlayStation, Nintendo and Steam first, first connected first, or first to press a button. A player keeps the same place when a controller is unplugged and comes back.
@@ -15,7 +15,7 @@ Several controllers at once in Tsuki, the Steam Controller (2026), and a menu ov
 
 ## In-Stream Menu
 
-`core.video-draw.moonlight-menu` and `core.desktop-input.moonlight-menu`
+`core.video-draw.xanderfrangos.moonlight-menu` and `core.desktop-input.xanderfrangos.moonlight-menu`
 
 - Opens with **Start+Select+L1+R1** or **Ctrl+Alt+O**. Works with controllers, the keyboard and the mouse.
 - Stats, performance graphs, full screen, minimize, mouse mode, press Guide and disconnect.

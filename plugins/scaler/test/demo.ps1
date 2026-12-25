@@ -17,10 +17,10 @@ $options = if ($Clip -eq '4k') { '--presentation=borderless,1,1', '--vrr=0,1000,
 try {
     foreach ($name in $runs.Keys) {
         if ($Only -and $name -notin $Only) { continue }
-        Set-Plugin core.video-draw.scaler $runs[$name]
-        Set-Plugin core.video-filter.scaler $(if ($name -eq 'tsuki') { '{"enabled":false}' } else { '{}' })
+        Set-Plugin core.video-draw.xanderfrangos.scaler $runs[$name]
+        Set-Plugin core.video-filter.xanderfrangos.scaler $(if ($name -eq 'tsuki') { '{"enabled":false}' } else { '{}' })
         $log = Start-Clip "$Clip-$name" $options $Seconds
         Write-Host "== $name"
         $log | Where-Object { $_ -match '^\[scaler\]|\[video rate\]|draw.*(off|error)|picture effect|\[timestamp\] \d' } | Select-Object -Last 4 | ForEach-Object { "   $_" }
     }
-} finally { Set-Plugin core.video-draw.scaler '{}'; Set-Plugin core.video-filter.scaler '{}' }
+} finally { Set-Plugin core.video-draw.xanderfrangos.scaler '{}'; Set-Plugin core.video-filter.xanderfrangos.scaler '{}' }

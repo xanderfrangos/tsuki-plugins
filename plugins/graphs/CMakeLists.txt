@@ -1,4 +1,4 @@
-set(id core.video-draw.graphs)
+set(id core.video-draw.xanderfrangos.graphs)
 plugin(graphs ${id} "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp" "${CMAKE_SOURCE_DIR}/common/overlay.c")
 target_include_directories(${id} PRIVATE "${TSUKI}/sdk/client/examples/draw")
 target_link_libraries(${id} PRIVATE gdiplus d3d11 d3dcompiler_47)

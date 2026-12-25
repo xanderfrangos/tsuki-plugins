@@ -9,7 +9,7 @@ Features from the `moonlight-qt-cui` fork, as plugins for [Tsuki](https://github
 | [audio-buffer](plugins/audio-buffer/README.md) | Adjustable sound buffer with fades instead of clicks |
 | [controllers](plugins/controllers/README.md) | Several controllers, the Steam Controller (2026), and an in-stream menu |
 | [graphs](plugins/graphs/README.md) | Eight performance graphs over the stream |
-| [gamepad-ui](plugins/gamepad-ui/README.md) | A launcher for controllers and TVs. Replaces Tsuki's while installed |
+| [gamepad-ui](plugins/gamepad-ui/README.md) | A launcher for controllers and TVs. `install.ps1 -Launcher gamepad` switches to it |
 
 Each page lists the settings, results and known gaps.
 
@@ -21,6 +21,7 @@ Close Tsuki, then run one of these in PowerShell:
 .\install.ps1                              # everything, into ..\Tsuki\target\Tsuki
 .\install.ps1 timestamp-pacing scaler      # only these
 .\install.ps1 -Remove                      # take everything out again
+.\install.ps1 -Launcher gamepad            # start Tsuki with the Gamepad UI. "tsuki" switches back
 ```
 
 Settings are on Tsuki's plugin page, and apply to the next stream. Rebuilding Tsuki replaces its folder, so install again after that. Use `-Tsuki <folder>` for a copy somewhere else.

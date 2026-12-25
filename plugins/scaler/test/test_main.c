@@ -79,7 +79,7 @@ static void start(Stream stream, int sw, int sh, int ow, int oh, const M7Setting
   fo.size = sizeof(fo);
   fc = flt->open(&fo); dc = drw->base.open(&o.base);
   assert(fc && dc);
-  in = (DrawInputs){.effect = {.context = dc, .id = "core.video-draw.scaler", .run = drw->effect}, .view = {{0, 0, 1, 1}, {0, 0, 1, 1}}};
+  in = (DrawInputs){.effect = {.context = dc, .id = "core.video-draw.xanderfrangos.scaler", .run = drw->effect}, .view = {{0, 0, 1, 1}, {0, 0, 1, 1}}};
 }
 static void stop(void) { drw->base.close(dc); flt->close(fc); ml_dxgi_close(view); DestroyWindow(window); }
 static void put(uint64_t n, const uint8_t *yuv, DrawInputs *draws) {

@@ -1,4 +1,4 @@
-set(id core.video-draw.scaler)
+set(id core.video-draw.xanderfrangos.scaler)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(made "${CMAKE_CURRENT_BINARY_DIR}/made")
 file(MAKE_DIRECTORY "${made}")

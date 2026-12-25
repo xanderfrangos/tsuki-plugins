@@ -1,8 +1,8 @@
 {
   "contract": "video-draw/1",
-  "id": "core.video-draw.graphs",
+  "id": "core.video-draw.xanderfrangos.graphs",
   "version": "0.1.0",
-  "name": "Performance Graphs",
+  "name": "Performance Graphs (xanderfrangos)",
   "settings": [
     {"key": "enabled", "kind": "boolean", "label": "Performance graphs", "default": true},
     {"key": "start_shown", "kind": "boolean", "label": "Show them when a stream starts", "default": true,

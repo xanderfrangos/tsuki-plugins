@@ -1,4 +1,4 @@
-set(id core.vrr.timestamp)
+set(id core.vrr.xanderfrangos.timestamp)
 plugin(timestamp-pacing ${id} ${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp)
 target_include_directories(${id} PRIVATE fork)
 

@@ -10,9 +10,9 @@ $runs = "$Tsuki\runs"
 
 function Set-Plugin([string]$json) {
     $state = (& $exe plugins manage state 2>$null | Select-Object -Last 1 | ConvertFrom-Json).state
-    $page = $state.settings.pages | Where-Object id -eq 'core.vrr.timestamp'
+    $page = $state.settings.pages | Where-Object id -eq 'core.vrr.xanderfrangos.timestamp'
     if (!$page) { throw 'Timestamp Pacing is not installed in the test copy' }
-    $reply = & $exe plugins manage save-settings core.vrr.timestamp $page.revision $json 2>$null | Select-Object -Last 1 | ConvertFrom-Json
+    $reply = & $exe plugins manage save-settings core.vrr.xanderfrangos.timestamp $page.revision $json 2>$null | Select-Object -Last 1 | ConvertFrom-Json
     if (!$reply.ok) { throw "Could not save the settings: $($reply.message)" }
 }
 $modes = [ordered]@{

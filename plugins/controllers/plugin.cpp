@@ -32,7 +32,7 @@ const M7PadSourceV2 *source() {
     M7PadSourceV2 t{};
     M7MediaV1 &base = t.controller.base;
     base.version = M7_MEDIA_ABI; base.size = sizeof(t);
-    base.id = "core.controller-source.pads"; base.contract = "controller-source/1";
+    base.id = "core.controller-source.xanderfrangos.pads"; base.contract = "controller-source/1";
     base.capabilities = M7_ROLE_V2 | M7_CONTROLLER_BATTERY;
     base.open = open;
     base.close = [](void *p) { delete self(p); };
@@ -53,7 +53,7 @@ const M7MapperV1 *keys() {
   static const M7MapperV1 table = [] {
     M7MapperV1 t{};
     t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t);
-    t.base.id = "core.desktop-input.moonlight-menu"; t.base.contract = "desktop-input/1";
+    t.base.id = "core.desktop-input.xanderfrangos.moonlight-menu"; t.base.contract = "desktop-input/1";
     t.base.capabilities = M7_EXTENDED_ROLE;
     t.base.open = [](const M7OpenV1 *) -> void * { menu.listening(true); return &menu; };
     t.base.close = [](void *) { menu.listening(false); };
@@ -86,7 +86,7 @@ const M7DrawMediaV1 *picture() {
   static const M7DrawMediaV1 table = [] {
     M7DrawMediaV1 t{};
     t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t);
-    t.base.id = "core.video-draw.moonlight-menu"; t.base.contract = "video-draw/1";
+    t.base.id = "core.video-draw.xanderfrangos.moonlight-menu"; t.base.contract = "video-draw/1";
     t.base.open = [](const M7OpenV1 *info) -> void * {
       std::unique_ptr<Card> c(new Card);
       c->overlay = overlay_open(info);

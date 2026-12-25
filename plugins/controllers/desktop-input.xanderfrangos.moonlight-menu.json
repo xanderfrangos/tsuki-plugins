@@ -1,0 +1,8 @@
+{
+  "contract": "desktop-input/1",
+  "id": "core.desktop-input.xanderfrangos.moonlight-menu",
+  "version": "0.1.0",
+  "name": "In-Stream Menu: keyboard and mouse (xanderfrangos)",
+  "library": "core.controller-source.xanderfrangos.pads",
+  "claims": ["input.key.O"]
+}

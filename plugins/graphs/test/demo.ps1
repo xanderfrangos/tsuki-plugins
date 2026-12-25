@@ -3,6 +3,6 @@
 # time and Timestamp Pacing's graph have numbers. Takes about 7 seconds.
 param([string]$Tsuki = "$PSScriptRoot\..\..\..\build\tsuki", [string]$Out = "$PSScriptRoot\..\..\..\build\pictures")
 . "$PSScriptRoot\..\..\..\common\demo-clip.ps1"
-Set-Plugin core.video-draw.graphs '{"queue":true,"audio":true}'
+Set-Plugin core.video-draw.xanderfrangos.graphs '{"queue":true,"audio":true}'
 try { Start-Clip 'graphs-demo' '--presentation=borderless,1,1', '--vrr=0,1000,9950,120,500,1', '--stats' | Where-Object { $_ -match 'draw|graphs|\[video rate\]|\[timestamp\] \d' } | Select-Object -Last 6 }
-finally { Set-Plugin core.video-draw.graphs '{}' }
+finally { Set-Plugin core.video-draw.xanderfrangos.graphs '{}' }

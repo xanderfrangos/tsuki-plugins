@@ -1,8 +1,8 @@
 {
   "contract": "audio-output/1",
-  "id": "core.audio-output.buffer",
+  "id": "core.audio-output.xanderfrangos.buffer",
   "version": "0.1.0",
-  "name": "Audio Buffer",
+  "name": "Audio Buffer (xanderfrangos)",
   "settings": [
     {"key": "enabled", "kind": "boolean", "label": "Use the adjustable audio buffer", "default": true},
     {"key": "buffer", "kind": "choice", "label": "Buffer", "default": "Automatic",

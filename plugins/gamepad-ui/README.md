@@ -1,8 +1,8 @@
 # Gamepad UI
 
-A launcher for controllers and TVs, with the look of the fork's Gamepad UI. `core.launcher-ui.gamepad`.
+A launcher for controllers and TVs, with the look of the fork's Gamepad UI. `core.launcher-ui.xanderfrangos.gamepad`.
 
-This is a first slice, not the full Gamepad UI. It replaces Tsuki's launcher while it is installed, and `install.ps1 gamepad-ui -Remove` puts Tsuki's back.
+This is a first slice, not the full Gamepad UI. `install.ps1 -Launcher gamepad` switches Tsuki to it, and `-Launcher tsuki` switches back.
 
 ## What works
 

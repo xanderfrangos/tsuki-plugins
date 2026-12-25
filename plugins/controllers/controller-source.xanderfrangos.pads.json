@@ -1,8 +1,8 @@
 {
   "contract": "controller-source/1",
-  "id": "core.controller-source.pads",
+  "id": "core.controller-source.xanderfrangos.pads",
   "version": "0.1.0",
-  "name": "Controllers",
+  "name": "Controllers (xanderfrangos)",
   "settings": [
     {"key": "enabled", "kind": "boolean", "label": "Use this plugin for controllers", "default": true,
      "help": "Takes the place of Tsuki's controller input. DualSense adaptive triggers, light bar, speaker and detailed haptics only work without it."},

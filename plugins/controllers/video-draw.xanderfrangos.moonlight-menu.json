@@ -1,9 +1,9 @@
 {
   "contract": "video-draw/1",
-  "id": "core.video-draw.moonlight-menu",
+  "id": "core.video-draw.xanderfrangos.moonlight-menu",
   "version": "0.1.0",
-  "name": "In-Stream Menu",
-  "library": "core.controller-source.pads",
+  "name": "In-Stream Menu (xanderfrangos)",
+  "library": "core.controller-source.xanderfrangos.pads",
   "settings": [
     {"key": "enabled", "kind": "boolean", "label": "In-stream menu", "default": true,
      "help": "Opens with Start+Select+L1+R1 or Ctrl+Alt+O. While it is off, those four buttons disconnect, as in Tsuki."}

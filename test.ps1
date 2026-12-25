@@ -20,7 +20,8 @@ $before = Get-Listing
 Push-Location $copy
 try {
     foreach ($name in $plugins) {
-        & "$PSScriptRoot\install.ps1" $name -Tsuki $copy 6>$null
+        $launcher = if ($name -eq 'gamepad-ui') { @{Launcher = 'gamepad'} } else { @{} }
+        & "$PSScriptRoot\install.ps1" $name -Tsuki $copy @launcher 6>$null
         $ids = Get-ChildItem "$PSScriptRoot\build\plugins\$name\*.json" | ForEach-Object { Get-Content $_ -Raw | ConvertFrom-Json } | Where-Object id
         $said = 'check-pacing', 'check-media' | ForEach-Object { & .\moonlight-7.exe plugins $_ 2>&1 } | Out-String
         foreach ($id in $ids | Where-Object contract -ne 'launcher-ui/1') {
@@ -53,6 +54,19 @@ try {
     $same = !(Compare-Object @($before) @(Get-Listing))
     Write-Host "$(if ($same) { 'ok    ' } else { 'FAILED' }) removing the plugins leaves Tsuki as it was"
     if (!$same) { $failed += 'removal' }
+
+    # Settings saved under the names from before the rename
+    $store = "$copy\data\plugins\core-settings-v1.json"
+    $was = if (Test-Path $store) { Get-Content $store -Raw }
+    New-Item -ItemType Directory (Split-Path $store) -Force | Out-Null
+    Set-Content $store '{"core.audio-output.buffer":{"backend":"DirectSound"},"core.video-draw.scaler":{"enabled":false,"upscaler":"MAKO","gone":1}}' -NoNewline
+    & "$PSScriptRoot\install.ps1" -Tsuki $copy 6>$null
+    $now = Get-Content $store -Raw | ConvertFrom-Json
+    $ok = $now.'core.audio-output.xanderfrangos.buffer'.backend -eq 'DirectSound' -and $now.'core.video-draw.xanderfrangos.scaler'.upscaler -eq 'MAKO' -and $now.'core.video-draw.xanderfrangos.scaler'.enabled -eq $false
+    Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) saved settings move to the new names"
+    if (!$ok) { $failed += 'moving settings' }
+    & "$PSScriptRoot\install.ps1" -Tsuki $copy -Remove 6>$null
+    if ($was) { Set-Content $store $was -NoNewline } else { Remove-Item $store }
 
     if ($Play) {
         Write-Host "`n== Playing with everything installed"

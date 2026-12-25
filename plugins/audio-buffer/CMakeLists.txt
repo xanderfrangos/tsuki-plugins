@@ -1,4 +1,4 @@
-set(id core.audio-output.buffer)
+set(id core.audio-output.xanderfrangos.buffer)
 plugin(audio-buffer ${id} ${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp)
 target_include_directories(${id} PRIVATE ${SDL2_INCLUDE_DIRS})
 # Tsuki's own SDL2.dll, which its audio worker has already loaded

@@ -13,7 +13,7 @@ $sessions = @(
 
 $sessions | ForEach-Object -Parallel {
     if (!(Test-Path $_.File)) { return "$($_.Name): skipped, the recording is not there" }
-    $out = & $using:exe "$using:build\tsuki\core-plugins\core.vrr.dll" "$using:build\plugins\timestamp-pacing\core.vrr.timestamp.dll" $_.Fps $_.File 2>&1
+    $out = & $using:exe "$using:build\tsuki\core-plugins\core.vrr.dll" "$using:build\plugins\timestamp-pacing\core.vrr.xanderfrangos.timestamp.dll" $_.Fps $_.File 2>&1
     if ($LASTEXITCODE) { "$($_.Name): FAILED"; $out | Select-Object -Last 3; return }
     "$($_.Name): " + (($out | Where-Object { "$_" -notmatch '^\[' }) -join "`n")
 } | Tee-Object -Variable lines

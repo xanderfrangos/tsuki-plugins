@@ -17,7 +17,7 @@ class Card {
 public:
   bool open(const M7OpenV1 &info) {
     for (int i = 0; i < GRAPH_COUNT; ++i) if (on(info, GRAPHS[i].key, true)) look.visible |= 1u << i;
-    pacing = reinterpret_cast<const TimestampStats *(*)()>(reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"core.vrr.timestamp.dll"), "tsuki_timestamp_stats_v1")));
+    pacing = reinterpret_cast<const TimestampStats *(*)()>(reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"core.vrr.xanderfrangos.timestamp.dll"), "tsuki_timestamp_stats_v1")));
     if (!pacing) look.visible &= ~(1u << (GRAPH_COUNT - 1)); // nothing to show without that plugin
     look.opacity = number(info, "opacity", 75) / 100.0f;
     look.points = number(info, "seconds", 10) * 10;
@@ -120,7 +120,7 @@ extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_provider_v1(const char *contr
   static const M7DrawMediaV1 draw = [] {
     M7DrawMediaV1 t{};
     t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t);
-    t.base.id = "core.video-draw.graphs"; t.base.contract = "video-draw/1";
+    t.base.id = "core.video-draw.xanderfrangos.graphs"; t.base.contract = "video-draw/1";
     t.base.open = openCard;
     t.base.close = [](void *p) { delete card(p); };
     t.layer = [](void *p, const M7DrawFrameV1 *f, M7LayerV1 *out) -> int32_t { return card(p)->draw(*f, *out); };
@@ -131,7 +131,7 @@ extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_provider_v1(const char *contr
     M7SessionHooksExV1 t{};
     M7MediaV1 &base = t.hooks.base;
     base.version = M7_MEDIA_ABI; base.size = sizeof(t);
-    base.id = "core.session-hooks.graphs"; base.contract = "session-hooks/1";
+    base.id = "core.session-hooks.xanderfrangos.graphs"; base.contract = "session-hooks/1";
     base.capabilities = M7_EXTENDED_FACTS;
     base.open = [](const M7OpenV1 *) -> void * { feed.start(); return &feed; };
     base.close = [](void *) { feed.stop(); };

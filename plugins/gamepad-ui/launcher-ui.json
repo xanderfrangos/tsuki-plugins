@@ -1,6 +1,6 @@
 {
-  "id": "core.launcher-ui.gamepad",
-  "name": "Gamepad UI",
+  "id": "core.launcher-ui.xanderfrangos.gamepad",
+  "name": "Gamepad UI (xanderfrangos)",
   "version": "0.1.0",
   "contract": "launcher-ui/1"
 }

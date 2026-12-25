@@ -1,8 +1,8 @@
 {
   "contract": "video-draw/1",
-  "id": "core.video-draw.scaler",
+  "id": "core.video-draw.xanderfrangos.scaler",
   "version": "0.1.0",
-  "name": "Upscalers and Picture Effects",
+  "name": "Upscalers and Picture Effects (xanderfrangos)",
   "claims": ["picture.effect"],
   "settings": [
     {"key": "enabled", "kind": "boolean", "label": "Use upscalers and picture effects", "default": true,

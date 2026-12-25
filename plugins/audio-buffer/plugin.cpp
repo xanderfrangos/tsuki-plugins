@@ -133,7 +133,7 @@ extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_media_v1() {
   static const M7AudioOutputV2 table = [] {
     M7AudioOutputV2 t{};
     t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t);
-    t.base.id = "core.audio-output.buffer"; t.base.contract = "audio-output/1";
+    t.base.id = "core.audio-output.xanderfrangos.buffer"; t.base.contract = "audio-output/1";
     t.base.capabilities = M7_ROLE_V2;
     t.base.open = open;
     t.base.close = [](void *p) { delete static_cast<Output *>(p); };

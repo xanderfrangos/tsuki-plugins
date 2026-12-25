@@ -507,13 +507,13 @@ int32_t filter(void *, uint8_t *yuv, size_t bytes, const M7FrameMeta *meta) {
 extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_provider_v1(const char *contract) {
   static const M7MediaV1 filterTable = [] {
     M7MediaV1 t{};
-    t.version = M7_MEDIA_ABI; t.size = sizeof(t); t.id = "core.video-filter.scaler"; t.contract = "video-filter/1";
+    t.version = M7_MEDIA_ABI; t.size = sizeof(t); t.id = "core.video-filter.xanderfrangos.scaler"; t.contract = "video-filter/1";
     t.open = openFilter; t.close = closeFilter; t.filter = filter;
     return t;
   }();
   static const M7DrawMediaV1 drawTable = [] {
     M7DrawMediaV1 t{};
-    t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t); t.base.id = "core.video-draw.scaler"; t.base.contract = "video-draw/1";
+    t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t); t.base.id = "core.video-draw.xanderfrangos.scaler"; t.base.contract = "video-draw/1";
     t.base.open = openDraw; t.base.close = closeDraw; t.effect = effect;
     return t;
   }();

@@ -5,7 +5,7 @@
 // real display shows: there is no GPU, compositor or timer jitter here.
 //
 // Run it from a Tsuki folder, since core.vrr needs the DLLs there:
-//   timestamp-replay core.vrr.dll core.vrr.timestamp.dll FPS capture.csv [setting=value]...
+//   timestamp-replay core.vrr.dll core.vrr.xanderfrangos.timestamp.dll FPS capture.csv [setting=value]...
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -131,7 +131,7 @@ static void replay(const M7PacingV1 *api, const std::vector<Frame> &frames, int 
 }
 
 int wmain(int argc, wchar_t **argv) {
-  if (argc < 5) { std::fprintf(stderr, "usage: timestamp-replay core.vrr.dll core.vrr.timestamp.dll FPS capture.csv [setting=value]...\n"); return 2; }
+  if (argc < 5) { std::fprintf(stderr, "usage: timestamp-replay core.vrr.dll core.vrr.xanderfrangos.timestamp.dll FPS capture.csv [setting=value]...\n"); return 2; }
   const int fps = int(std::wcstol(argv[3], nullptr, 10));
   const auto frames = read(argv[4]);
   if (frames.size() < 1000) { std::fprintf(stderr, "too few frames in the capture\n"); return 1; }
@@ -150,7 +150,7 @@ int wmain(int argc, wchar_t **argv) {
   struct { int hz; bool vsync; const char *name; } displays[] = {
     {fps <= 60 ? 60 : 120, true, "V-Sync"}, {144, true, "V-Sync"}, {240, true, "V-Sync"}, {240, false, "VRR"}};
   for (const auto &d : displays) for (int ours = 0; ours < 2; ++ours) {
-    PacingLayer layers[2] = {{"core.vrr.timestamp", "0.1.0", argv[2], settings.data(), 2, 1}, {"core.vrr", "1.9.7", argv[1], nullptr, 0, 1}};
+    PacingLayer layers[2] = {{"core.vrr.xanderfrangos.timestamp", "0.1.0", argv[2], settings.data(), 2, 1}, {"core.vrr", "1.9.7", argv[1], nullptr, 0, 1}};
     char error[256] = "";
     PacingStack *stack = ml_pacing_load(ours ? layers : layers + 1, ours ? 2 : 1, error, sizeof error);
     if (!stack || *error) { std::fprintf(stderr, "%s\n", error); return 1; }

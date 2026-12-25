@@ -1,6 +1,6 @@
 # Performance Graphs
 
-Graphs over the stream for what Tsuki doesn't show already. `core.video-draw.graphs`, with `core.session-hooks.graphs` and `core.client-protocol.graphs` to collect the numbers.
+Graphs over the stream for what Tsuki doesn't show already. `core.video-draw.xanderfrangos.graphs`, with `core.session-hooks.xanderfrangos.graphs` and `core.client-protocol.xanderfrangos.graphs` to collect the numbers.
 
 - **Network frame time**, with a lighter band for single frames, so one late frame isn't averaged away
 - **Bandwidth**, everything received and the video inside it

@@ -1,4 +1,4 @@
-set(id core.controller-source.pads)
+set(id core.controller-source.xanderfrangos.pads)
 set(fork "${CMAKE_CURRENT_SOURCE_DIR}/fork")
 set(steam "${fork}/app/streaming/input/steamcontroller")
 set(driver "${steam}/steamcontrollerattributes.cpp" "${steam}/steamcontrollercore.cpp" "${steam}/steamcontrollerlink.cpp")
