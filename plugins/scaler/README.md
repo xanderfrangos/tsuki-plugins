@@ -58,7 +58,7 @@ Color edges in H.264 and HEVC streams are closer to the source than Tsuki's, bec
 - Tsuki still scales and draws its own picture first, so that time isn't saved.
 - HDR was only tested by telling Tsuki's display code that the screen is HDR. It has not been looked at on a real one.
 - Settings apply when a stream starts.
-- Windows only.
+- Windows only. For Linux the math is shared (`recipe.h`) and the shaders compile for Vulkan, but [the part that runs them is missing](../../linux/README.md#what-is-prepared).
 
 ## Test it
 

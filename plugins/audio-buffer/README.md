@@ -9,6 +9,10 @@ An adjustable sound buffer with the `moonlight-qt-cui` fork's fades, in place of
 | Buffer | Automatic | Starts at 20 ms, grows by 10 ms after each gap (up to 80 ms), and shrinks by 5 ms after a minute without one. Or a fixed size from 10 to 80 ms |
 | Windows sound system | Automatic | WASAPI, DirectSound or WinMM |
 
+## Linux and SteamOS
+
+The same buffer, in place of Tsuki's sound output. The sound systems there are PipeWire, PulseAudio and ALSA. The settings are in the Gamepad UI. It has no off switch, because Tsuki would be silent without it. To keep Tsuki's sound, install with `--without-audio`. See [linux/README.md](../../linux/README.md).
+
 ## Results
 
 A 440 Hz tone through a simulated network and sound card, with Tsuki's own rules next to it:

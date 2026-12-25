@@ -26,18 +26,18 @@ Tsuki has two separate display paths on Linux, so they get a column each:
 
 | Fork feature | Plugin type | Windows | Linux 8-bit | Linux PyroWave |
 | --- | --- | --- | --- | --- |
-| Timestamp Pacing | `video-pacing` | Built | Wayland with V-Sync only | Wayland with V-Sync only |
-| Audio buffer, fades, output choice | `audio-output` | Built | Yes | Yes |
+| Timestamp Pacing | `video-pacing`, on Linux `video-repair` | Built | Built, for X11 and Game Mode | Built, for X11 and Game Mode |
+| Audio buffer, fades, output choice | `audio-output` | Built | Built | Built |
 | Steam Controller 2026 | `controller-source` | Built, not tried with a real one | Yes | Yes |
-| Multiple controllers, order, disable, stick merge | `controller-source` | Built | Yes | Yes |
+| Multiple controllers, order, disable, stick merge | `controller-source` | Built | Built | Built |
 | FSR1, MAKO, Lanczos | `video-filter` + `video-draw` | Built | Likely, needs OpenGL versions | No |
 | LS1 | `video-filter` + `video-draw` | Built | Hard, its shaders must be translated first | No |
 | Bicubic, Mitchell | `video-filter` + `video-draw` | Built | Likely, needs OpenGL versions | No |
 | Debanding, dithering, blue noise grain | `video-filter` + `video-draw` | Built | Likely, needs OpenGL versions | No |
-| Performance graphs and stream info | `video-draw` + `session-hooks` + `client-protocol` | Built, eight graphs | Likely, drawn by the OpenGL plugin | No |
-| In-stream Moonlight menu | `video-draw` + `desktop-input` | Built, fewer items | Partial, drawn by the OpenGL plugin | No |
-| Gamepad UI | `launcher-ui` | First slice built | Yes, as a rewrite | Yes, as a rewrite |
-| Per-app stream settings | `launcher-ui` | Yes, as a rewrite | Yes, as a rewrite | Yes, as a rewrite |
+| Performance graphs and stream info | `video-draw` + `session-hooks` + `client-protocol` | Built | Ready, once Tsuki lets plugins draw there | The same |
+| In-stream Moonlight menu | `video-draw` + `desktop-input` | Built | Ready, once Tsuki lets plugins draw there | The same |
+| Gamepad UI | `launcher-ui` | Built | Built | Built |
+| Per-app stream settings | `launcher-ui` | Built | Built | Built |
 | Intra Refresh | None suitable | No | No | No |
 | Live setting changes, command-line options | None suitable | No | No | No |
 
@@ -53,8 +53,9 @@ On Linux 8-bit, the `video-repair` plugin type takes the place of `video-draw`.
   - It can run alongside Tsuki's pacing plugin by declaring that it supports `core.vrr`. Then it only picks the frame times, and Tsuki's stats and graphs keep working.
   - With V-Sync off, Tsuki only asks a pacing plugin when VRR is on. With VRR off, frames are shown as soon as they are ready.
   - Holding a frame also delays decoding the next one, because Tsuki does both on one thread. The plugin has to subtract that wait.
-  - On Linux, Tsuki only starts pacing on Wayland. It would do nothing under X11, which probably includes Steam Deck Game Mode.
-  - Tsuki owns the window and V-Sync, so the Gamescope handling and the late-frame V-Sync changes cannot move with it.
+  - On Linux, Tsuki only starts pacing on Wayland, and Steam's Game Mode uses X11. The `video-repair` type for FSR Frame Smoothing is asked for a time in every mode, so the Linux version takes that part's place.
+  - Tsuki owns the window and V-Sync, so the late-frame V-Sync changes cannot move with it. Reading Gamescope's state and the screen's refreshes can, and does.
+  - Under X11 nobody tells a plugin when a frame was really shown, so the fork's late-frame correction on Gamescope can't move either.
   - Repeated frames can be detected. `modeled_lead_us` is zero when the host reports no latency, which is all the check needs.
 
 ### Audio buffer, fades and output choice
@@ -150,9 +151,9 @@ Grain kept the average brightness and left pure black and pure white untouched. 
 
 ## Needs a change in Tsuki or the SDK first
 
-- **Anything drawn on the picture on Linux with PyroWave.** This covers scaling, effects, graphs and the menu. A drawing plugin type for Vulkan would avoid a custom build.
+- **Anything drawn on the picture on Linux.** This covers scaling, effects, graphs and the menu. Ours are [prepared](../linux/README.md#what-is-prepared) for a `video-draw` type there. PyroWave streams use Vulkan and the others OpenGL, so it may lend two different things.
 - **Intra Refresh.** Tsuki always tells the host it is off. Plugins may only send settings under a different name prefix. This is a small change in Tsuki itself.
-- **Force Vulkan, Gamescope handling, live setting changes and command-line options.** These belong to the app, not a plugin.
+- **Force Vulkan and command-line options.** These belong to the app, not a plugin.
 
 ## Already in Tsuki
 
@@ -167,8 +168,8 @@ No port is needed for:
 ## What's left
 
 1. **Try the plugins in live streams.** That is the one thing the tests can't do. HDR screens, long sessions, and a real Steam Controller and DualSense matter most.
-2. **More of the Gamepad UI:** the settings it lacks, settings per game, and starting from a command.
-3. **Linux versions.** Timestamp Pacing, audio and controllers first, since they don't draw anything.
+2. **The scaler on Linux,** once Tsuki lets plugins draw there.
+3. **Try Timestamp Pacing and the Audio Buffer on SteamOS,** in a stream in Game Mode, with VRR and without.
 4. **Ask Nonary** about Intra Refresh, drawing plugins on Linux, ending the game from a menu, and passing DualSense features to controller plugins.
 
 ## Before sharing

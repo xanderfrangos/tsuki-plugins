@@ -1,6 +1,6 @@
 # Tsuki plugins
 
-Features from the `moonlight-qt-cui` fork, as plugins for [Tsuki](https://github.com/Nonary/Tsuki) on Windows. The Gamepad UI also runs on [Linux and SteamOS](linux/README.md). They are proofs of concept: they load in Tsuki, have settings there, and pass tests on one PC. None has been used in a live stream yet.
+Features from the `moonlight-qt-cui` fork, as plugins for [Tsuki](https://github.com/Nonary/Tsuki) on Windows. The Gamepad UI, controllers, Timestamp Pacing and the Audio Buffer also run on [Linux and SteamOS](linux/README.md). They are proofs of concept: they load in Tsuki, have settings there, and pass tests on one PC. None has been used in a live stream yet.
 
 | Plugin | Adds |
 | --- | --- |
@@ -40,6 +40,7 @@ You need:
 - MSYS2 in `C:\msys64` with the UCRT64 versions of gcc, cmake, ninja, python, pkgconf and SDL2
 - Qt 6 (the version Tsuki uses) and Visual Studio's C++ tools for `gamepad-ui`, which is skipped without Qt. Pass `-Qt <folder>` to both scripts if it isn't found
 - Lossless Scaling in the default Steam folder, for LS1
+- For Linux, the packages in [linux/README.md](linux/README.md#build)
 
 Last tested with Tsuki `96b5b3e`, Streaming SDK `62170b4` and the fork at `3d9f1f65`. Tsuki's plugin rules are new and may change.
 

@@ -14,7 +14,7 @@ Several controllers at once in Tsuki, the Steam Controller (2026), and a menu ov
 - **Steam Controller (2026)** over USB, the wireless puck or Bluetooth, with the fork's driver.
 - Rumble, trigger rumble, touchpad, gyro, battery, paddles and the Guide button.
 
-**On Linux** only this half exists, without settings, as part of the [Gamepad UI's package](../../linux/README.md).
+**On Linux** only this half is used, without settings, as part of the [package for SteamOS](../../linux/README.md). The menu is [ready but can't be shown yet](../../linux/README.md#what-is-prepared).
 
 ## In-Stream Menu
 
