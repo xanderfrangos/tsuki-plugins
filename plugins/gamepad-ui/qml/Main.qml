@@ -335,6 +335,7 @@ Window {
     }
     function openSettings(scope) {
         if (task) return;
+        store.refresh();
         settingRows.open(scope || {kind: "all"});
         settingsPage.open();
         go("settings");

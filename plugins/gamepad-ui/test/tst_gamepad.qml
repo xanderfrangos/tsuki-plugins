@@ -492,6 +492,9 @@ TestCase {
         pad("south");
         settled();
         verify(!at(fsr + "/enabled").value && !at(time + "/pacing").value && !store.value(fsr, "enabled"));
+        files.settings = {[time]: {smoothing: "Off"}, other: {kept: 1}}; // changed by a stream
+        store.set(time, "target", 950);
+        compare(JSON.stringify(files.settings), JSON.stringify({[time]: {smoothing: "Off", target: 950}, other: {kept: 1}}), "keeps what something else changed");
         // The same keys and limits as the Windows plugins, which read them with the same code
         for (const page of store.own) {
             const other = others.find(o => o.id === page.id);

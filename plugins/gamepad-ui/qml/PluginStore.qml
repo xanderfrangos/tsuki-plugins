@@ -16,7 +16,8 @@ QtObject {
     property var helper: null
     property bool linux: Qt.platform.os === "linux"
     property var kept: ({}) // {id: {key: value}}
-    onHelperChanged: kept = linux && helper ? helper.load("settings") : ({})
+    onHelperChanged: refresh()
+    function refresh() { kept = linux && helper ? helper.load("settings") : ({}); } // a stream can change them too
     readonly property OwnParts parts: OwnParts {}
     readonly property var own: !linux || !helper ? [] : parts.pages.filter(p => ours(p.takes)).map(p => {
         const config = {};
@@ -26,6 +27,7 @@ QtObject {
     function page(id) { return own.find(page => page.id === id) || manager.settingsPages.find(page => page.id === id) || null; }
     function ours(id) { return (manager.providers || []).some(p => p.id === id && parseInt(p.version) >= 100); } // package-linux.ps1 numbers them that way
     function keep(id, key, to) {
+        refresh();
         const all = JSON.parse(JSON.stringify(kept)), one = all[id] || {};
         if (to === page(id).settings.find(s => s.key === key)?.default) delete one[key]; else one[key] = to;
         all[id] = one;
