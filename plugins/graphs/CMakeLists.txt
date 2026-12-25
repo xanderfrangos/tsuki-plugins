@@ -1,0 +1,13 @@
+set(id core.video-draw.graphs)
+plugin(graphs ${id} "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp" "${CMAKE_SOURCE_DIR}/common/overlay.c")
+target_include_directories(${id} PRIVATE "${TSUKI}/sdk/client/examples/draw")
+target_link_libraries(${id} PRIVATE gdiplus d3d11 d3dcompiler_47)
+
+add_executable(graphs-test test/test_graphs.cpp)
+target_include_directories(graphs-test PRIVATE . "${CMAKE_SOURCE_DIR}/common" "${TSUKI}/sdk/client/include")
+target_compile_definitions(graphs-test PRIVATE PLUGIN="$<TARGET_FILE:${id}>" PICTURES="${CMAKE_SOURCE_DIR}/build/pictures")
+target_link_libraries(graphs-test PRIVATE gdiplus d3d11 dxgi)
+target_link_options(graphs-test PRIVATE -static)
+add_dependencies(graphs-test ${id})
+add_test(NAME graphs COMMAND graphs-test)
+set_tests_properties(graphs PROPERTIES TIMEOUT 60)

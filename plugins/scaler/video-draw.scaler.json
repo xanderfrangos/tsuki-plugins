@@ -1,0 +1,27 @@
+{
+  "contract": "video-draw/1",
+  "id": "core.video-draw.scaler",
+  "version": "0.1.0",
+  "name": "Upscalers and Picture Effects",
+  "claims": ["picture.effect"],
+  "settings": [
+    {"key": "enabled", "kind": "boolean", "label": "Use upscalers and picture effects", "default": true,
+     "help": "Also needs Upscalers and Picture Effects (frame copy) to be on. FSR Frame Smoothing must be off."},
+    {"key": "upscaler", "kind": "choice", "label": "Upscaler", "choices": ["Off", "FSR1", "MAKO", "LS1"], "default": "FSR1",
+     "help": "Used when the window is larger than the stream. LS1 needs Lossless Scaling from Steam and only works with SDR streams."},
+    {"key": "fsr1_sharpness", "kind": "integer", "label": "FSR1 sharpness", "min": 0, "max": 100, "default": 20},
+    {"key": "mako_sharpness", "kind": "integer", "label": "MAKO sharpness", "min": 0, "max": 100, "default": 80},
+    {"key": "ls1_sharpness", "kind": "integer", "label": "LS1 sharpness", "min": 0, "max": 100, "default": 0,
+     "help": "LS1 has five levels, so this works in steps of 25."},
+    {"key": "downscaler", "kind": "choice", "label": "Downscaling filter", "choices": ["Off", "Bicubic", "Mitchell", "Lanczos"], "default": "Off",
+     "help": "Used when the window is smaller than the stream. Bicubic is the softest and Lanczos the sharpest."},
+    {"key": "debanding", "kind": "choice", "label": "Debanding", "choices": ["Off", "Grain only", "Light", "Medium", "Strong"], "default": "Off",
+     "help": "Smooths visible steps in skies, fog and dark scenes. Costs some fine detail."},
+    {"key": "dithering", "kind": "choice", "label": "Dithering", "choices": ["Off", "Ordered", "Blue noise"], "default": "Off",
+     "help": "Hides the steps that appear when the picture is rounded to the screen's color depth."},
+    {"key": "temporal", "kind": "boolean", "label": "Change the dithering pattern every frame", "default": false,
+     "help": "Can shimmer on some LCD screens."},
+    {"key": "grain", "kind": "choice", "label": "Blue noise grain", "choices": ["Off", "Light", "Medium", "Strong"], "default": "Off",
+     "help": "Fine noise that hides banding already in the stream. Turns on blue noise dithering if dithering is off."}
+  ]
+}

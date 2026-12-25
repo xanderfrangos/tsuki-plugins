@@ -1,0 +1,146 @@
+// Sound output with the fork's adjustable buffer and fades. Tsuki decodes the
+// stream in a separate worker process and hands over 16-bit samples here.
+// Nothing may be written to stdout, which that worker uses to talk to Tsuki.
+#define SDL_MAIN_HANDLED
+#define NOMINMAX
+#include <windows.h>
+#include <SDL.h>
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include "provider_extensions.h"
+#include "buffer.h"
+
+namespace {
+uint64_t nowUs() { // the clock Tsuki compares audio reports with
+  LARGE_INTEGER t, hz;
+  QueryPerformanceCounter(&t);
+  QueryPerformanceFrequency(&hz);
+  return uint64_t(t.QuadPart / hz.QuadPart) * 1000000 + uint64_t(t.QuadPart % hz.QuadPart) * 1000000 / hz.QuadPart;
+}
+
+class Output {
+public:
+  bool open(const M7OpenV1 &info) {
+    channels = int(info.channels); rate = int(info.rate);
+    if (channels < 1 || channels > 8 || rate < 8000) {
+      std::fprintf(stderr, "[audio buffer] can't play %d channels at %d Hz\n", channels, rate);
+      return false;
+    }
+    const char *ms = m7_setting(info.settings, "buffer"), *backend = m7_setting(info.settings, "backend");
+    bufferMs = ms ? std::atoi(ms) : 0; // "Automatic" is 0
+    driver = !backend ? "" : !std::strcmp(backend, "WASAPI") ? "wasapi" : !std::strcmp(backend, "DirectSound") ? "directsound" :
+             !std::strcmp(backend, "WinMM") ? "winmm" : "";
+    if (SDL_AudioInit(*driver ? driver : nullptr)) {
+      std::fprintf(stderr, "[audio buffer] could not start %s: %s\n", *driver ? driver : "audio", SDL_GetError());
+      if (!*driver || SDL_AudioInit(nullptr)) return false;
+    }
+    started = true;
+    buffer.reset(new AudioBuffer(channels, rate, bufferMs));
+    if (!openDevice()) return false;
+    std::fprintf(stderr, "[audio buffer] %s, %d channels at %d Hz, %d samples per request, buffer %s %d ms\n", SDL_GetCurrentAudioDriver(),
+                 channels, rate, period, bufferMs ? "fixed at" : "automatic, starting at", buffer->targetMs.load());
+    return true;
+  }
+  ~Output() {
+    if (device) SDL_CloseAudioDevice(device); // waits for a running request
+    if (buffer) log(true);
+    if (started) SDL_AudioQuit();
+  }
+  void clear() { buffer->clear(); }
+  int32_t play(const int16_t *pcm, uint32_t count) {
+    // An unplugged device stays dead. Open the new default one instead.
+    if (!device || SDL_GetAudioDeviceStatus(device) == SDL_AUDIO_STOPPED) {
+      const uint64_t now = nowUs();
+      if (now - triedUs < 1000000) return 1;
+      triedUs = now;
+      if (device) SDL_CloseAudioDevice(device);
+      device = 0;
+      if (!openDevice()) return 1;
+      std::fprintf(stderr, "[audio buffer] switched to the new sound device\n");
+    }
+    const bool taken = buffer->push(pcm, int(count));
+    if ((sinceLog += count) >= uint32_t(rate)) { sinceLog = 0; log(false); }
+    return taken ? 0 : 1;
+  }
+  int32_t clock(M7AudioClockV1 *out) {
+    std::lock_guard<std::mutex> hold(clockLock);
+    if (!shown.time_us) return 0;
+    *out = shown;
+    return 1;
+  }
+
+private:
+  bool openDevice() {
+    SDL_AudioSpec want{}, have{};
+    want.freq = rate; want.format = AUDIO_F32SYS; want.channels = Uint8(channels);
+    want.samples = Uint16(std::max(480, rate / 100));
+    want.callback = [](void *me, Uint8 *out, int bytes) { static_cast<Output *>(me)->request(reinterpret_cast<float *>(out), bytes); };
+    want.userdata = this;
+    device = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
+    if (!device) { std::fprintf(stderr, "[audio buffer] could not open a sound device: %s\n", SDL_GetError()); return false; }
+    period = have.samples;
+    SDL_PauseAudioDevice(device, 0);
+    return true;
+  }
+  void request(float *out, int bytes) {
+    const int count = bytes / int(sizeof(float) * channels);
+    const int played = buffer->render(out, count);
+    const int dropped = buffer->dropped;
+    std::lock_guard<std::mutex> hold(clockLock);
+    // Position counts the stream's samples, so a gap or a drop is a new start.
+    if ((played < count && wasPlaying) || dropped != lastDropped) ++shown.discontinuity;
+    position += uint64_t(played) + uint64_t(dropped - lastDropped);
+    lastDropped = dropped;
+    wasPlaying = played == count;
+    shown.position = position; shown.time_us = nowUs(); shown.rate = uint32_t(rate);
+  }
+  void log(bool last) {
+    const int now[4] = {buffer->targetMs, buffer->underruns, buffer->dropped * 1000 / rate, buffer->refused};
+    if (!last && !std::memcmp(now, logged, sizeof(now))) return;
+    std::memcpy(logged, now, sizeof(now));
+    std::fprintf(stderr, "[audio buffer] %s%d ms target, %d gaps, %d ms skipped to catch up, %d packets refused\n",
+                 last ? "in total: " : "", now[0], now[1], now[2], now[3]);
+  }
+
+  int channels = 0, rate = 0, bufferMs = 0, period = 0;
+  const char *driver = "";
+  bool started = false;
+  std::unique_ptr<AudioBuffer> buffer;
+  SDL_AudioDeviceID device = 0;
+  uint64_t triedUs = 0;
+  uint32_t sinceLog = 0;
+  int logged[4] = {-1, 0, 0, 0};
+  std::mutex clockLock;
+  M7AudioClockV1 shown{};
+  uint64_t position = 0;
+  int lastDropped = 0;
+  bool wasPlaying = false;
+};
+
+void *open(const M7OpenV1 *info) {
+  try {
+    std::unique_ptr<Output> o(new Output);
+    if (o->open(*info)) return o.release();
+  } catch (...) {}
+  return nullptr;
+}
+}
+
+extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_media_v1() {
+  static const M7AudioOutputV2 table = [] {
+    M7AudioOutputV2 t{};
+    t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t);
+    t.base.id = "core.audio-output.buffer"; t.base.contract = "audio-output/1";
+    t.base.capabilities = M7_ROLE_V2;
+    t.base.open = open;
+    t.base.close = [](void *p) { delete static_cast<Output *>(p); };
+    t.base.reset = [](void *p) { static_cast<Output *>(p)->clear(); };
+    t.base.audio = [](void *p, const int16_t *pcm, uint32_t frames) -> int32_t { return static_cast<Output *>(p)->play(pcm, frames); };
+    t.clock = [](void *p, uint64_t, M7AudioClockV1 *out) -> int32_t { return static_cast<Output *>(p)->clock(out); };
+    return t;
+  }();
+  return &table.base;
+}

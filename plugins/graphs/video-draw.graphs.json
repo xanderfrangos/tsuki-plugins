@@ -1,0 +1,23 @@
+{
+  "contract": "video-draw/1",
+  "id": "core.video-draw.graphs",
+  "version": "0.1.0",
+  "name": "Performance Graphs",
+  "settings": [
+    {"key": "enabled", "kind": "boolean", "label": "Performance graphs", "default": true},
+    {"key": "start_shown", "kind": "boolean", "label": "Show them when a stream starts", "default": true,
+     "help": "The In-Stream Menu plugin can show and hide them during a stream."},
+    {"key": "position", "kind": "choice", "label": "Position", "default": "Top right", "choices": ["Top right", "Top left", "Bottom right", "Bottom left"]},
+    {"key": "size", "kind": "integer", "label": "Size (%)", "min": 50, "max": 200, "default": 100, "help": "100 is meant for a full-screen window. The card shrinks if it doesn't fit."},
+    {"key": "opacity", "kind": "integer", "label": "Background opacity (%)", "min": 0, "max": 100, "default": 75},
+    {"key": "seconds", "kind": "integer", "label": "History (seconds)", "min": 5, "max": 60, "default": 10},
+    {"key": "network", "kind": "boolean", "label": "Network frame time", "default": true, "help": "Time between complete frames from the game PC. The lighter band shows single frames."},
+    {"key": "bandwidth", "kind": "boolean", "label": "Bandwidth", "default": true},
+    {"key": "latency", "kind": "boolean", "label": "Network latency and jitter", "default": true},
+    {"key": "drops", "kind": "boolean", "label": "Frames lost and dropped", "default": true},
+    {"key": "decoding", "kind": "boolean", "label": "Decoding time", "default": true},
+    {"key": "queue", "kind": "boolean", "label": "Decode queue", "default": false},
+    {"key": "audio", "kind": "boolean", "label": "Audio clock drift and gaps", "default": false},
+    {"key": "timestamp", "kind": "boolean", "label": "Timestamp Pacing lateness and buffer", "default": true, "help": "Needs the Timestamp Pacing plugin. A frame above the buffer line was shown late."}
+  ]
+}

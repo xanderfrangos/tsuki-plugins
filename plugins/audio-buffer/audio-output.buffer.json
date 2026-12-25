@@ -1,0 +1,14 @@
+{
+  "contract": "audio-output/1",
+  "id": "core.audio-output.buffer",
+  "version": "0.1.0",
+  "name": "Audio Buffer",
+  "settings": [
+    {"key": "enabled", "kind": "boolean", "label": "Use the adjustable audio buffer", "default": true},
+    {"key": "buffer", "kind": "choice", "label": "Buffer", "default": "Automatic",
+     "choices": ["Automatic", "10 ms", "15 ms", "20 ms", "30 ms", "40 ms", "50 ms", "60 ms", "80 ms"],
+     "help": "Automatic starts at 20 ms, grows when sound arrives late and shrinks again after a minute without trouble. A larger buffer means fewer gaps but later sound."},
+    {"key": "backend", "kind": "choice", "label": "Windows sound system", "default": "Automatic",
+     "choices": ["Automatic", "WASAPI", "DirectSound", "WinMM"]}
+  ]
+}

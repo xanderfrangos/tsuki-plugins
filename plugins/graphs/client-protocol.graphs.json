@@ -1,0 +1,6 @@
+{
+  "contract": "client-protocol/1",
+  "id": "core.client-protocol.graphs",
+  "version": "0.1.0",
+  "name": "Performance Graphs: what to measure"
+}

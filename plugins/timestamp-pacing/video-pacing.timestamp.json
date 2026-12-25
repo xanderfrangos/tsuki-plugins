@@ -1,0 +1,21 @@
+{
+  "contract": "video-pacing/1",
+  "id": "core.vrr.timestamp",
+  "version": "0.1.0",
+  "name": "Timestamp Pacing",
+  "supports": {"core.vrr": ">=1.9, <2"},
+  "settings": [
+    {"key": "enabled", "kind": "boolean", "label": "Use Timestamp Pacing", "default": true,
+     "help": "Shows each frame at the time the host captured it. Needs V-Sync and Frame Pacing on, and VRR and Ultra Low Latency off. In other modes Tsuki's own pacing is used."},
+    {"key": "smoothing", "kind": "choice", "label": "Smoothing", "choices": ["Off", "Light", "Standard"], "default": "Light",
+     "help": "Follows the game's rhythm instead of every small error in the host's timestamps. Standard is slightly steadier for a locked frame rate, but slower to follow one that changes."},
+    {"key": "target", "kind": "integer", "label": "Frames ready on time (per 1000)", "min": 900, "max": 999, "default": 990,
+     "help": "Higher values show fewer late frames but add delay."},
+    {"key": "min_buffer_ms", "kind": "integer", "label": "Smallest buffer (ms)", "min": 0, "max": 20, "default": 2},
+    {"key": "max_buffer_ms", "kind": "integer", "label": "Largest buffer (ms)", "min": 1, "max": 30, "default": 16},
+    {"key": "vsync_margin_us", "kind": "integer", "label": "V-Sync margin (µs)", "min": 250, "max": 8000, "default": 2000,
+     "help": "How long before a refresh each frame is handed to Windows. It adjusts itself when frames miss their refresh."},
+    {"key": "vrr_vsync_off", "kind": "boolean", "label": "Also use it with VRR when V-Sync is off", "default": false,
+     "help": "Replaces Tsuki's VRR pacing in that mode, so the VRR presets no longer apply."}
+  ]
+}

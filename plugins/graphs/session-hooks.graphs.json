@@ -1,0 +1,7 @@
+{
+  "contract": "session-hooks/1",
+  "id": "core.session-hooks.graphs",
+  "version": "0.1.0",
+  "name": "Performance Graphs: numbers",
+  "library": "core.video-draw.graphs"
+}

@@ -1,0 +1,29 @@
+{
+  "contract": "controller-source/1",
+  "id": "core.controller-source.pads",
+  "version": "0.1.0",
+  "name": "Controllers",
+  "settings": [
+    {"key": "enabled", "kind": "boolean", "label": "Use this plugin for controllers", "default": true,
+     "help": "Takes the place of Tsuki's controller input. DualSense adaptive triggers, light bar, speaker and detailed haptics only work without it."},
+    {"key": "players", "kind": "choice", "label": "Several controllers", "default": "One player each",
+     "choices": ["One player each", "All play as player one"],
+     "help": "All play as player one lets two people share one game character. The stick pushed further wins."},
+    {"key": "order", "kind": "choice", "label": "Who is player one", "default": "PlayStation, Nintendo and Steam first",
+     "choices": ["PlayStation, Nintendo and Steam first", "First connected first", "First to press a button"],
+     "help": "Applies when a controller joins. Players keep their place after that, also when a controller is unplugged and comes back."},
+    {"key": "leave_out", "kind": "choice", "label": "Leave out controllers", "default": "None",
+     "choices": ["None", "Xbox, while another kind is connected", "Xbox", "PlayStation", "Nintendo"],
+     "help": "Xbox, while another kind is connected suits handhelds, whose built-in controls count as an Xbox controller."},
+    {"key": "guide", "kind": "boolean", "label": "Send the Guide button to the game PC", "default": true},
+    {"key": "steam", "kind": "boolean", "label": "Steam Controller (2026)", "default": true,
+     "help": "Reads the controller directly over USB, the wireless puck or Bluetooth. Close Steam on this PC if both react to it."},
+    {"key": "steam_motion", "kind": "boolean", "label": "Steam Controller: motion", "default": true},
+    {"key": "steam_pads", "kind": "choice", "label": "Steam Controller: trackpads", "default": "Halves of one touchpad",
+     "choices": ["Halves of one touchpad", "Two touchpads"],
+     "help": "Halves of one touchpad works with games that know PlayStation controllers."},
+    {"key": "steam_grips", "kind": "choice", "label": "Steam Controller: grip buttons", "default": "Paddles",
+     "choices": ["Paddles", "PlayStation buttons", "Off"],
+     "help": "PlayStation buttons are Share, touchpad click, L3 and R3."}
+  ]
+}
