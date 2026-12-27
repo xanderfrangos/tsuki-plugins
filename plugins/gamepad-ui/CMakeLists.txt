@@ -104,6 +104,8 @@ if(helper_test)
   set_tests_properties(helper PROPERTIES TIMEOUT 60)
   if(WIN32)
     set_tests_properties(helper PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${qt}/bin")
+  else()
+    set_tests_properties(helper PROPERTIES ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS}")
   endif()
 endif()
 # Uses every page with a controller, with and without the helper

@@ -13,12 +13,14 @@ struct Virtual {
     d.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION; d.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
     d.naxes = SDL_CONTROLLER_AXIS_MAX; d.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
     d.vendor_id = vendor; d.product_id = product; d.name = name; d.userdata = this;
-    d.Rumble = [](void *me, Uint16 low, Uint16 high) { auto *v = static_cast<Virtual *>(me); v->rumble[0] = low; v->rumble[1] = high; return 0; };
-    d.RumbleTriggers = [](void *me, Uint16 l, Uint16 r) { auto *v = static_cast<Virtual *>(me); v->triggers[0] = l; v->triggers[1] = r; return 0; };
+    d.Rumble = [](void *me, Uint16 low, Uint16 high) { auto *v = static_cast<Virtual *>(me); v->rumble[0] = low; v->rumble[1] = high; return worked(); };
+    d.RumbleTriggers = [](void *me, Uint16 l, Uint16 r) { auto *v = static_cast<Virtual *>(me); v->triggers[0] = l; v->triggers[1] = r; return worked(); };
     stick = SDL_JoystickOpen(SDL_JoystickAttachVirtualEx(&d));
     for (int a : {SDL_CONTROLLER_AXIS_TRIGGERLEFT, SDL_CONTROLLER_AXIS_TRIGGERRIGHT}) SDL_JoystickSetVirtualAxis(stick, a, SDL_JOYSTICK_AXIS_MIN);
   }
   ~Virtual() { unplug(); }
+  // SDL2 wants 0 here. The SDL2 that is made of SDL3 passes the answer on to it, where 0 means it failed.
+  static int worked() { SDL_version v; SDL_GetVersion(&v); return v.minor == 32 && v.patch >= 50; }
   void unplug() {
     if (!stick) return;
     const SDL_JoystickID id = SDL_JoystickInstanceID(stick);

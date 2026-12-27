@@ -143,8 +143,10 @@ private:
       case SDL_CONTROLLER_TYPE_PS3: case SDL_CONTROLLER_TYPE_PS4: case SDL_CONTROLLER_TYPE_PS5: return PlayStationPad;
       case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO: case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
       case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT: case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return NintendoPad;
-      default: return UnknownPad;
+      default: break;
     }
+    // SDL doesn't know which kind it is, but who made it may tell
+    return vendor == 0x045e ? XboxPad : vendor == 0x054c ? PlayStationPad : vendor == 0x057e ? NintendoPad : UnknownPad;
   }
   void add(SDL_GameController *h, SDL_JoystickID id) {
     std::unique_ptr<Controller> c(new Controller);

@@ -89,7 +89,7 @@ jobs:
       - name: Get the packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y g++ cmake pkg-config python3-venv libsdl2-dev libfreetype-dev libvulkan-dev libegl-dev libgl-dev \
+          sudo apt-get install -y g++ cmake pkg-config python3-venv libsdl2-dev libfreetype-dev libvulkan-dev libegl-dev libgl-dev libopengl-dev \
               glslang-tools spirv-tools spirv-cross mesa-vulkan-drivers vulkan-validationlayers \
               libegl1 libgl1-mesa-dri libfontconfig1 libdbus-1-3 libxkbcommon0 fonts-dejavu-core
       - id: qt

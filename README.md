@@ -82,7 +82,7 @@ For the Gamepad UI, also Visual Studio 2022 or newer with the C++ tools, and Qt 
 **On Linux,** these packages on Debian or Ubuntu:
 
 ```bash
-sudo apt install g++ cmake pkg-config python3 libsdl2-dev libfreetype-dev libvulkan-dev libegl-dev libgl-dev glslang-tools spirv-tools spirv-cross
+sudo apt install g++ cmake pkg-config python3 libsdl2-dev libfreetype-dev libvulkan-dev libegl-dev libgl-dev libopengl-dev glslang-tools spirv-tools spirv-cross
 ```
 
 For the Gamepad UI, also `qt6-base-dev` and `qt6-declarative-dev`. The Vulkan tests need a Vulkan driver and `vulkan-validationlayers`, and are skipped without them.
