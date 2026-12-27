@@ -30,9 +30,41 @@ It can disconnect, end the session, press the Guide button, use a controller as 
 - The menu can't change audio settings, and Tsuki's text stats stay on top of it.
 - A real DualSense's touchpad and gyro haven't been tested.
 
-## In the code
+## Files
 
-- `plugin.cpp` has the three plugins in this library: controllers, the menu's picture, and its keyboard and mouse input.
-- `players.h` decides who is which player. `sdl_pads.h` reads the controllers.
-- `menu.h`, `pages.h` and `menu_card.h` are what the menu does, what is in it, and how it looks.
-- `ctest --test-dir build -R "players|controllers|menu"` runs the finished plugin with virtual controllers. Pictures of the menu go to `build/pictures`.
+| File or folder | What it does |
+|---|---|
+| `plugin.cpp` | The three plugins in this library: controllers, the menu's picture, and its keyboard and mouse input |
+| `source.h`, `controllers.h` | The controller half: what Tsuki calls, and what goes to the game and back |
+| `players.h` | Decides who is which player |
+| `sdl_pads.h` | Reads the controllers with SDL2 |
+| `hands.h` | The buttons that open the menu, and using a controller as a mouse |
+| `menu.h`, `pages.h`, `menu_card.h` | What the menu does, what is in it, and how it looks |
+| `replacement.cpp`, `no_menu.h` | The controller half alone, for `TSUKI_REPLACEMENTS` in the top `CMakeLists.txt`. The normal build doesn't use them |
+| `*.json` | Tell Tsuki about the three plugins and their settings |
+| `CMakeLists.txt` | Builds the plugin and the tests |
+| `test` | The tests, with virtual controllers and stand-ins for Tsuki and the other plugins |
+
+## Build and install by hand
+
+Set up the tools and get the source as the [main README](../../README.md#build) says. Then build only this plugin, in the repository's folder:
+
+```bash
+cmake -S . -B build
+cmake --build build --target core.controller-source.xanderfrangos.pads
+```
+
+`build/out/controllers/core-plugins` then has the library, `core.controller-source.xanderfrangos.pads.dll` or `.so`, and three JSON files. Close Tsuki and copy them into the `core-plugins` folder next to `moonlight-7`:
+
+```powershell
+Copy-Item build\out\controllers\* C:\Tsuki -Recurse -Force     # Windows
+```
+```bash
+cp -R build/out/controllers/. ~/Tsuki/                       # Linux
+```
+
+To remove it, delete the same files from `core-plugins`.
+
+## Test
+
+`ctest --test-dir build -R "players|controllers|menu"` runs the finished plugin with virtual controllers. Pictures of the menu go to `build/pictures`.

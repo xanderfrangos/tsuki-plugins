@@ -28,9 +28,40 @@ On Linux with VRR, Frame Pacing and Ultra Low Latency don't matter. In Wayland w
 - It can't skip a late frame to catch up, because Tsuki shows every frame it is given.
 - It hasn't been tried in Steam's Game Mode on a real device.
 
-## In the code
+## Files
 
-- `plugin.cpp` runs in front of Tsuki's `core.vrr` and only replaces the time each frame is shown. `linux.cpp` does the same on Linux, where it also reads the screen's refreshes and Steam's settings from Gamescope.
-- `pacer.h` picks the time, with the fork's rules in [fork](fork/README.md).
+| File or folder | What it does |
+|---|---|
+| `plugin.cpp` | The plugin on Windows. It runs in front of Tsuki's `core.vrr` and only replaces the time each frame is shown |
+| `linux.cpp`, `display_linux.h` | The same on Linux, and what it reads about the screen and Steam's settings there |
+| `pacer.h` | Picks the time for each frame, for both |
+| `settings.h` | Turns the plugin's settings into the fork's |
+| `video-pacing.*.json` | Tells Tsuki about the plugin and its settings. `linux` has the one for Linux |
+| `fork` | The fork's timing rules, see [its README](fork/README.md) |
+| `CMakeLists.txt` | Builds the plugin and the tests |
+| `test` | The tests, stand-ins for Tsuki's pacing and the screen, and a demo |
+
+## Build and install by hand
+
+Set up the tools and get the source as the [main README](../../README.md#build) says. Then build only this plugin, in the repository's folder:
+
+```bash
+cmake -S . -B build
+cmake --build build --target core.vrr.xanderfrangos.timestamp
+```
+
+`build/out/timestamp-pacing/core-plugins` then has the library, `core.vrr.xanderfrangos.timestamp.dll` or `.so`, and its JSON file. Close Tsuki and copy them into the `core-plugins` folder next to `moonlight-7`:
+
+```powershell
+Copy-Item build\out\timestamp-pacing\* C:\Tsuki -Recurse -Force     # Windows
+```
+```bash
+cp -R build/out/timestamp-pacing/. ~/Tsuki/                       # Linux
+```
+
+To remove it, delete the same files from `core-plugins`.
+
+## Test
+
 - `ctest --test-dir build -R timestamp` tests the rules. On Linux it also runs the plugin in Tsuki's plugin loader.
 - `test\demo.ps1` plays the demo clip with and without the plugin, in the copy of Tsuki that `test.ps1` makes. `test\compare.py` then compares the two.

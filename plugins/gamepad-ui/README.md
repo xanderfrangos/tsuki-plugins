@@ -27,9 +27,49 @@ Settings for PCs and plugins are the ones Tsuki's launcher uses. A change for al
 - Without its helper, it has a simpler backdrop, no Controllers page and no settings for single games. The helper doesn't load if it was built with a newer Qt than Tsuki uses.
 - Installing plugins from a real repository and a real PyroWave calibration haven't been tested.
 
-## In the code
+## Files
 
-- `qml` is the launcher, starting with `Main.qml`. CMake packs it into one file with parts of Tsuki's launcher, so both start streams with the same options.
-- `helper` is a small Qt library that reads controllers, saves files and draws the blurred backdrop. The drawing is from the fork, see [helper/fork](helper/fork/README.md).
+| File or folder | What it does |
+|---|---|
+| `qml/Main.qml` | The launcher starts here |
+| `qml/*Page.qml`, `Calibration.qml` | The pages for settings, plugins, controllers and PyroWave calibration |
+| `qml/StreamOptions.qml`, `Scopes.qml`, `SettingsRows.qml` | The stream settings, whether they are for all PCs, one PC or one game, and their rows |
+| `qml/PluginStore.qml`, `PluginRows.qml`, `OwnParts.qml` | Talk to Tsuki's plugin manager, and show plugin settings |
+| The rest of `qml` | Cards, buttons, dialogs and text entry. `Theme.qml` has the colors and sizes, `art` the icons |
+| `helper` | A small Qt library that reads controllers, saves files and draws the blurred backdrop. `helper/fork` is the fork's drawing code, see [its README](helper/fork/README.md) |
+| `launcher-ui.json` | Tells Tsuki to start with this launcher |
+| `CMakeLists.txt` | Packs `qml` into one file with parts of Tsuki's launcher, so both start streams with the same options |
+| `test` | The tests, with a made-up Tsuki |
+
+## Build and install by hand
+
+Set up the tools, including Qt, and get the source as the [main README](../../README.md#build) says. Then build only this plugin, in the repository's folder:
+
+```bash
+cmake -S . -B build
+cmake --build build --target gamepad-ui gamepad-helper            # Windows
+cmake --build build --target gamepad-ui xanderfrangos-gamepad     # Linux
+```
+
+`build/out/gamepad-ui` then has these files. Close Tsuki, keep a copy of Tsuki's `launcher-ui.json`, and copy them into the folder with `moonlight-7`:
+
+| | Windows | Linux |
+|---|---|---|
+| The launcher (`.rcc`) and `launcher-ui.json` | `UI\core-plugins` | `core-plugins` |
+| The helper and `qmldir` | `UI\qml\XanderFrangos\Gamepad` | `XanderFrangos/Gamepad` |
+
+```powershell
+Copy-Item C:\Tsuki\UI\core-plugins\launcher-ui.json C:\Tsuki\UI\core-plugins\launcher-ui.json.tsuki     # Windows, only the first time
+Copy-Item build\out\gamepad-ui\* C:\Tsuki -Recurse -Force
+```
+```bash
+cp -n ~/Tsuki/core-plugins/launcher-ui.json ~/Tsuki/core-plugins/launcher-ui.json.tsuki                 # Linux
+cp -R build/out/gamepad-ui/. ~/Tsuki/
+```
+
+To go back to Tsuki's launcher, rename `launcher-ui.json.tsuki` to `launcher-ui.json`. You can then delete the other files.
+
+## Test
+
 - `ctest --test-dir build -R "launcher|helper"` goes through every page with a made-up game PC, with and without the helper.
 - `cmake --build build --target launcher-pictures` opens a window for about 15 seconds and saves pictures of the pages to `build/pictures`.

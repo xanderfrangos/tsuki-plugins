@@ -16,9 +16,37 @@ An adjustable sound buffer, in place of Tsuki's fixed one. When the network stal
 - The fork can stretch the sound to hide a late packet. Tsuki decodes the sound before a plugin gets it, so here it fades out and back in.
 - It hasn't been listened to in a live stream.
 
-## In the code
+## Files
 
-- `plugin.cpp` is the sound output. It runs in Tsuki's separate audio program, so it must never print to stdout.
-- `buffer.h` holds the buffer's rules, without any sound device.
-- `ctest --test-dir build -R audio` tests them with a made-up network and sound card.
-- `test/worker.py` runs the plugin in Tsuki's audio program and plays silence.
+| File or folder | What it does |
+|---|---|
+| `plugin.cpp` | The plugin: opens the sound device and plays what is in the buffer. It runs in Tsuki's separate audio program, so it must never print to stdout |
+| `buffer.h` | The buffer's rules: when it grows, shrinks and fades. No sound device needed |
+| `audio-output.*.json` | Tells Tsuki about the plugin and its settings. `linux` has the one for Linux, with other sound systems |
+| `CMakeLists.txt` | Builds the plugin and the tests |
+| `test` | A test with a made-up network and sound card, and one in Tsuki's audio program |
+
+## Build and install by hand
+
+Set up the tools and get the source as the [main README](../../README.md#build) says. Then build only this plugin, in the repository's folder:
+
+```bash
+cmake -S . -B build
+cmake --build build --target core.audio-output.xanderfrangos.buffer
+```
+
+`build/out/audio-buffer/core-plugins` then has the library, `core.audio-output.xanderfrangos.buffer.dll` or `.so`, and its JSON file. Close Tsuki and copy them into the `core-plugins` folder next to `moonlight-7`:
+
+```powershell
+Copy-Item build\out\audio-buffer\* C:\Tsuki -Recurse -Force     # Windows
+```
+```bash
+cp -R build/out/audio-buffer/. ~/Tsuki/                       # Linux
+```
+
+To remove it, delete the same files from `core-plugins`.
+
+## Test
+
+- `ctest --test-dir build -R audio` tests the buffer.
+- `python plugins/audio-buffer/test/worker.py C:\Tsuki` runs the installed plugin in Tsuki's audio program on Windows, and plays silence.

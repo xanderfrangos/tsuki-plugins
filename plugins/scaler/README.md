@@ -27,10 +27,44 @@ On a Steam Deck, FSR1 takes 1.4 ms of GPU time per frame from 540p to 800p, and 
 - HDR hasn't been looked at on a real HDR screen.
 - On Linux it can't tell how many colors the screen shows or how bright it gets.
 
-## In the code
+## Files
 
-- `plugin.cpp` is for Windows, with D3D11. `linux.cpp` is for Linux, with `opengl.cpp` for 8-bit streams, and `vulkan.cpp` for PyroWave, 10-bit and 4:4:4.
-- `recipe.h` works out which steps to run and their numbers, for both.
-- The shaders are from the fork, see [fork](fork/README.md). `ls1.h` and `ls1_linux.cpp` read the ones from Lossless Scaling.
+| File or folder | What it does |
+|---|---|
+| `plugin.cpp` | Both plugins on Windows, with D3D11 |
+| `linux.cpp` | Both plugins on Linux. `gpu.h` is what it needs from a graphics API |
+| `opengl.cpp`, `vulkan.cpp` | Draw on Linux: OpenGL for 8-bit streams, Vulkan for PyroWave, 10-bit and 4:4:4 |
+| `recipe.h` | Which steps to run and their numbers, for both systems |
+| `ls1.h`, `ls1_linux.*` | Read LS1's shaders from Lossless Scaling |
+| `convert.hlsl`, `vertex.hlsl`, `blue_noise.h` | Our shaders, and the pattern for dithering |
+| `embed.py`, `embed_linux.py` | Pack the shaders into the plugin |
+| `windows.cmake`, `linux.cmake` | The build for each system |
+| `*.json` | Tell Tsuki about the two plugins and their settings |
+| `fork` | The fork's shaders, see [its README](fork/README.md) |
+| `CMakeLists.txt` | Builds the plugin and the tests |
+| `test` | The tests, and a demo |
+
+## Build and install by hand
+
+Set up the tools and get the source as the [main README](../../README.md#build) says. Then build only this plugin, in the repository's folder:
+
+```bash
+cmake -S . -B build
+cmake --build build --target core.video-draw.xanderfrangos.scaler
+```
+
+`build/out/scaler/core-plugins` then has the library, `core.video-draw.xanderfrangos.scaler.dll` or `.so`, and two JSON files. Close Tsuki and copy them into the `core-plugins` folder next to `moonlight-7`:
+
+```powershell
+Copy-Item build\out\scaler\* C:\Tsuki -Recurse -Force     # Windows
+```
+```bash
+cp -R build/out/scaler/. ~/Tsuki/                       # Linux
+```
+
+To remove it, delete the same files from `core-plugins`.
+
+## Test
+
 - `ctest --test-dir build -R scaler -j4` tests the pictures. On Windows it also uses Tsuki's real display code.
 - `test\demo.ps1` plays Tsuki's demo clips with each scaler, in the copy of Tsuki that `test.ps1` makes, and saves pictures to `build\pictures`.

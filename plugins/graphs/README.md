@@ -21,10 +21,39 @@ A graph without numbers stays empty.
 - The summary at the top names the graphics API, because Tsuki doesn't tell plugins which decoder is running.
 - Tsuki's text stats can be hidden, but not moved or restyled.
 
-## In the code
+## Files
 
-- `plugin.cpp` has the three plugins in this library: one gets the stream's numbers, one shows the graphs, and one watches for the stats shortcut.
-- `core.client-protocol.xanderfrangos.graphs.json` asks Tsuki for extra numbers. It needs no code.
-- `measure.h` turns the numbers into graphs. `card.h` paints them, on a separate thread so that no frame waits for it.
+| File or folder | What it does |
+|---|---|
+| `plugin.cpp` | The three plugins in this library: one gets the stream's numbers, one shows the graphs, and one watches for the stats shortcut |
+| `measure.h` | Turns the numbers into points on the graphs |
+| `card.h` | Paints the graphs. The plugin does this on a separate thread, so that no frame waits for it |
+| `core.client-protocol.*.json` | Asks Tsuki for extra numbers. It needs no code |
+| The other `*.json` | Tell Tsuki about the plugins and their settings |
+| `CMakeLists.txt` | Builds the plugin and the tests |
+| `test` | The tests, and a demo |
+
+## Build and install by hand
+
+Set up the tools and get the source as the [main README](../../README.md#build) says. Then build only this plugin, in the repository's folder:
+
+```bash
+cmake -S . -B build
+cmake --build build --target core.video-draw.xanderfrangos.graphs
+```
+
+`build/out/graphs/core-plugins` then has the library, `core.video-draw.xanderfrangos.graphs.dll` or `.so`, and five JSON files. Close Tsuki and copy them into the `core-plugins` folder next to `moonlight-7`:
+
+```powershell
+Copy-Item build\out\graphs\* C:\Tsuki -Recurse -Force     # Windows
+```
+```bash
+cp -R build/out/graphs/. ~/Tsuki/                       # Linux
+```
+
+To remove it, delete the same files from `core-plugins`.
+
+## Test
+
 - `ctest --test-dir build -R graphs` tests every graph with fixed numbers. Pictures go to `build/pictures`.
 - `test\demo.ps1` plays Tsuki's demo clip with the graphs on, in the copy of Tsuki that `test.ps1` makes. The clip only has numbers for a few of them.
