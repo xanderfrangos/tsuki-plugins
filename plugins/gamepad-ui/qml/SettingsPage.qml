@@ -1,7 +1,7 @@
 import QtQuick
 import "tsuki" as Tsuki
 
-// The settings as one list, with its sections at the side. Left and right change
+// The settings as one list, with its sections on the right. Left and right change
 // a value, Select opens it, and L1 and R1 go from section to section.
 FocusScope {
     id: page
@@ -79,7 +79,7 @@ FocusScope {
     ListView { // sections
         id: side
         visible: page.sections.length > 1
-        x: 24; y: 24; width: visible ? 330 : 0; height: parent.height - 48
+        x: parent.width - width - 24; y: 24; width: visible ? 330 : 0; height: parent.height - 48
         model: page.sections
         interactive: contentHeight > height
         clip: true
@@ -102,7 +102,7 @@ FocusScope {
         readonly property Item ringItem: currentItem?.card ?? null
         readonly property string hint: page.hint
         focus: true
-        anchors { left: side.right; leftMargin: 24; right: parent.right; top: parent.top; bottom: foot.top }
+        anchors { left: parent.left; right: side.left; rightMargin: 24; top: parent.top; bottom: foot.top }
         clip: true
         model: keys
         keyNavigationEnabled: false
@@ -194,7 +194,7 @@ FocusScope {
     }
     Item { // what the focused row does
         id: foot
-        anchors { left: list.left; right: parent.right; bottom: parent.bottom }
+        anchors { left: list.left; right: list.right; bottom: parent.bottom }
         height: 92
         Rectangle { x: 32; width: parent.width - 64; height: 1; color: Theme.stroke }
         Label {
