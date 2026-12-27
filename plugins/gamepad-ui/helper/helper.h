@@ -13,7 +13,6 @@ class Helper : public QObject {
   Q_OBJECT
   Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)      // the launcher has the screen
   Q_PROPERTY(bool released READ released WRITE setReleased NOTIFY releasedChanged) // a stream has the controllers
-  Q_PROPERTY(QVariantMap rules READ rules WRITE setRules NOTIFY rulesChanged)   // settings of the Controllers plugin
   Q_PROPERTY(QVariantList controllers READ controllers NOTIFY controllersChanged)
   Q_PROPERTY(bool readsControllers READ readsControllers NOTIFY activeChanged)
 public:
@@ -22,11 +21,9 @@ public:
   bool active() const { return active_; }
   bool released() const { return released_; }
   bool readsControllers() const { return pads != nullptr; }
-  QVariantMap rules() const { return rules_; }
   QVariantList controllers() const { return controllers_; }
   void setActive(bool on);
   void setReleased(bool on);
-  void setRules(const QVariantMap &rules);
 
   // Sends a key to the window the way Tsuki's launcher does for its own controller buttons
   Q_INVOKABLE void send(QWindow *window, int key, bool repeat);
@@ -43,7 +40,6 @@ public:
 Q_SIGNALS:
   void activeChanged();
   void releasedChanged();
-  void rulesChanged();
   void controllersChanged();
   void pressed(const QString &family, const QString &button, bool repeat);
   void used(const QString &id); // a button on this controller
@@ -53,7 +49,6 @@ private:
   std::unique_ptr<Pads> pads;
   QTimer timer;
   bool active_ = false, released_ = false;
-  QVariantMap rules_;
   QVariantList controllers_;
   void follow();
   void poll();

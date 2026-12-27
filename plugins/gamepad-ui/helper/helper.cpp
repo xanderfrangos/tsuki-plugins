@@ -90,7 +90,6 @@ Helper::~Helper() = default;
 
 void Helper::setActive(bool on) { if (on != active_) { active_ = on; follow(); Q_EMIT activeChanged(); } }
 void Helper::setReleased(bool on) { if (on != released_) { released_ = on; follow(); Q_EMIT releasedChanged(); } }
-void Helper::setRules(const QVariantMap &rules) { if (rules != rules_) { rules_ = rules; if (pads) list(); Q_EMIT rulesChanged(); } }
 
 void Helper::follow() {
   if (released_) { timer.stop(); pads.reset(); return; }
@@ -100,7 +99,7 @@ void Helper::follow() {
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1"); // or the launcher could no longer be asked to quit on Linux
     auto next = std::make_unique<Pads>();
-    if (next->sdl.open(false)) pads = std::move(next);
+    if (next->sdl.open()) pads = std::move(next);
     const QVariantMap saved = load("controllers");
     if (pads) { pads->order = strings(saved["order"]); pads->off = strings(saved["off"]); }
   }
@@ -172,10 +171,6 @@ void Helper::list() {
   p.listed = SDL_GetTicks64();
   // The same rules as in a stream that starts now
   Players players;
-  const QString who = rules_["order"].toString(), out = rules_["leave_out"].toString();
-  players.merge = rules_["players"].toString() == "All play as player one";
-  players.order = who == "First connected first" ? Players::FirstConnected : who == "First to press a button" ? Players::FirstPressed : Players::OthersBeforeXbox;
-  players.leaveOut = out == "Xbox, while another kind is connected" ? Players::SpareXbox : out == "Xbox" ? Players::AllXbox : out == "PlayStation" ? Players::AllPlayStation : out == "Nintendo" ? Players::AllNintendo : Players::Nobody;
   players.listed = p.order; players.off = p.off;
   players.update(p.now);
   std::vector<const Pad *> pads;
@@ -184,14 +179,14 @@ void Helper::list() {
   QVariantList all;
   for (size_t i = 0; i < pads.size(); ++i) {
     const Pad &pad = *pads[i];
-    const bool off = std::find(p.off.begin(), p.off.end(), pad.key) != p.off.end(), left = players.leftOut(p.now, pad.device);
-    int number = players.merge && !left ? 1 : 0;
-    for (int n = 0; !players.merge && n < Players::MAX; ++n) if (players.device(n) == pad.device) number = n + 1;
+    const bool off = std::find(p.off.begin(), p.off.end(), pad.key) != p.off.end();
+    int number = 0;
+    for (int n = 0; n < Players::MAX; ++n) if (players.device(n) == pad.device) number = n + 1;
     SDL_GameController *h = p.sdl.handle(pad.device);
     // -1 unknown, 0 empty, 1 low, 2 medium, 3 full, 4 wired
     all.append(QVariantMap{{"id", QString::fromStdString(pad.key)}, {"name", QString::fromStdString(pad.name)}, {"family", family(pad.family)}, {"details", h ? details(h) : QString()},
-      {"enabled", !off}, {"leftOut", left && !off}, {"player", number}, {"canMoveUp", players.order != Players::FirstPressed && i > 0},
-      {"canMoveDown", players.order != Players::FirstPressed && i + 1 < pads.size()}, {"canIdentify", h && SDL_GameControllerHasRumble(h)},
+      {"enabled", !off}, {"player", number}, {"canMoveUp", i > 0},
+      {"canMoveDown", i + 1 < pads.size()}, {"canIdentify", h && SDL_GameControllerHasRumble(h)},
       {"battery", h ? int(SDL_JoystickCurrentPowerLevel(SDL_GameControllerGetJoystick(h))) : -1}});
   }
   if (all != controllers_) { controllers_ = all; Q_EMIT controllersChanged(); }

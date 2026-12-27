@@ -95,18 +95,11 @@ int main(int argc, char **argv) {
     check(!of(0, "canMoveUp").toBool() && of(0, "canMoveDown").toBool() && !of(2, "canMoveDown").toBool(), "the ends can't move further");
     QFile saved(home.path() + "/moonlight-7/xanderfrangos/controllers.json");
     check(saved.open(QIODevice::ReadOnly) && saved.readAll().contains("054c:0ce6"), "keeps it for the stream");
-    helper->setProperty("rules", QVariantMap{{"players", "All play as player one"}});
-    check(names() == "DualSense off 0, Xbox pad 1, Pro Controller 1", "everybody as player one");
-    helper->setProperty("rules", QVariantMap{{"leave_out", "Xbox"}});
-    check(names() == "DualSense off 0, Xbox pad 0, Pro Controller 1" && of(1, "leftOut").toBool(), "one kind left out");
-    helper->setProperty("rules", QVariantMap{{"order", "First to press a button"}});
-    check(!of(1, "canMoveUp").toBool() && of(1, "player").toInt() == 0, "no fixed order when the first press decides");
-    helper->setProperty("rules", QVariantMap());
     call("identify", Q_ARG(QString, of(1, "id").toString())); run(450);
     check(Virtual::rumbles == 2, "identify rumbles twice");
     // The Controllers plugin has to know them by the same names
     SdlPads plugin; std::vector<Pad> theirs;
-    check(plugin.open(true), "the plugin's half opens"); plugin.read(theirs);
+    check(plugin.open(), "the plugin's half opens"); plugin.read(theirs);
     std::set<std::string> a, b;
     for (const Pad &p : theirs) a.insert(p.key);
     for (const auto &p : pads()) b.insert(p.toMap()["id"].toString().toStdString());

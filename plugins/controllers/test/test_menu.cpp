@@ -80,7 +80,7 @@ int main() {
   for (const char *look : {"Desktop", "Gamepad UI"}) {
     const std::string name = std::string(PICTURES) + (*look == 'D' ? "/screen-desktop" : "/screen-tv");
     Virtual one("DualSense", 0x054c, 0x0ce6), two("Xbox", 0x045e, 0x028e);
-    Plugin pads(reinterpret_cast<const M7PadSourceV2 *>(get("controller-source/1")), {{"steam", "false"}});
+    Plugin pads(reinterpret_cast<const M7PadSourceV2 *>(get("controller-source/1")));
     Screen screen(reinterpret_cast<const M7DrawMediaV1 *>(get("video-draw/1")));
     auto chord = [&](Virtual &v, int down) { for (int b : {SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER}) v.button(b, down); };
     auto quiet = [&] { bool q = true; for (int i = 0; i < 2; ++i) { const M7PadV1 &s = pads.out[i].state; q &= !s.buttons && !s.lt && !s.rt && !s.lx && !s.ly && !s.rx && !s.ry; } return q; };
@@ -111,6 +111,16 @@ int main() {
     check(window.key(4) == 0 && window.send(M7_MOUSE_MOVE, 0, 0, 5, 5) == 0, "keys and the mouse stay in the menu");
     window.key(41); screen.settle();
     check(!screen.shown() && window.key(4) == M7_DESKTOP_DEFAULT, "Escape closes it, and keys are the game's again");
+    // Guide only reaches the game from the menu
+    one.button(SDL_CONTROLLER_BUTTON_GUIDE, 1); pads.poll();
+    check(quiet(), "the Guide button stays on this PC");
+    one.button(SDL_CONTROLLER_BUTTON_GUIDE, 0); pads.poll();
+    chord(one, 1); pads.poll(); chord(one, 0); pads.poll();
+    for (int i = 0; i < 3; ++i) tap(one, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+    tap(one, SDL_CONTROLLER_BUTTON_A);
+    check(pads.out[0].state.buttons == GUIDE, "Press Guide Button sends it");
+    SDL_Delay(320); window.send(M7_FOCUSED_POLL, 0); pads.poll(); screen.settle();
+    check(quiet() && !screen.shown(), "and lets it go");
     // Gamepad mouse mode, from the menu
     chord(one, 1); pads.poll(); chord(one, 0); pads.poll();
     tap(one, SDL_CONTROLLER_BUTTON_DPAD_DOWN); tap(one, SDL_CONTROLLER_BUTTON_DPAD_DOWN); tap(one, SDL_CONTROLLER_BUTTON_A);

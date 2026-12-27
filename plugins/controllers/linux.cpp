@@ -1,7 +1,6 @@
 // The controller half for Linux, in place of Tsuki's controller input. That is
 // the only way in there, and it means going by Tsuki's name and without settings:
-// one player each, in the order of the Gamepad UI's Controllers page. The Steam
-// Controller (2026) is left to Steam, which is always running on SteamOS.
+// one player each, in the order of the Gamepad UI's Controllers page.
 #define SDL_MAIN_HANDLED
 #include "source.h"
 

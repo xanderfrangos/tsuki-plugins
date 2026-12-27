@@ -1,7 +1,7 @@
-// Three plugins in one library: several controllers at once with the Steam
-// Controller (2026), and the two halves of the in-stream menu, which keeps
-// button presses from the game while it is open. Everything runs on Tsuki's
-// viewer thread, except the Steam Controller driver's reading.
+// Three plugins in one library: several controllers at once, in the order of the
+// Gamepad UI's Controllers page, and the two halves of the in-stream menu, which
+// keeps button presses from the game while it is open. Everything runs on Tsuki's
+// viewer thread, except the menu's painting.
 #define SDL_MAIN_HANDLED
 #define NOMINMAX
 #ifdef _WIN32

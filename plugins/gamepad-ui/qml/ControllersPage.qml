@@ -5,7 +5,6 @@ import QtQuick
 FocusScope {
     id: page
     required property var helper
-    required property var rules // what the Controllers plugin is set to
     readonly property var pads: helper?.controllers || []
     readonly property alias view: list
     property int column: 0
@@ -37,9 +36,7 @@ FocusScope {
     Label {
         id: about
         x: 24; width: parent.width - 48; y: 8
-        text: (page.rules.players === "All play as player one" ? qsTr("All controllers play as player one.") :
-               page.rules.order === "First to press a button" ? qsTr("The first controller to press a button in a stream becomes player one.") :
-               qsTr("Controllers are passed to the PC in this order.")) + " " + qsTr("Press a button on a controller to find its row.")
+        text: qsTr("Controllers are passed to the PC in this order.") + " " + qsTr("Press a button on a controller to find its row.")
         font.pixelSize: 21; color: Theme.secondary; wrapMode: Text.Wrap
     }
     Label {
@@ -93,7 +90,7 @@ FocusScope {
             Row {
                 x: 62; anchors.verticalCenter: parent.verticalCenter
                 width: controls.x - x - 24; spacing: 24
-                opacity: row.pad.enabled && !row.pad.leftOut ? 1 : 0.55
+                opacity: row.pad.enabled ? 1 : 0.55
                 Rectangle {
                     width: 72; height: 72; radius: 36
                     color: row.pad.player ? Theme.accent : Theme.raised
@@ -109,7 +106,7 @@ FocusScope {
                         Battery { id: charge; anchors.verticalCenter: parent.verticalCenter; level: row.pad.battery ?? -1 }
                         Label {
                             width: parent.width - (charge.visible ? 40 : 0); font.pixelSize: 21; color: Theme.secondary
-                            text: [row.pad.enabled ? "" : qsTr("Not passed to the PC"), row.pad.leftOut ? qsTr("Left out in Settings") : "", page.battery(row.pad.battery), row.pad.details || ""].filter(part => part).join(" · ")
+                            text: [row.pad.enabled ? "" : qsTr("Not passed to the PC"), page.battery(row.pad.battery), row.pad.details || ""].filter(part => part).join(" · ")
                         }
                     }
                 }

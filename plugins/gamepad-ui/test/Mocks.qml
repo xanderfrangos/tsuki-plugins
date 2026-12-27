@@ -95,10 +95,9 @@ Item {
         property bool active: false
         property bool released: false
         property bool readsControllers: true
-        property var rules: ({})
         property var controllers: [
-            {id: "a", name: "DualSense Wireless Controller", family: "playstation", details: "Bluetooth · VID 054C · PID 0CE6", enabled: true, leftOut: false, player: 1, canMoveUp: false, canMoveDown: true, canIdentify: true, battery: 1},
-            {id: "b", name: "Xbox Wireless Controller", family: "xbox", details: "USB · VID 045E · PID 0B12", enabled: true, leftOut: false, player: 2, canMoveUp: true, canMoveDown: false, canIdentify: false, battery: 4}]
+            {id: "a", name: "DualSense Wireless Controller", family: "playstation", details: "Bluetooth · VID 054C · PID 0CE6", enabled: true, player: 1, canMoveUp: false, canMoveDown: true, canIdentify: true, battery: 1},
+            {id: "b", name: "Xbox Wireless Controller", family: "xbox", details: "USB · VID 045E · PID 0B12", enabled: true, player: 2, canMoveUp: true, canMoveDown: false, canIdentify: false, battery: 4}]
         property var files: ({})
         property var told: null
         property var wants: ({})

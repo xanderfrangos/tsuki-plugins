@@ -28,8 +28,8 @@ Tsuki has two separate display paths on Linux, so they get a column each:
 | --- | --- | --- | --- | --- |
 | Timestamp Pacing | `video-pacing` | Built | Built, for X11 and Game Mode | Built, for X11 and Game Mode |
 | Audio buffer, fades, output choice | `audio-output` | Built | Built | Built |
-| Steam Controller 2026 | `controller-source` | Built, not tried with a real one | Yes | Yes |
-| Multiple controllers, order, disable, stick merge | `controller-source` | Built | Built | Built |
+| Steam Controller 2026 | `controller-source` | Built, then removed | Yes | Yes |
+| Multiple controllers, order, disable | `controller-source` | Built | Built | Built |
 | FSR1, MAKO, Lanczos | `video-filter` + `video-draw` | Built | Likely, needs OpenGL versions | No |
 | LS1 | `video-filter` + `video-draw` | Built | Hard, its shaders must be translated first | No |
 | Bicubic, Mitchell | `video-filter` + `video-draw` | Built | Likely, needs OpenGL versions | No |
@@ -63,16 +63,16 @@ Tsuki has two separate display paths on Linux, so they get a column each:
 - Our code decodes and plays in the same place. The decoding half has to be removed.
 
 ### Steam Controller 2026
+- Our plugin had this until 2026-12-27. It was taken out because only the Controllers page was wanted. The code is in the git history.
 - The extended controller plugin supports the raw reports, touch, motion, battery and haptics it needs. Tsuki lists direct Steam Controller support as unfinished.
 - The core, link and protocol files do not depend on Qt or SDL. Only the host layer needs rewriting.
 - The plugin replaces Tsuki's controller input, so it must also handle ordinary controllers. Touchpad, gyro and trigger rumble work through a plugin. DualSense adaptive triggers, light bar, speaker and detailed haptics don't, because Tsuki sends those straight to the built-in input. Nonary may prefer it as part of that module.
 - This code came from jlobue10 through Nonary's fork, so check whether that port is already planned.
 
-### Controller order, disable and stick merge
+### Controller order and disable
 - Tsuki's built-in input only sends one controller. A plugin can send up to 16.
 - Extra controllers get buttons, sticks, triggers and battery. Tsuki only passes rumble, touch and gyro for the first one.
-- That makes multiple controllers the larger gain, with order, disable and stick merge added on top.
-- This should be the same plugin as the Steam Controller, because only one can run.
+- That makes multiple controllers the larger gain, with order and disable added on top. Stick merge was built too, and taken out again.
 - The settings types cannot show a live controller list. Reordering and Identify need a custom launcher page.
 
 ### Performance graphs and stream info
@@ -164,7 +164,7 @@ No port is needed for:
 
 ## What's left
 
-1. **Try the plugins in live streams.** That is the one thing the tests can't do. HDR screens, long sessions, and a real Steam Controller and DualSense matter most.
+1. **Try the plugins in live streams.** That is the one thing the tests can't do. HDR screens, long sessions, and a real DualSense matter most.
 2. **Try Timestamp Pacing and the Audio Buffer on SteamOS,** in a stream in Game Mode, with VRR and without.
 3. **Ask Nonary** about Intra Refresh, adding drawing plugins to the AppImage, ending the game from a menu, and passing DualSense features to controller plugins.
 

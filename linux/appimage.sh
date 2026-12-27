@@ -13,13 +13,6 @@ to=squashfs-root/usr/bin/core-plugins
 [ -d "$to" ] || { echo "This is not an AppImage of Tsuki"; exit 1; }
 cp "$build"/drawing/core.*.so "$to/"
 cp "$root"/plugins/graphs/*.json "$root"/plugins/controllers/*.json "$root"/plugins/scaler/*.json "$to/"
-# The Steam Controller (2026) is left to Steam, which is always running on SteamOS
-python3 - "$to/controller-source.xanderfrangos.pads.json" <<'PY'
-import json, sys
-page = json.load(open(sys.argv[1], encoding="utf-8"))
-page["settings"] = [s for s in page["settings"] if not s["key"].startswith("steam")]
-json.dump(page, open(sys.argv[1], "w", encoding="utf-8"), indent=2, ensure_ascii=False)
-PY
 chmod 644 "$to"/*xanderfrangos*
 # Everything they need has to be there already, or be something that AppImages leave to the system
 for file in "$to"/core.*xanderfrangos*.so; do

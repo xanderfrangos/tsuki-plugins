@@ -35,8 +35,6 @@ Three of these take the place of a part of Tsuki, which has a cost:
 | Timestamp Pacing | Tsuki's timing for VRR and frame pacing while it is on. Turned off, Tsuki's works as before | `--without-pacing` |
 | Audio Buffer | Nothing known | `--without-audio` |
 
-The Steam Controller (2026) is left to Steam.
-
 ## Graphs, in-stream menu and scaler
 
 These add something to Tsuki instead of taking the place of a part, and Tsuki only takes additions from inside its package. `appimage.sh` puts them into a copy of the AppImage:

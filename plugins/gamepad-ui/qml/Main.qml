@@ -68,7 +68,6 @@ Window {
     Loader { id: nativeHalf; source: "Native.qml" }
     Binding { target: app.helper; property: "active"; value: app.visible && app.active; when: !!app.helper }
     Binding { target: app.helper; property: "released"; value: app.playing; when: !!app.helper }
-    Binding { target: app.helper; property: "rules"; value: store.values(app.pads); when: !!app.helper }
     Connections {
         target: app.helper
         function onPressed(family, button, again) { const key = app.padKey(family, button); if (key) app.helper.send(app, key, again); }
@@ -647,7 +646,7 @@ Window {
                 objectName: "controllersPage"
                 visible: app.route === "controllers"
                 x: scene.side - 24; width: parent.width - 2 * x; height: parent.height
-                helper: app.helper; rules: store.values(app.pads)
+                helper: app.helper
                 onLeftTop: top.enter()
             }
 

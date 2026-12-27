@@ -45,8 +45,6 @@ Settings for one PC or one game are in the X menu.
 
 If it doesn't load, the launcher still works with a simpler backdrop, but without the Controllers page, repeating and settings per game. It has to be built with the Qt version Tsuki uses.
 
-The Steam Controller (2026) works in streams, but isn't in the Controllers list yet.
-
 ## How it is built
 
 `build.ps1` packs `qml/` into one file with Qt's `rcc`, together with Tsuki's launcher sources from `..\Tsuki\ui\windows`, and builds the helper with Visual Studio's compiler. It needs Qt 6, set with `build.ps1 -Qt <folder>`. Without Qt this plugin is skipped.

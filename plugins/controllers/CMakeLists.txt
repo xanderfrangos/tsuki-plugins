@@ -1,23 +1,14 @@
 set(id core.controller-source.xanderfrangos.pads)
-set(fork "${CMAKE_CURRENT_SOURCE_DIR}/fork")
-set(steam "${fork}/app/streaming/input/steamcontroller")
-set(driver "${steam}/steamcontrollerattributes.cpp" "${steam}/steamcontrollercore.cpp" "${steam}/steamcontrollerlink.cpp")
 
-plugin(controllers ${id} "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp" ${overlay_sources} ${driver} "${steam}/steamcontrollersdl.cpp")
-target_include_directories(${id} PRIVATE shim "${fork}/common-c" "${steam}" ${SDL2_INCLUDE_DIRS} ${overlay_includes})
+plugin(controllers ${id} "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp" ${overlay_sources})
+target_include_directories(${id} PRIVATE ${SDL2_INCLUDE_DIRS} ${overlay_includes})
 target_link_libraries(${id} PRIVATE ${SDL2_LIBRARY_DIRS}/libSDL2.dll.a ${overlay_libraries} shell32)
-
-# The fork's tests, unchanged
-add_executable(stick-merge-test "${fork}/tests/input/tst_gamepadstickmerge.cpp")
-add_executable(steam-controller-test "${fork}/tests/steamcontroller/tst_steamcontroller.cpp" ${driver} "${steam}/steamcontrollerhost.cpp")
-target_compile_definitions(steam-controller-test PRIVATE MOONLIGHT_STEAMCONTROLLER_TEST)
-target_include_directories(steam-controller-test PRIVATE "${fork}/tests/steamcontroller/support" "${fork}/common-c")
 
 # The rules for players, then the finished plugin with SDL's virtual controllers
 add_executable(players-test test/test_players.cpp)
 target_include_directories(players-test PRIVATE "${CMAKE_SOURCE_DIR}/common" "${TSUKI}/sdk/client/include")
-add_executable(controllers-test test/test_controllers.cpp ${driver} "${steam}/steamcontrollersdl.cpp")
-target_include_directories(controllers-test PRIVATE shim . "${CMAKE_SOURCE_DIR}/common" "${TSUKI}/sdk/client/include" "${fork}/common-c" "${steam}" ${SDL2_INCLUDE_DIRS})
+add_executable(controllers-test test/test_controllers.cpp)
+target_include_directories(controllers-test PRIVATE . "${CMAKE_SOURCE_DIR}/common" "${TSUKI}/sdk/client/include" ${SDL2_INCLUDE_DIRS})
 target_compile_definitions(controllers-test PRIVATE PLUGIN="$<TARGET_FILE:${id}>")
 target_link_libraries(controllers-test PRIVATE ${SDL2_LIBRARY_DIRS}/libSDL2.dll.a)
 add_dependencies(controllers-test ${id})
@@ -41,7 +32,7 @@ foreach(name menu-card menu-pages menu)
   target_compile_definitions(${name}-test PRIVATE PLUGIN="$<TARGET_FILE:${id}>" PICTURES="${CMAKE_SOURCE_DIR}/build/pictures")
   target_link_libraries(${name}-test PRIVATE ${SDL2_LIBRARY_DIRS}/libSDL2.dll.a ${overlay_libraries} gdiplus shell32)
 endforeach()
-foreach(name stick-merge steam-controller players controllers menu-card menu-pages menu)
+foreach(name players controllers menu-card menu-pages menu)
   target_link_options(${name}-test PRIVATE -static)
   set(arguments)
   if(name MATCHES "^menu") # as Tsuki starts a stream

@@ -32,9 +32,9 @@ struct Virtual {
 
 struct Plugin {
   const M7PadSourceV2 *t; void *p; M7ControllerV1 out[16];
-  Plugin(const M7PadSourceV2 *table, std::vector<M7SettingV1> settings) : t(table) {
-    settings.push_back({nullptr, nullptr});
-    M7OpenV1 info{}; info.size = sizeof(info); info.settings = settings.data();
+  explicit Plugin(const M7PadSourceV2 *table) : t(table) {
+    M7SettingV1 none{};
+    M7OpenV1 info{}; info.size = sizeof(info); info.settings = &none;
     p = t->controller.base.open(&info);
   }
   ~Plugin() { if (p) t->controller.base.close(p); }

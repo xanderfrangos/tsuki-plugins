@@ -14,16 +14,12 @@ struct Rates { uint16_t hz[2] = {0, 0}; }; // how often the game wants accelerat
 
 class SdlPads {
 public:
-  bool open(bool ignoreSteam) {
+  bool open() {
     // Keep reading while the window isn't focused. Tsuki decides what reaches the game.
     hint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     // PlayStation controllers over Bluetooth only send touch and motion after these.
     hint(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE, "1");
     hint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1");
-    if (ignoreSteam) { // the Steam Controller driver opens these itself
-      const char *now = SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES);
-      hint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, ((now && *now ? std::string(now) + "," : std::string()) + "0x28de/0x1302,0x28de/0x1303,0x28de/0x1304").c_str());
-    }
     started = SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0;
     return started;
   }
@@ -153,7 +149,7 @@ private:
   void add(SDL_GameController *h, SDL_JoystickID id) {
     std::unique_ptr<Controller> c(new Controller);
     c->handle = h; c->id = id;
-    c->pad.device = uint32_t(id) * 2 + 1; // odd here, even for Steam Controllers
+    c->pad.device = uint32_t(id) + 1;
     c->pad.family = family(h);
     const char *name = SDL_GameControllerName(h);
     c->pad.name = name ? name : "Controller";
