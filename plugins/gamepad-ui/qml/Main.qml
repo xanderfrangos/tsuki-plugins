@@ -82,7 +82,7 @@ Window {
     // PCs
     ListModel { id: pcs }
     Tsuki.GameList { id: library }
-    StreamOptions { id: options; refreshRates: app.launcherPreferences.refreshRates || []; smoothsFrames: !!store.page(settingRows.repair)?.settings.some(s => s.key === "enabled") }
+    StreamOptions { id: options; refreshRates: app.launcherPreferences.refreshRates || []; paces: settingRows.paces; smoothsFrames: !!store.page(settingRows.repair)?.settings.some(s => s.key === "enabled") }
     property bool swapPad: false // of the selected PC
     readonly property alias scopes: levels
     Scopes {

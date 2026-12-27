@@ -26,7 +26,7 @@ Tsuki has two separate display paths on Linux, so they get a column each:
 
 | Fork feature | Plugin type | Windows | Linux 8-bit | Linux PyroWave |
 | --- | --- | --- | --- | --- |
-| Timestamp Pacing | `video-pacing`, on Linux `video-repair` | Built | Built, for X11 and Game Mode | Built, for X11 and Game Mode |
+| Timestamp Pacing | `video-pacing` | Built | Built, for X11 and Game Mode | Built, for X11 and Game Mode |
 | Audio buffer, fades, output choice | `audio-output` | Built | Built | Built |
 | Steam Controller 2026 | `controller-source` | Built, not tried with a real one | Yes | Yes |
 | Multiple controllers, order, disable, stick merge | `controller-source` | Built | Built | Built |
@@ -53,7 +53,7 @@ On Linux 8-bit, the `video-repair` plugin type takes the place of `video-draw`.
   - It can run alongside Tsuki's pacing plugin by declaring that it supports `core.vrr`. Then it only picks the frame times, and Tsuki's stats and graphs keep working.
   - With V-Sync off, Tsuki only asks a pacing plugin when VRR is on. With VRR off, frames are shown as soon as they are ready.
   - Holding a frame also delays decoding the next one, because Tsuki does both on one thread. The plugin has to subtract that wait.
-  - On Linux, Tsuki only starts pacing on Wayland, and Steam's Game Mode uses X11. The `video-repair` type for FSR Frame Smoothing is asked for a time in every mode, so the Linux version takes that part's place.
+  - On Linux, Tsuki now also starts pacing under X11, which Steam's Game Mode uses. An AppImage can't load extra pacing plugins, so the Linux version takes the place of `core.vrr` and runs the original behind it.
   - Tsuki owns the window and V-Sync, so the late-frame V-Sync changes cannot move with it. Reading Gamescope's state and the screen's refreshes can, and does.
   - Under X11 nobody tells a plugin when a frame was really shown, so the fork's late-frame correction on Gamescope can't move either.
   - Repeated frames can be detected. `modeled_lead_us` is zero when the host reports no latency, which is all the check needs.

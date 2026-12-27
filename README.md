@@ -42,7 +42,7 @@ You need:
 - Lossless Scaling in the default Steam folder, for LS1
 - For Linux, the packages in [linux/README.md](linux/README.md#build)
 
-Last tested with Tsuki `96b5b3e`, Streaming SDK `62170b4` and the fork at `3d9f1f65`. Tsuki's plugin rules are new and may change.
+Last tested with Tsuki `81bab9d`, Streaming SDK `14ae1e0` and the fork at `3d9f1f65`. Tsuki's plugin rules are new and may change.
 
 ## Linux
 

@@ -26,7 +26,7 @@ $target = 'x86_64-unknown-linux-gnu'
 & $Python -B "$parts\pack-input.py" "$parts\input.bin" --controller "$parts\controllers.so"
 if ($LASTEXITCODE) { throw 'Could not pack the controller input' }
 foreach ($one in @('core.launcher-ui', 'launcher-ui/1', 'launcher.rcc'), @('client.input', 'client-input/1', 'input.bin'),
-    @('client.frame-repair', 'video-repair/1', 'timestamp.so'), @('client.audio', 'audio-output/1', 'audio.so')) {
+    @('client.vrr', 'video-pacing/1', 'timestamp.so'), @('client.audio', 'audio-output/1', 'audio.so')) {
     & $Python -B "$parts\publish.py" "$package\feed\$($one[0])" $Key "$parts\$($one[2])" $one[0] $one[1] $target $version
     if ($LASTEXITCODE) { throw "Could not sign $($one[0])" }
 }

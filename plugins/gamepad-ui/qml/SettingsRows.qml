@@ -35,11 +35,8 @@ QtObject {
     readonly property string pacingGraphs: "core.session-hooks.xanderfrangos.graphs"
     readonly property string menu: "core.video-draw.xanderfrangos.moonlight-menu"
     readonly property string repair: "core.video-repair.fsr3"
-    // On Linux these two share a part of Tsuki, which "enabled" turns on for either
-    readonly property bool shares: store.own.some(p => p.takes === repair)
-    readonly property bool smooths: store.value(repair, "enabled") === true && !(shares && store.value(timestamp, "pacing"))
-    readonly property bool paces: shares ? store.value(repair, "enabled") === true && store.value(timestamp, "pacing") : store.value(timestamp, "pacing") === true
-    function takeTurns(which, on) { store.set(timestamp, "pacing", on && which === timestamp); store.set(repair, "enabled", on); }
+    // Timestamp Pacing in the place of a part of Tsuki. StreamOptions then turns on frame pacing for it
+    readonly property bool paces: store.own.some(p => p.id === timestamp) && store.value(timestamp, "pacing") === true
 
     function open(to) {
         scope = to; note = "";
@@ -100,7 +97,7 @@ QtObject {
             flag("hdr", qsTr("HDR"), qsTr("Needs HDR on the game PC and on this display."), {off: f.codec && f.codec !== "h264" ? "" : qsTr("Needs HEVC, AV1 or PyroWave")}),
             flag("fullColor", qsTr("Full color (YUV 4:4:4)"), qsTr("Sharper colored text. Good for desktops, not worth it for fast games."), {off: f.codec ? "" : qsTr("Needs a chosen codec")}),
             flag("grayscale", qsTr("Grayscale"), ""),
-            ...(linux ? [] : [pick("decoder", qsTr("Video decoder"), qsTr("Whether the graphics card or the processor decodes the video."), [["auto", qsTr("Automatic")], ["software", qsTr("Software")], ["hardware", qsTr("Hardware")]])]),
+            pick("decoder", qsTr("Video decoder"), qsTr("Whether the graphics card or the processor decodes the video."), [["auto", qsTr("Automatic")], ["software", qsTr("Software")], ["hardware", qsTr("Hardware")]]),
             ...(pyro ? [number("pace", qsTr("PyroWave packet speed"), qsTr("How fast packets are sent, not the picture's bitrate."), 0, 9999, 50, v => v ? qsTr("%1 Mbps").arg(v) : qsTr("Automatic"), {title: qsTr("Packet speed in Mbps")})] : []),
             ...(pyro && scope.kind !== "game" && app?.canCalibrate ? [action("calibrate", qsTr("Calibrate PyroWave"), qsTr("Tests the network and this PC's graphics card, and picks settings from that."), () => app.calibrate(scope), {off: f.decoder === "software" ? qsTr("Needs the graphics card") : ""})] : [])
         ];
@@ -115,7 +112,7 @@ QtObject {
                 {off: adaptive ? f.vrr ? qsTr("Borderless with VRR") : qsTr("Borderless with Ultra Low Latency") : ""}),
             flag("vsync", qsTr("V-Sync"), qsTr("Prevents tearing. Turning it off can reduce delay.")),
             flag("ultraLowLatency", qsTr("Ultra Low Latency"), qsTr("Keeps only one frame waiting for the display."), {off: f.vsync ? "" : qsTr("Needs V-Sync")}),
-            flag("pacing", qsTr("Frame pacing"), qsTr("Spreads frames evenly on a display with a fixed refresh rate."), {off: f.vrr ? qsTr("Not used with VRR") : f.vsync ? "" : qsTr("Needs V-Sync")}),
+            flag("pacing", qsTr("Frame pacing"), qsTr("Spreads frames evenly on a display with a fixed refresh rate."), {off: f.vrr ? qsTr("Not used with VRR") : !f.vsync ? qsTr("Needs V-Sync") : paces && !f.ultraLowLatency ? qsTr("Timestamp Pacing does this") : ""}),
             flag("vrr", qsTr("VRR"), qsTr("Variable refresh rate, for G-SYNC and FreeSync displays. The highest frame rate moves a little below the display's."))
         ];
         if (f.vrr) rows.push(
@@ -127,9 +124,7 @@ QtObject {
             number("vrrHistory", qsTr("History"), qsTr("How much recent timing counts."), 10, 300, 10, v => qsTr("%1 seconds").arg(v), {title: qsTr("History in seconds")}),
             number("vrrTolerance", qsTr("Tolerance"), qsTr("How far off a frame may be before it counts as uneven."), 250, 2000, 250, v => fixed(v / 1000, 2) + " ms", {unit: 1000, title: qsTr("Tolerance in milliseconds")}),
             flag("vrrSmooth", qsTr("Smooth VRR timing"), qsTr("Evens out small changes in the game PC's frame timing. Can add a little delay.")));
-        if (all && shares) rows.push(Object.assign(plugin(repair, null, ["enabled"])[0], {label: qsTr("FSR Frame Smoothing"), value: smooths, text: onOff(smooths), set: v => takeTurns(repair, v),
-            help: qsTr("Evens out microstuttering by moving frames that arrive early or late. Adds up to a frame of delay. Takes the place of Timestamp Pacing.")}));
-        else if (all && store.page(repair)?.settings.some(s => s.key === "enabled"))
+        if (all && store.page(repair)?.settings.some(s => s.key === "enabled"))
             rows.push(...plugin(repair, {enabled: {label: qsTr("FSR Frame Smoothing"), help: linux ? qsTr("Evens out microstuttering by moving frames that arrive early or late. Adds up to a frame of delay.") : qsTr("Evens out microstuttering by moving frames that arrive early or late. Needs VRR and adds up to a frame of delay. Can't be used with upscalers and picture effects.")}}, ["enabled"]));
         for (const row of rows) if (!row.help.includes(again) && !row.plugin) row.help += " " + again;
         return rows;
@@ -151,11 +146,6 @@ QtObject {
     }
     // Only its switch while a plugin is off
     function switched(id, key, always) { const rows = plugin(id); return store.value(id, key) ? rows : rows.filter(row => row.key === id + "/" + key || (always || []).some(k => row.key === id + "/" + k)); }
-    function pacing() {
-        const rows = plugin(timestamp);
-        Object.assign(rows[0], {value: paces, text: onOff(paces), set: v => takeTurns(timestamp, v)});
-        return paces ? rows : rows.slice(0, 1);
-    }
     function scaling() {
         if (!store.page(scaler)) return [];
         const both = store.page(frames) ? [scaler, frames] : [scaler], on = both.every(id => store.value(id, "enabled")), value = key => store.value(scaler, key);
@@ -174,7 +164,7 @@ QtObject {
         section(qsTr("Video"), video());
         section(qsTr("Display and timing"), display());
         if (all) {
-            section(qsTr("Timestamp pacing"), shares ? pacing() : switched(timestamp, "pacing", ["vrr_vsync_off"]));
+            section(qsTr("Timestamp pacing"), switched(timestamp, "pacing", ["vrr_vsync_off"]));
             section(qsTr("Scaling and picture"), scaling());
         }
         section(qsTr("Audio"), [

@@ -12,7 +12,8 @@ bash install.sh ~/Applications/Tsuki.AppImage
 
 It prints the launch options to set for Tsuki in Steam. Without them, Tsuki starts with its normal launcher.
 
-- **Update:** run it again with a newer package.
+- **Needs a recent Tsuki.** It was tested with `81bab9d`. The script stops if the AppImage is too old.
+- **Update:** run it again with a newer package. If you had Timestamp Pacing on in a package from before 27 December 2026, turn off *FSR Frame Smoothing* afterwards. The two used to share a switch, so it would come on.
 - **Remove:** `bash install.sh --remove`, then clear the launch options.
 - **After a Tsuki update:** nothing to do. If the Gamepad UI no longer starts, clear the launch options and build a new package.
 
@@ -31,7 +32,7 @@ Three of these take the place of a part of Tsuki, which has a cost:
 | Part | What you lose | Leave it out with |
 | --- | --- | --- |
 | Controller input | DualSense adaptive triggers, light bar, speaker and detailed haptics | `--without-controllers`, which also hides the Controllers page |
-| Timestamp Pacing | FSR Frame Smoothing while it is on. Turned off, Tsuki's works as before | `--without-pacing` |
+| Timestamp Pacing | Tsuki's timing for VRR and frame pacing while it is on. Turned off, Tsuki's works as before | `--without-pacing` |
 | Audio Buffer | Nothing known | `--without-audio` |
 
 The Steam Controller (2026) is left to Steam.

@@ -1,7 +1,8 @@
 // Plays Tsuki's part on Linux, in made-up time: one thread that decodes, asks for
-// a time, waits and hands over, by the rules in Tsuki's smoothing.rs and
+// a time, waits and hands over, by the rules in Tsuki's x11_pacing.h and
 // wayland_pacing.rs, in front of a simple Gamescope. It compares Timestamp Pacing
-// with handing over every frame at once, which is what Tsuki does under X11.
+// with handing over every frame at once, which is what Tsuki does under X11
+// without VRR and frame pacing. fake_vrr.cpp is Tsuki's own pacing behind it.
 //   timestamp-linux-test                    the checks
 //   timestamp-linux-test FPS capture.csv    scores for a recorded session
 #define TEST_DISPLAY "test/fake_display.h"
@@ -11,6 +12,8 @@
 #include <sys/stat.h>
 #include "capture.h"
 #include "check.h"
+#include "fake_vrr.h"
+#include "streaming/video/ffmpeg-renderers/pacer/vrr/scheduledlead.h"
 #define CHECK(what) check(what, "line " LINE(__LINE__) ": " #what)
 #define LINE(n) LINE2(n)
 #define LINE2(n) #n
@@ -19,14 +22,19 @@ static bool replaces = false; // OpenGL without V-Sync: the newest frame wins
 struct Result { double uneven = 0, wrong = 0, delayMs = 0, bufferMs = 0; uint64_t furthestUs = 0; int asked = 0, frames = 0, buffers = 0; };
 constexpr uint64_t LatchUs = 4000, DrawUs = 900; // Gamescope starts its picture this long before a refresh
 
+static int32_t always[6] = {1, 1000, 9950, 120, 500, 1}, never[6] = {}; // Tsuki's VRR settings
+static Policy *begin(const M7PacingV1 *part, int fps) {
+  // As Tsuki does it: VRR when it is on there, and otherwise V-Sync with frame pacing. The rate is in whole hertz.
+  const int hz = int(std::lround(1e6 / display.periodUs));
+  const bool vrr = display.vrr || replaces;
+  return part->open(fps, hz, vrr && fps < hz, 0, !replaces, vrr ? 0 : M7_FIXED_PACING, vrr ? always : never);
+}
+
 static Result play(const std::vector<Frame> &frames, int fps, bool ours, void (*during)(size_t) = nullptr) {
-  M7RepairOpenV1 info{};
-  info.base.size = sizeof info; info.base.flags = replaces ? 0 : M7_REPAIR_VULKAN_FSR; info.base.fps = uint32_t(fps);
-  const M7RepairMediaV1 *part = reinterpret_cast<const M7RepairMediaV1 *>(m7_get_media_v1());
-  void *stream = ours ? part->base.open(&info.base) : nullptr;
-  if (ours && replaces) static_cast<Stream *>(stream)->vsync = false;
+  const M7PacingV1 *part = m7_get_pacing_v1();
+  Policy *stream = ours ? begin(part, fps) : nullptr;
   Result out;
-  uint64_t freeUs = 0, handoffUs = 0, holdFromUs = 0, holdUntilUs = 0, previousUs = 0;
+  uint64_t freeUs = 0;
   double shownLast = -1, before = 0, prior = 0, period = display.periodUs;
   int64_t spanBefore = 0;
   uint32_t rtp = 0, number = 0;
@@ -39,29 +47,16 @@ static Result play(const std::vector<Frame> &frames, int fps, bool ours, void (*
     M7FrameMeta m{};
     m.tags[0] = f.number; m.tags[1] = f.rtp; m.tags[2] = 1;
     m.receive_us = f.receive; m.reassembled_us = f.assembled; m.decode_submit_us = startUs; m.modeled_lead_us = f.lead;
-    // Tsuki rounds the display's rate to whole hertz
-    M7VulkanRepairScheduleV1 schedule{};
-    schedule.base.decoded_us = nowUs; schedule.base.refresh_us = uint32_t(1000000 / std::lround(1e6 / display.periodUs));
-    uint64_t earliest = 0;
-    M7AdaptiveRepairFrameV1 r{};
-    M7RepairFrameV1 &base = r.base.base.wayland.base;
-    base.size = sizeof(M7GpuRepairFrameV1); base.epoch = 1; base.id = i + 1; base.frame = &m; base.previous_target_us = previousUs; base.now_us = nowUs; base.schedule = &schedule.base;
-    r.base.gpu_draw_us = i > 2 ? DrawUs : 0; r.base.handoff_us = handoffUs; r.base.earliest_us = &earliest;
-    const uint64_t from = std::max(holdFromUs, f.assembled), until = std::min(holdUntilUs, startUs);
-    r.base.overlap_us = until > from ? until - from : 0;
-    uint32_t phase = 0;
-    if (ours) CHECK(part->repair(stream, &base, &phase) == 0);
-    CHECK(phase == 0 && schedule.fraction == 0);
-    const uint64_t leadUs = std::min<uint64_t>(schedule.base.refresh_us / 5, 1600), wanted = schedule.base.target_us;
-    CHECK(!wanted || (wanted > nowUs && wanted - nowUs <= 25000 && schedule.base.source_period_us)); // Tsuki would ignore it
-    const uint64_t target = wanted > nowUs && wanted - nowUs <= 25000 ? wanted : 0;
+    int latched = 0;
+    const uint64_t wanted = ours ? part->plan(stream, &m, nowUs, nowUs, &latched) : 0;
+    if (ours) part->prepared(stream, nowUs, nowUs);
+    CHECK(wanted <= nowUs + M7_VRR_QUEUE_HORIZON_US); // Tsuki would ignore it
+    const uint64_t leadUs = 1600, target = wanted > nowUs ? wanted : 0;
     out.asked += target != 0;
     out.furthestUs = std::max(out.furthestUs, target ? target - nowUs : 0);
     uint64_t submitUs = nowUs + 150;
-    if (target && target - leadUs > submitUs) { submitUs = target - leadUs + 60; holdFromUs = nowUs; holdUntilUs = target - leadUs; }
-    else holdFromUs = holdUntilUs = 0;
-    handoffUs = std::max(submitUs, target);
-    previousUs = target;
+    if (target && target - leadUs > submitUs) submitUs = target - leadUs + 60;
+    if (ours) part->commit(stream, i + 1, submitUs, 1, latched, std::max(submitUs, target));
     const double readyUs = double(std::max(submitUs, nowUs + DrawUs));
     double shown;
     if (display.vrr || display.tearing) shown = std::max(readyUs + 1500, before + (display.vrr ? display.periodUs : 0));
@@ -93,8 +88,8 @@ static Result play(const std::vector<Frame> &frames, int fps, bool ours, void (*
   }
   if (ours) {
     for (const auto &f : published.recent) if (f.flags & TS_PACED) { out.bufferMs += f.buffer_us / 1000.; ++out.buffers; }
-    CHECK(published.count + 1 >= frames.size()); // it learned about every one but the last
-    part->base.close(stream);
+    CHECK(published.count == frames.size());
+    part->close(stream);
   }
   out.frames = int(frames.size());
   out.uneven *= 100. / std::max(1, pairs); out.wrong *= 100. / std::max(1, pairs); out.delayMs /= std::max(1, scored); out.bufferMs /= std::max(1, out.buffers);
@@ -128,9 +123,14 @@ int main(int argc, char **argv) {
   CHECK(getcwd(here, sizeof here) != nullptr);
   setenv("XDG_DATA_HOME", (std::string(here) + "/data").c_str(), 1);
   settings(R"({"core.vrr.xanderfrangos.timestamp": {"pacing": true, "smoothing": "Light", "target": 990, "min_buffer_ms": 2, "max_buffer_ms": 16, "vsync_margin_us": 2000}})");
-  const M7MediaV1 *part = m7_get_media_v1();
-  CHECK(!std::strcmp(part->id, "core.video-repair.fsr3") && !std::strcmp(part->contract, "video-repair/1") && part->size == sizeof(M7RepairMediaV1) && part->reset);
-  CHECK((part->capabilities & M7_REPAIR_VULKAN_FSR) && !(part->capabilities & M7_REPAIR_DEADLINE_SWAP));
+  const M7PacingV1 *part = m7_get_pacing_v1();
+  CHECK(part && m7_pacing_compatible(part) && part != vrr);
+  if (!part) return finish("Timestamp Pacing on Linux");
+  void *lib = dlopen("core.vrr.so", RTLD_NOW | RTLD_NOLOAD);
+  const auto theirs = lib ? reinterpret_cast<FakeVrr *(*)()>(dlsym(lib, "fake_vrr")) : nullptr;
+  CHECK(theirs != nullptr);
+  if (!theirs) return finish("Timestamp Pacing on Linux");
+  FakeVrr &behind = *theirs();
   const auto compare = [](const char *what, const std::vector<Frame> &frames, int fps) {
     const Result plain = play(frames, fps, false), ours = play(frames, fps, true);
     std::printf("%-34s uneven %6.2f%% -> %5.2f%%   off source %6.2f%% -> %5.2f%%   delay %5.1f -> %5.1f ms\n", what, plain.uneven, ours.uneven, plain.wrong, ours.wrong, plain.delayMs, ours.delayMs);
@@ -154,7 +154,7 @@ int main(int argc, char **argv) {
     std::snprintf(what, sizeof what, "%d FPS at %.2f Hz", fps, hz);
     const auto [plain, ours] = compare(what, steady(fps, 60, 1500), fps);
     CHECK(ours.uneven <= plain.uneven * 0.8 + 0.2); // see the README for what fixed rates can and can't do here
-    CHECK(ours.furthestUs <= 25000);
+    CHECK(ours.furthestUs <= FurthestUs);
     // At the screen's own rate a queue builds up either way, and there is nothing to hold
     if (hz > fps * 1.2) CHECK(ours.asked > ours.frames / 2); else CHECK(ours.delayMs < plain.delayMs + 0.1);
     CHECK(ours.delayMs < plain.delayMs + 1e3 / hz + 8);
@@ -194,17 +194,52 @@ int main(int argc, char **argv) {
   screen(120, true);
   play(steady(60, 20, 1500), 60, true, [](size_t i) { if (i == 600) CHECK(tsuki_live_v1()->set(tsuki_live_v1()->self, "max_buffer_ms", "4") == 1); });
   {
-    // An older Tsuki sends less. Then there is nothing to answer with
-    M7RepairOpenV1 info{};
-    info.base.size = sizeof info; info.base.fps = 60;
-    void *s = part->open(&info.base);
-    M7RepairFrameV1 old{};
-    old.size = offsetof(M7RepairFrameV1, schedule);
-    uint32_t phase = 0;
-    CHECK(reinterpret_cast<const M7RepairMediaV1 *>(part)->repair(s, &old, &phase) == 0);
-    part->reset(s);
-    part->close(s);
-    CHECK(!tsuki_timestamp_stats_v2()->open);
+    // Tsuki's own pacing takes part in everything, and only its time is replaced
+    screen(120, true);
+    behind = {};
+    CHECK(m7_configure_pacing_v1(nullptr) == 0 && behind.configured == 1);
+    Policy *p = begin(part, 60);
+    CHECK(behind.open == 1 && published.open && published.possible);
+    M7FrameMeta m{};
+    int latched = 0;
+    M7TimingProposalV1 moved{sizeof moved, M7_TIMING_RECONSTRUCTED, 0, 0, 0};
+    uint64_t now = 5000000, ahead = 0;
+    for (uint32_t i = 1; i <= 200; ++i) {
+      now += 16667;
+      m.tags[0] = i; m.tags[1] = i * 1500; m.tags[2] = 1; m.receive_us = now - 3000; m.reassembled_us = now - 2500; m.decode_submit_us = now - 2000; m.modeled_lead_us = 4000;
+      moved.intended_rtp = m.tags[1];
+      const uint64_t at = i % 2 ? part->plan(p, &m, now, now, &latched) : part->plan_with_proposal(p, &m, now, now, &latched, &moved);
+      ahead += at != now + 1000;
+      part->prepared(p, now, now + 300);
+      part->commit(p, i, std::max(at - LeadUs, now + 300), 1, latched, at);
+    }
+    CHECK(ahead > 190 && behind.planned == 200 && behind.proposed == 100 && behind.prepared == 200 && behind.committed == 200);
+    CHECK(behind.scheduledUs > now && behind.submittedUs == behind.scheduledUs - LeadUs);
+    CHECK(published.recent[(published.count - 1) % 64].drawing_us == 300);
+    part->commit(p, 201, now, 0, 0, now); // not shown
+    CHECK(behind.committed == 201 && published.count == 200);
+    M7PolicyStats stats{};
+    char text[128] = "";
+    part->snapshot(p, now, &stats, text, sizeof text);
+    CHECK(!std::strncmp(text, "Timestamp pacing:", 17) && part->points(p, now, nullptr, 0) == 7);
+    part->reset(p);
+    CHECK(behind.reset == 1);
+    // Turned off from the menu, Tsuki's own times count
+    CHECK(tsuki_live_v1()->set(tsuki_live_v1()->self, "pacing", "false") == 1);
+    CHECK(part->plan(p, &m, now, now, &latched) == now + 1000 && !published.active);
+    part->snapshot(p, now, &stats, text, sizeof text);
+    CHECK(!std::strcmp(text, "theirs"));
+    part->close(p);
+    CHECK(behind.open == 0 && !published.open && !ours);
+    // With Ultra Low Latency alone it stays out of the way
+    p = part->open(60, 120, 0, 0, 1, 0, never);
+    CHECK(published.open && !published.possible && part->plan(p, &m, now, now, &latched) == now + 1000);
+    part->close(p);
+    // Tsuki finds these by name in this library
+    const auto find = [](const char *name) { return dlsym(RTLD_DEFAULT, name); };
+    const auto playout = reinterpret_cast<uint64_t (*)(uint64_t, uint64_t, uint64_t)>(find("m7_vrr_playout_v1"));
+    const auto deadline = reinterpret_cast<uint64_t (*)(uint64_t)>(find("m7_vrr_deadline_v1")), missing = reinterpret_cast<uint64_t (*)(uint64_t)>(find("m7_vrr_playout_v4"));
+    CHECK(playout && playout(1, 2, 3) == 123 && deadline && deadline(4) == 5 && missing && missing(9) == 0);
   }
   return finish("Timestamp Pacing on Linux");
 }

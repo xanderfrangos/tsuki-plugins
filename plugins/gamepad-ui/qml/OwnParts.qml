@@ -7,9 +7,9 @@ import QtQuick
 // has no switch: Tsuki would be silent without this part. install.sh can leave it out.
 QtObject {
     readonly property var pages: [
-        {id: "core.vrr.xanderfrangos.timestamp", takes: "core.video-repair.fsr3", name: "Timestamp Pacing (xanderfrangos)", contract: "video-repair/1", settings: [
+        {id: "core.vrr.xanderfrangos.timestamp", takes: "core.vrr", name: "Timestamp Pacing (xanderfrangos)", contract: "video-pacing/1", settings: [
             {key: "pacing", kind: "boolean", label: qsTr("Use Timestamp Pacing"), default: false,
-                help: qsTr("Shows each frame at the time the game PC captured it. Works best with VRR. Takes the place of FSR Frame Smoothing.")},
+                help: qsTr("Shows each frame at the time the game PC captured it. Works best with VRR. Needs VRR or V-Sync, and takes the place of Tsuki's timing for them.")},
             {key: "smoothing", kind: "choice", label: qsTr("Smoothing"), choices: ["Off", "Light", "Standard"], default: "Light",
                 help: qsTr("Follows the game's rhythm instead of every small error in the game PC's timing. Standard is slightly steadier for a locked frame rate, but slower to follow one that changes.")},
             {key: "target", kind: "integer", label: qsTr("Frames ready on time (per 1000)"), min: 900, max: 999, default: 990, help: qsTr("Higher values show fewer late frames but add delay.")},

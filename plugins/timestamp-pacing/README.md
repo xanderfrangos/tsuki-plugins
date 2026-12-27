@@ -38,7 +38,9 @@ Replays of two of the fork's recorded sessions give the same picture for VRR: 12
 
 ## Linux and SteamOS
 
-Tsuki only starts pacing plugins under Wayland, and Steam's Game Mode runs games under X11. So on Linux this takes the place of the part for FSR Frame Smoothing, which Tsuki asks for a time in every mode. Turn it on in the Gamepad UI. See [linux/README.md](../../linux/README.md) for installing.
+On Linux it takes the place of Tsuki's pacing (`core.vrr`) and runs that behind it, like on Windows. It is made for X11, which Steam's Game Mode uses for games, but hasn't been tried on a real device yet. Turn it on in the Gamepad UI. See [linux/README.md](../../linux/README.md) for installing.
+
+Tsuki only asks for a time with VRR, or with V-Sync and frame pacing. The Gamepad UI turns on frame pacing for you. With VRR and V-Sync both off, or with Ultra Low Latency and no VRR, this does nothing. FSR Frame Smoothing can be on at the same time.
 
 It follows Steam's performance settings during the stream, as the fork does:
 
@@ -50,17 +52,17 @@ It follows Steam's performance settings during the stream, as the fork does:
 
 Under Wayland it does nothing, because Tsuki's own pacing runs there.
 
-Simulated on Gamescope, with made-up network and drawing times. "Uneven" is as above, next to Tsuki without frame smoothing.
+Simulated on Gamescope, with made-up network and drawing times. "Uneven" is as above, next to Tsuki without VRR, frame pacing and frame smoothing.
 
 | | Uneven, Tsuki | Uneven, plugin | Delay, Tsuki | Delay, plugin |
 |---|---|---|---|---|
-| 90 FPS, VRR | 41.9% | 1.0% | 2.5 ms | 8.2 ms |
-| 90 FPS, Allow Tearing | 43.9% | 1.0% | 2.4 ms | 8.2 ms |
+| 90 FPS, VRR | 41.9% | 0.7% | 2.5 ms | 8.7 ms |
+| 90 FPS, Allow Tearing | 43.9% | 0.7% | 2.4 ms | 8.7 ms |
 | 30 FPS on 90 Hz | 73.4% | 0.2% | 10.4 ms | 15.6 ms |
-| 60 FPS on 120 Hz | 15.2% | 11.0% | 8.0 ms | 10.3 ms |
+| 60 FPS on 120 Hz | 15.2% | 10.2% | 8.0 ms | 10.8 ms |
 | 90 FPS on 90 Hz | 0.1% | 0.1% | 26.0 ms | 26.0 ms |
-| Steam Deck recording, 60 FPS, 120 Hz with VRR | 18.2% | 1.1% | 2.4 ms | 7.4 ms |
-| Steam Deck recording, 60 FPS, 120 Hz | 12.0% | 9.9% | 9.0 ms | 11.0 ms |
+| Steam Deck recording, 60 FPS, 120 Hz with VRR | 18.2% | 1.0% | 2.4 ms | 7.9 ms |
+| Steam Deck recording, 60 FPS, 120 Hz | 12.0% | 9.8% | 9.0 ms | 11.3 ms |
 
 **Use VRR if the screen has it.** That is where this helps most. At a fixed refresh rate close to the frame rate, frames queue up in Gamescope with or without it. Streaming a few FPS below the refresh rate avoids that.
 

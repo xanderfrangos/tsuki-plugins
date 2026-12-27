@@ -9,6 +9,7 @@ Item {
     id: options
     required property var refreshRates
     property bool smoothsFrames: false // FSR Frame Smoothing is installed
+    property bool paces: false // our Timestamp Pacing is on, on Linux
     readonly property bool linux: Qt.platform.os === "linux"
     property string codec: ""
     property bool hdr: false
@@ -97,10 +98,8 @@ Item {
     function args(id, resume) {
         const list = [id, resume ? "--resume" : "--launch",
             "--mode=" + mode.streamWidth + "x" + mode.streamHeight + "x" + mode.fps, "--bitrate=" + rate.value];
-        if (linux) {
-            list.push(show.sdlPresentation, "--vrr=" + vrr.request);
-            if (smoothsFrames) list.push("--repair-tolerance-us=" + (vrr.active ? vrr.values[4] : 500));
-        } else list.push("--presentation=" + show.request, "--decoder=" + plain.decoder, "--vrr=" + vrr.request);
+        list.push(...videoArgs());
+        if (linux && smoothsFrames) list.push("--repair-tolerance-us=" + (vrr.active ? vrr.values[4] : 500));
         if (show.requestUltraLowLatency) list.push("--ultra-low-latency");
         if (rate.pyro && plain.pace) list.push("--packet-pace=" + plain.pace);
         list.push("--desktop=" + input.desktop, "--pad=" + input.pad);
@@ -115,8 +114,13 @@ Item {
         if (plain.overlay) list.push("--overlay");
         return list;
     }
+    function videoArgs() {
+        // Without VRR, Tsuki on Linux only asks Timestamp Pacing for a time with frame pacing
+        const asks = paces && show.vsync && !show.requestUltraLowLatency && !vrr.active;
+        const shown = !linux ? "--presentation=" + show.request : asks ? show.sdlPresentation.replace(/0$/, "1") : show.sdlPresentation;
+        return [shown, "--vrr=" + vrr.request, "--decoder=" + plain.decoder];
+    }
     function demoArgs() { // Tsuki's test clip
-        return (linux ? [show.sdlPresentation, "--vrr=" + vrr.request] : ["--presentation=" + show.request, "--vrr=" + vrr.request, "--decoder=" + plain.decoder])
-            .concat(show.requestUltraLowLatency ? ["--ultra-low-latency"] : [], plain.stats ? ["--stats"] : []);
+        return videoArgs().concat(show.requestUltraLowLatency ? ["--ultra-low-latency"] : [], plain.stats ? ["--stats"] : []);
     }
 }

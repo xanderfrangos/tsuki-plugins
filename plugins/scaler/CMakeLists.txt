@@ -16,13 +16,13 @@ get_filename_component(tools "${CMAKE_C_COMPILER}" DIRECTORY)
 pkg_check_modules(SWSCALE REQUIRED libswscale libavutil)
 add_custom_command(OUTPUT "${made}/harness.c"
   COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test/make_harness.py"
-    "${TSUKI}/client/native/tests/dxgi_draw.c" "${made}/harness.c" "${CMAKE_CURRENT_SOURCE_DIR}/test/test_main.c"
-  DEPENDS test/make_harness.py test/test_main.c "${TSUKI}/client/native/tests/dxgi_draw.c" VERBATIM)
+    "${TSUKI}/sdk/runtime/native/tests/dxgi_draw.c" "${made}/harness.c" "${CMAKE_CURRENT_SOURCE_DIR}/test/test_main.c"
+  DEPENDS test/make_harness.py test/test_main.c "${TSUKI}/sdk/runtime/native/tests/dxgi_draw.c" VERBATIM)
 add_executable(scaler-test "${made}/harness.c")
 set_target_properties(scaler-test PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
 target_compile_options(scaler-test PRIVATE -w)
 target_compile_definitions(scaler-test PRIVATE M7_SESSION_HOOKS)
-target_include_directories(scaler-test PRIVATE ${TSUKI}/sdk/client/include ${TSUKI}/client/native ${SDL2_INCLUDE_DIRS} ${SWSCALE_INCLUDE_DIRS})
+target_include_directories(scaler-test PRIVATE test ${TSUKI}/sdk/client/include ${TSUKI}/sdk/runtime/native ${SDL2_INCLUDE_DIRS} ${SWSCALE_INCLUDE_DIRS})
 target_link_libraries(scaler-test PRIVATE ${SWSCALE_LDFLAGS} d3d11 d3dcompiler dxguid dwrite gdi32 user32)
 foreach(part colour up10 up8 up444 down effects hdr life live)
   add_test(NAME scaler-${part} COMMAND scaler-test $<TARGET_FILE:${id}> ${part})

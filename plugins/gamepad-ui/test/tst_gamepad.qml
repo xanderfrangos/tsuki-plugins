@@ -459,27 +459,27 @@ TestCase {
     }
     // On Linux our plugins take the place of parts of Tsuki, which has no settings for them
     function test_own_parts() {
-        const time = "core.vrr.xanderfrangos.timestamp", sound = "core.audio-output.xanderfrangos.buffer", fsr = "core.video-repair.fsr3", made = backend.plugins;
+        const time = "core.vrr.xanderfrangos.timestamp", sound = "core.audio-output.xanderfrangos.buffer", fsr = "core.video-repair.fsr3", vrr = "core.vrr", made = backend.plugins;
         tryVerify(() => made.loaded);
         const others = ["timestamp-pacing/video-pacing.xanderfrangos.timestamp", "audio-buffer/audio-output.xanderfrangos.buffer"].map(made.read);
         const smoothing = {id: fsr, name: "FSR Frame Smoothing", contract: "video-repair/1", settings: [{key: "enabled", kind: "boolean", label: "Enable", help: "", default: false, choices: []}], config: {enabled: true}, overridden: [], revision: "0".repeat(64), invalid: false};
         made.settingsPages = [smoothing];
-        made.providers = [{id: fsr, name: "FSR", contract: "video-repair/1", version: "0.3.22", packaged: true}, {id: "core.opus-sdl", name: "Opus", contract: "audio-output/1", version: "7.0.0-dev.0", packaged: false}];
+        made.providers = [{id: vrr, name: "VRR", contract: "video-pacing/1", version: "1.9.7", packaged: true}, {id: fsr, name: "FSR", contract: "video-repair/1", version: "0.3.22", packaged: true}, {id: "core.opus-sdl", name: "Opus", contract: "audio-output/1", version: "7.0.0-dev.0", packaged: false}];
         win.plugins.linux = true;
         const files = hands().files, store = win.plugins;
         win.openSettings();
         const at = key => item("settingsPage").rows.find(row => row.key === key);
         verify(!store.page(time) && !store.page(sound), "Tsuki's parts are in place");
         verify(at(fsr + "/enabled").value);
-        made.providers = made.providers.map(p => Object.assign({}, p, {version: "100.20261225.120000", packaged: true}));
+        made.providers = made.providers.map(p => p.id === fsr ? p : Object.assign({}, p, {version: "100.20261225.120000", packaged: true}));
         verify(store.page(time) && store.page(sound));
-        // One part for two things: turning one on turns the other off
-        verify(at(fsr + "/enabled").value && !at(time + "/pacing").value && !at(time + "/smoothing"), "what was on stays on");
+        verify(!at(time + "/pacing").value && !at(time + "/smoothing") && !at("pacing").off);
         row(time + "/pacing"); pad("south");
         settled();
-        verify(!at(fsr + "/enabled").value && at(time + "/pacing").value && at(time + "/smoothing"));
+        verify(at(time + "/pacing").value && at(time + "/smoothing"));
+        verify(at(fsr + "/enabled").value, "both can be on");
+        verify(at("pacing").off, "Timestamp Pacing does that");
         compare(JSON.stringify(files.settings), JSON.stringify({[time]: {pacing: true}}));
-        verify(store.value(fsr, "enabled"), "Tsuki only loads the part while this is on");
         row(time + "/smoothing"); pad("right");
         row(time + "/target"); pad("left");
         row(sound + "/buffer"); pad("right", "right");
@@ -488,10 +488,10 @@ TestCase {
         compare(files.settings[time].target, undefined, "a default isn't kept");
         row(fsr + "/enabled"); pad("south");
         settled();
-        verify(at(fsr + "/enabled").value && !at(time + "/pacing").value && files.settings[time].smoothing === "Standard");
-        pad("south");
+        verify(!at(fsr + "/enabled").value && at(time + "/pacing").value);
+        row(time + "/pacing"); pad("south");
         settled();
-        verify(!at(fsr + "/enabled").value && !at(time + "/pacing").value && !store.value(fsr, "enabled"));
+        verify(!at(time + "/pacing").value && !at(time + "/smoothing") && files.settings[time].smoothing === "Standard");
         files.settings = {[time]: {smoothing: "Off"}, other: {kept: 1}}; // changed by a stream
         store.set(time, "target", 950);
         compare(JSON.stringify(files.settings), JSON.stringify({[time]: {smoothing: "Off", target: 950}, other: {kept: 1}}), "keeps what something else changed");
@@ -506,6 +506,26 @@ TestCase {
                 if (s.kind === "choice" && s.key !== "backend") compare(s.choices.join(), o.choices.join());
             }
         }
+    }
+    // Tsuki on Linux only asks for a time with VRR, or with V-Sync and frame pacing. On Windows that stays the user's choice
+    function test_pacing_is_asked_for_data() {
+        return [
+            {tag: "off", on: false, profile: {}, ends: ",1,0"}, {tag: "on", on: true, profile: {}, ends: Qt.platform.os === "linux" ? ",1,1" : ",1,0"},
+            {tag: "without V-Sync", on: true, profile: {vsync: false}, ends: ",0,0"},
+            {tag: "Ultra Low Latency", on: true, profile: {ultraLowLatency: true}, ends: ",1,0"},
+            {tag: "VRR", on: true, profile: {}, vrr: "1,1000,9950,120,500,1", ends: ",1,0"}
+        ];
+    }
+    function test_pacing_is_asked_for(data) {
+        const time = "core.vrr.xanderfrangos.timestamp";
+        backend.profiles = {"192.0.2.10": data.profile}; backend.vrrSaved = data.vrr ? {"192.0.2.10": data.vrr} : {};
+        const files = hands().files;
+        backend.plugins.providers = [{id: "core.vrr", name: "VRR", contract: "video-pacing/1", version: "100.20261225.120000", packaged: true}];
+        files.settings = {[time]: {pacing: data.on}};
+        win.plugins.refresh();
+        open();
+        win.play("2");
+        verify(backend.lastArgs.find(one => one.startsWith("--presentation=")).endsWith(data.ends), backend.lastArgs.join(" "));
     }
     function settled() { tryVerify(() => !backend.plugins.busy && !win.plugins.asking && !win.plugins.queue.length && !win.plugins.waiting.length && !win.plugins.saving.length); wait(0); }
     function plugins() { win.go("plugins"); settled(); const page = item("pluginsPage"); verify(page.view.activeFocus); return page; }
@@ -834,7 +854,7 @@ TestCase {
         compare(backend.lastArgs.join(" "), theirs.backend.lastArgs.join(" "));
         verify(backend.lastArgs.length >= 10);
         const linux = Qt.platform.os === "linux";
-        compare(backend.lastArgs.some(one => one.startsWith("--decoder")), !linux, "an option that Tsuki refuses on Linux");
+        compare(backend.lastArgs.filter(one => one.startsWith("--decoder")).length, 1);
         compare(backend.lastArgs.some(one => one.startsWith("--repair-tolerance-us")), linux && !!data.smooth);
     }
 }

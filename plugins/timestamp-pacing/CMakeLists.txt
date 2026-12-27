@@ -8,6 +8,6 @@ target_link_options(tst_timestamppacing PRIVATE -static)
 add_test(NAME timestamp-policy COMMAND tst_timestamppacing)
 
 # Runs captures through Tsuki's own plugin loader, with and without this plugin.
-add_executable(timestamp-replay test/replay.cpp ${TSUKI}/client/native/pacing_loader.c)
-target_include_directories(timestamp-replay PRIVATE ${TSUKI}/sdk/client/include ${TSUKI}/client/native)
+add_executable(timestamp-replay test/replay.cpp ${TSUKI}/sdk/plugins/native/pacing_loader.c)
+target_include_directories(timestamp-replay PRIVATE ${TSUKI}/sdk/client/include ${TSUKI}/sdk/runtime/native)
 target_link_options(timestamp-replay PRIVATE -static -municode)
