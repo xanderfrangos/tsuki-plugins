@@ -1,36 +1,49 @@
 # Tsuki plugins
 
-Features from the `moonlight-qt-cui` fork, as plugins for [Tsuki](https://github.com/Nonary/Tsuki) on Windows and Linux. They are proofs of concept, mainly to look at when writing other plugins. They load in Tsuki, have settings there, and pass tests on a few PCs. None has been used in a live stream yet.
+Example plugins for [Tsuki](https://github.com/Nonary/Tsuki) on Windows and Linux, with features from the [`moonlight-qt-cui`](https://github.com/xanderfrangos/moonlight-qt-cui) fork. They are proofs of concept, meant as a reference for writing other plugins. They pass their tests, but none has been used in a live stream yet.
 
 | Plugin | Adds |
 | --- | --- |
-| [timestamp-pacing](plugins/timestamp-pacing/README.md) | Shows frames at the rhythm the host captured them |
-| [scaler](plugins/scaler/README.md) | FSR1, MAKO and LS1 upscaling, debanding, dithering |
-| [audio-buffer](plugins/audio-buffer/README.md) | Adjustable sound buffer with fades instead of clicks |
-| [controllers](plugins/controllers/README.md) | Several controllers, in the order of the Controllers page, and an in-stream menu |
-| [graphs](plugins/graphs/README.md) | Performance graphs over the stream, after the fork's |
-| [gamepad-ui](plugins/gamepad-ui/README.md) | A launcher for controllers and TVs |
+| [Timestamp Pacing](plugins/timestamp-pacing/README.md) | Shows frames at the rhythm the host captured them |
+| [Upscalers and Picture Effects](plugins/scaler/README.md) | FSR1, MAKO and LS1 upscaling, debanding, dithering |
+| [Audio Buffer](plugins/audio-buffer/README.md) | Adjustable sound buffer with fades instead of clicks |
+| [Controllers and In-Stream Menu](plugins/controllers/README.md) | Several controllers at once, and a menu over the stream |
+| [Performance Graphs](plugins/graphs/README.md) | Graphs over the stream |
+| [Gamepad UI](plugins/gamepad-ui/README.md) | A launcher for controllers and TVs |
 
-Each page lists the settings, results and known gaps.
+## Which plugin shows what
+
+| To do this | Tsuki has | Look at |
+| --- | --- | --- |
+| Choose when each frame is shown | `video-pacing/1` | [timestamp-pacing](plugins/timestamp-pacing/plugin.cpp) |
+| Build on another plugin instead of replacing it | `supports` | [timestamp-pacing](plugins/timestamp-pacing/video-pacing.xanderfrangos.timestamp.json) |
+| Get each decoded frame | `video-filter/1` | [scaler](plugins/scaler/plugin.cpp) |
+| Change the whole picture | `video-draw/1` with `effect` | [scaler](plugins/scaler/plugin.cpp) |
+| Draw text and shapes over the stream | `video-draw/1` with `layer` | [graphs](plugins/graphs/plugin.cpp), [common/overlay.h](common/overlay.h) |
+| Take keyboard, mouse and touch from the game | `desktop-input/1` with a `video-draw/1` layer | [controllers](plugins/controllers/plugin.cpp) |
+| Only watch for a shortcut | `desktop-input/1` with empty `claims` | [graphs](plugins/graphs/desktop-input.xanderfrangos.graphs.json) |
+| Read controllers and send rumble | `controller-source/1` | [controllers](plugins/controllers/source.h) |
+| Get the stream's numbers | `session-hooks/1` | [graphs](plugins/graphs/plugin.cpp) |
+| Ask Tsuki for extra network numbers | `client-protocol/1` | [graphs](plugins/graphs/core.client-protocol.xanderfrangos.graphs.json) |
+| Play the sound | `audio-output/1` | [audio-buffer](plugins/audio-buffer/plugin.cpp) |
+| Replace the launcher | `launcher-ui/1` | [gamepad-ui](plugins/gamepad-ui/qml/Main.qml) |
+| Put several plugins in one library | `library` | [controllers](plugins/controllers/video-draw.xanderfrangos.moonlight-menu.json), [graphs](plugins/graphs/session-hooks.xanderfrangos.graphs.json) |
+| Have settings on Tsuki's plugin page | `settings` | [audio-buffer](plugins/audio-buffer/audio-output.xanderfrangos.buffer.json) |
+| Change settings during a stream | Nothing yet, so this is ours | [common/live.h](common/live.h) |
+
+Tsuki's guides explain how these work: [core plugins](https://github.com/Nonary/Tsuki/blob/main/docs/core-plugins.md), [drawing](https://github.com/Nonary/Tsuki/blob/main/docs/draw-plugins.md) and [client protocol](https://github.com/Nonary/Tsuki/blob/main/docs/client-protocol.md). [AGENTS.md](AGENTS.md) has what they don't mention.
 
 ## Build
-
-Get the plugins with Tsuki's source, which they are built against:
 
 ```bash
 git clone --recurse-submodules https://github.com/xanderfrangos/tsuki-plugins.git
 cd tsuki-plugins
-```
-
-Then build and test:
-
-```bash
 cmake -S . -B build
 cmake --build build -j
 ctest --test-dir build -j4
 ```
 
-Each plugin ends up in `build/out`, laid out like the Tsuki folder it goes into.
+The plugins end up in `build/out`. What you need for this:
 
 **On Windows,** use the UCRT64 terminal of [MSYS2](https://www.msys2.org) with these packages:
 
@@ -38,17 +51,17 @@ Each plugin ends up in `build/out`, laid out like the Tsuki folder it goes into.
 pacman -S --needed mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,python,pkgconf,SDL2,ffmpeg}
 ```
 
-The Gamepad UI also needs Visual Studio 2022 or newer with the C++ tools, and Qt 6 for MSVC. Say where Qt is before the first `cmake`, or the Gamepad UI is left out: `export QTDIR=C:/Qt/6.11.1/msvc2022_64`
+For the Gamepad UI, also Visual Studio 2022 or newer with the C++ tools, and Qt 6 for MSVC. Say where Qt is before the first `cmake`: `export QTDIR=C:/Qt/6.11.1/msvc2022_64`
 
-**On Linux,** these are the packages on Debian and Ubuntu:
+**On Linux,** these packages on Debian or Ubuntu:
 
 ```bash
 sudo apt install g++ cmake pkg-config python3 libsdl2-dev libfreetype-dev libvulkan-dev libegl-dev libgl-dev glslang-tools spirv-tools spirv-cross
 ```
 
-The Gamepad UI also needs Qt 6 with Qt Quick (`qt6-base-dev`, `qt6-declarative-dev`), and is left out without it. The tests that end in `-vulkan` need a Vulkan driver and `vulkan-validationlayers`, and are skipped without them.
+For the Gamepad UI, also `qt6-base-dev` and `qt6-declarative-dev`. The Vulkan tests need a Vulkan driver and `vulkan-validationlayers`, and are skipped without them.
 
-On both, use the same Qt version as your Tsuki. To build against another Tsuki, add `-DTSUKI=<source folder>`.
+Qt has to be the version your Tsuki uses. Without Qt, the Gamepad UI is left out. To build against another Tsuki, add `-DTSUKI=<source folder>`.
 
 ## Install
 
@@ -75,12 +88,6 @@ To leave the Gamepad UI, rename `core-plugins/launcher-ui.json.tsuki` back to `l
 
 `.\test.ps1 C:\Tsuki` checks on Windows that each plugin loads, in a copy of your Tsuki.
 
-## Layout
+## License
 
-- `plugins`: one folder per plugin, with its code, settings and tests
-- `common`: code shared by the plugins
-- `external/Tsuki`: Tsuki's source, at the version the plugins were last tested with
-- `fork` folders: code from [moonlight-qt-cui](https://github.com/xanderfrangos/moonlight-qt-cui) that the plugins are built from
-- [AGENTS.md](AGENTS.md): what to know about Tsuki before changing a plugin
-
-The code uses GPLv3 code and shaders from the fork, so it is under the same license.
+[GPLv3](LICENSE), like the fork. The `fork` folders have its code and shaders, and each says where they came from. The fonts in `common/fonts` are under the Open Font License.

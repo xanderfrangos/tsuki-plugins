@@ -1,48 +1,30 @@
 # Performance Graphs
 
-18 performance graphs over a Tsuki stream: 17 of the fork's 26, and one for the frame queue. The others showed how the pacing and sound code work inside, or repeated another graph. `core.video-draw.xanderfrangos.graphs` draws them. `core.session-hooks.xanderfrangos.graphs`, `core.client-protocol.xanderfrangos.graphs` and `core.desktop-input.xanderfrangos.graphs` collect the numbers and watch for the stats shortcut.
-
-They show and hide together with Tsuki's stats: the stats setting, Ctrl+Alt+Shift+S, Select+L1+R1+X, or the in-stream menu. *Show with the stats* picks whether Tsuki's text appears with them.
-
-## What each graph needs
-
-| Graphs | Needs |
-| --- | --- |
-| Incoming and rendering frametime, frametime variation, bandwidth, network latency and its variance, both drop counts, host pacing, frame reassembly, decoding time, decoder queue depth | Nothing extra |
-| Host processing latency | A host that reports it |
-| Rendering time, frame queue | More exact with the Timestamp Pacing plugin |
-| Audio buffer, underruns/gaps | The Audio Buffer plugin |
-| Capture-to-Display latency | Measured if the host sends capture times, otherwise marked as estimated |
-
-A graph without numbers stays empty.
-
-## Names
-
-Graphs that show the same thing as one of Tsuki's text stats have the same name.
-
-- **Dropped by frame pacing** counts decoded frames that were never shown. Frames skipped before decoding aren't in any graph.
-- **Decoder queue depth** is how many frames wait to be decoded. **Frame queue** is how long a frame waits after that. Without the Timestamp Pacing plugin it includes copying the frame to the graphics card.
-- **Host pacing** covers the history and tolerance of Tsuki's VRR settings, or 20 seconds and 0.5 ms without VRR.
-- **Capture-to-Render**, **Capture-to-Present** or **Capture-to-Submit** depends on what could be measured: when the frame was shown, a refresh it was matched to, or when it was handed to Windows. With V-Sync and no VRR it says **Capture-to-Display** until there is a refresh to match.
-- **Bandwidth** includes error correction and other overhead. Tsuki's *Received video* is the number beside it.
+18 graphs over the stream, for frame times, network, decoding, latency and sound. They show and hide together with Tsuki's stats: Ctrl+Alt+Shift+S, Select+L1+R1+X, or our in-stream menu.
 
 ## Settings
 
-Which graphs, position, size, graph height, history, background opacity, and the stream summary at the top. The style matches the launcher Tsuki starts with: the fork's desktop look, or the fork's Gamepad UI look.
+Each graph can be turned on or off. You can also set the position, size, graph height, history and background, and whether Tsuki's text shows with them. The style follows the launcher Tsuki starts with.
 
-## How it works
+| Graphs | Need |
+| --- | --- |
+| Host processing latency | A host that reports it |
+| Rendering time, frame queue | Nothing, but they are more exact with our Timestamp Pacing |
+| Audio buffer, audio underruns | Our Audio Buffer |
+| Capture-to-Display latency | Nothing, but it is an estimate unless the host sends capture times |
 
-Tsuki reports frames, totals and the audio clock on a worker thread. The card is painted on a separate thread, about 2 ms each at 1440p, so a picture never waits for it.
-
-The host pacing score is Tsuki's code, from the Tsuki source that the plugins are built against.
+A graph without numbers stays empty.
 
 ## Known gaps
 
-- The summary names the graphics API, such as *D3D11*, where the fork names the decoder. Tsuki doesn't tell plugins which one is running.
-- Tsuki's text stats can't be restyled or moved.
+- **Dropped by frame pacing** only counts decoded frames. Frames skipped before decoding aren't in any graph.
+- The summary at the top names the graphics API, because Tsuki doesn't tell plugins which decoder is running.
+- Tsuki's text stats can be hidden, but not moved or restyled.
 
-## Tests
+## In the code
 
-`graphs` and `graphs-stats` feed fixed numbers in for every graph, check what comes out, and run the finished plugin on a made-up screen with each way to show the stats. Pictures go to `build/pictures`. `test/demo.ps1` plays Tsuki's demo clip with the graphs on, in the copy that `test.ps1` makes.
-
-**Not tested:** a stream. The demo clip only has numbers for a few of the graphs.
+- `plugin.cpp` has the three plugins in this library: one gets the stream's numbers, one shows the graphs, and one watches for the stats shortcut.
+- `core.client-protocol.xanderfrangos.graphs.json` asks Tsuki for extra numbers. It needs no code.
+- `measure.h` turns the numbers into graphs. `card.h` paints them, on a separate thread so that no frame waits for it.
+- `ctest --test-dir build -R graphs` tests every graph with fixed numbers. Pictures go to `build/pictures`.
+- `test\demo.ps1` plays Tsuki's demo clip with the graphs on, in the copy of Tsuki that `test.ps1` makes. The clip only has numbers for a few of them.
