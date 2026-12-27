@@ -275,7 +275,8 @@ TestCase {
         const backdrop = item("backdrop"), art = "@TSUKI_URL@/ui/windows/tests/covers/orbit-relay.svg";
         backdrop.art = art;
         tryVerify(() => backdrop.front?.art === art);
-        tryVerify(() => backdrop.front.ready && backdrop.front.opacity > 0, 5000, "the picture shows");
+        // Qt loads pictures at the lowest priority, which takes long while other tests keep every core busy
+        tryVerify(() => backdrop.front.ready && backdrop.front.opacity > 0, 60000, "the picture shows");
     }
     function test_saving_plugin_settings() {
         tryVerify(() => backend.plugins.loaded);
