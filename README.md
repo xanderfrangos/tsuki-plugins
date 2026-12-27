@@ -5,7 +5,7 @@ Features from the `moonlight-qt-cui` fork, as plugins for [Tsuki](https://github
 | Plugin | Adds |
 | --- | --- |
 | [timestamp-pacing](plugins/timestamp-pacing/README.md) | Shows frames at the rhythm the host captured them |
-| [scaler](plugins/scaler/README.md) | FSR1, MAKO and LS1 upscaling, better downscaling, debanding, dithering, grain |
+| [scaler](plugins/scaler/README.md) | FSR1, MAKO and LS1 upscaling, debanding, dithering |
 | [audio-buffer](plugins/audio-buffer/README.md) | Adjustable sound buffer with fades instead of clicks |
 | [controllers](plugins/controllers/README.md) | Several controllers, in the order of the Controllers page, and an in-stream menu |
 | [graphs](plugins/graphs/README.md) | The fork's 26 performance graphs over the stream, and one for the frame queue |

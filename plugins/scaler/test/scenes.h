@@ -88,12 +88,10 @@ static void flat(double u, double v, double *c) { (void)u; (void)v; grey(c, .5);
 static void black(double u, double v, double *c) { (void)u; (void)v; grey(c, 0); }
 static void white(double u, double v, double *c) { (void)u; (void)v; grey(c, 1); }
 static void split(double u, double v, double *c) { (void)v; grey(c, u < .5 ? .2 : .8); }
-static void stripes(double u, double v, double *c) { (void)v; grey(c, (int)(u * SW) & 1 ? .9 : .1); }
 static void ramp(double u, double v, double *c) { (void)v; grey(c, .25 + (int)(u * SW / 48) / 219.); } // one 8-bit step every 48 pixels
 
 static double mean(void) { double a = 0; for (size_t i = 0; i < (size_t)shown_w * shown_h; ++i) a += seen[i][1]; return a / (shown_w * shown_h); }
 static void range(float *lo, float *hi) { *lo = 2; *hi = -1; for (size_t i = 0; i < (size_t)shown_w * shown_h; ++i) for (int k = 0; k < 3; ++k) { *lo = fminf(*lo, seen[i][k]); *hi = fmaxf(*hi, seen[i][k]); } }
-static double wobble(void) { double a = 0, q = 0; int n = 0; for (int x = 8; x < (int)shown_w - 8; ++x, ++n) { double v = g(x, shown_h / 2); a += v; q += v * v; } a /= n; return sqrt(fmax(q / n - a * a, 0)); }
 static int longest_flat(void) { int best = 0, run = 1; for (int x = 81; x + 80 < (int)shown_w; ++x) { run = g(x, shown_h / 2) == g(x - 1, shown_h / 2) ? run + 1 : 1; if (run > best) best = run; } return best; }
 static double band_error(void) { // 16x16 averages against the smooth ramp the steps stand for
   double worst = 0;

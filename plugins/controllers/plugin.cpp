@@ -43,8 +43,8 @@ const M7MapperV1 *keys() {
 class Card {
 public:
   bool open(const M7OpenV1 *info) {
-    const char *look = m7_setting(info->settings, "look"), *keys = m7_setting(info->settings, "shortcut");
-    ink.reset(new Ink(tvLook(look)));
+    const char *keys = m7_setting(info->settings, "shortcut");
+    ink.reset(new Ink(gamepadLauncher()));
     overlay = overlay_open(info);
     if (!overlay || !ink->ok) return false;
     const auto is = [&](const char *v) { return keys && !std::strcmp(keys, v); };

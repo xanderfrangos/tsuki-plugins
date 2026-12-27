@@ -9,8 +9,8 @@
 #include "shaders_linux.h"
 
 // Every picture has its top row first
-enum Picture { PlaneY, PlaneU, PlaneV, BlueNoisePicture, OrderedPicture, Rgb, Middle, Across, Along, First, Second, Feature, Result, Pictures, Screen = Pictures };
-enum class Kind { R8, R16, R32F, RG32F, RGBA16, RGBA16F, RGBA32F, RGBA8, R8S };
+enum Picture { PlaneY, PlaneU, PlaneV, BlueNoisePicture, OrderedPicture, Rgb, Middle, First, Second, Feature, Result, Pictures, Screen = Pictures };
+enum class Kind { R8, R16, R32F, RGBA16, RGBA16F, RGBA8, R8S };
 enum { Slots = 5 }; // of constants: the shaders' b0 to b3, and LS1's
 struct PlaneSize { int width, height; };
 constexpr size_t KeptFrames = 8;

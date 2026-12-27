@@ -146,19 +146,6 @@ static void upright() {
     Session on(H264, 640, 360, 960, 540, {{"upscaler", up}, {"dithering", "Fast"}});
     check(on.play(coded(corner, 1)) == 1 && g(20, 20) > .85f && std::fabs(g(940, 20) - .6f) < .02f && g(20, 520) < .15f && g(940, 520) < .15f, "the right way up");
   }
-  Session on(H264, 640, 360, 480, 270, {{"downscaler", "Lanczos"}});
-  check(on.play(coded(corner, 1)) == 1 && g(20, 20) > .85f && std::fabs(g(460, 20) - .6f) < .02f && g(20, 250) < .15f, "the right way up when reduced");
-}
-static void reduce() {
-  static const struct { const char *name; double most; } filter[] = {{"Bicubic", .01}, {"Mitchell", .06}, {"Lanczos", .004}};
-  for (const Stream &one : streams({PYRO, H264})) for (const auto &k : filter) {
-    Session on(one, 1280, 720, 900, 506, {{"downscaler", k.name}});
-    std::printf("%s, %s\n", k.name, one.name);
-    check(on.play(coded(stripes, 1)) == 1, "draws"); within(wobble(), k.most, "720p to 506p, stripes that become a pattern");
-    check(on.play(coded(colours, 1)) == 1, "draws"); within(error(colours), .8, "smooth colours, error of 255");
-    compare(on, std::string(k.name) + std::to_string(one.fmt));
-    check((stateOf() & 7) == 2, "says that the picture is reduced");
-  }
 }
 static void effects() {
   for (const Stream &one : streams({PYRO, H264})) {
@@ -170,22 +157,15 @@ static void effects() {
       if (level[0] == 'M' || level[0] == 'S') within(band_error(), .5, "distance from a smooth ramp, steps");
       compare(on, std::string("deband-") + level[0] + std::to_string(one.fmt));
     }
-    static const struct { const char *name; int flat; } grain[] = {{"Light", 13}, {"Medium", 5}, {"Strong", 5}};
-    for (const auto &k : grain) {
-      Session on(one, 1280, 720, 1280, 720, {{"grain", k.name}});
-      std::printf("%s grain, %s\n", k.name, one.name);
-      float lo, hi;
-      const double level = one.ten ? (502 - 64) / 876. : (126 - 16) / 219.; // what the grey is after coding
-      check(on.play(coded(flat, 1)) == 1, "draws"); within(std::fabs(mean() - level) * top, .1, "average brightness moved, steps");
-      check(on.play(coded(black, 1)) == 1, "draws"); range(&lo, &hi); check(hi == 0, "black stays black");
-      check(on.play(coded(white, 1)) == 1, "draws"); range(&lo, &hi); check(lo == 1, "white stays white");
-      check(on.play(coded(ramp, 1)) == 1, "draws"); within(longest_flat(), one.ten ? k.flat : 48, "longest flat band, pixels");
-      compare(on, std::string("grain-") + k.name + std::to_string(one.fmt));
-    }
     Session on(one, 1280, 720, 1280, 720, {{"dithering", "Balanced"}, {"temporal", "true"}});
     const Yuv y = coded(colours, 1);
     check(on.play(y) == 1, "draws"); const std::vector<float> before = on.all;
     check(on.play(y) == 1 && before != on.all, "temporal dithering changes the pattern"); within(error(colours), .8, "smooth colours, error of 255");
+    float lo, hi;
+    const double level = one.ten ? (502 - 64) / 876. : (126 - 16) / 219.; // what the grey is after coding
+    check(on.play(coded(flat, 1)) == 1, "draws"); within(std::fabs(mean() - level) * top, .1, "average brightness moved, steps");
+    check(on.play(coded(black, 1)) == 1, "draws"); range(&lo, &hi); check(hi == 0, "black stays black");
+    check(on.play(coded(white, 1)) == 1, "draws"); range(&lo, &hi); check(lo == 1, "white stays white");
   }
 #ifndef _WIN32
   if (streams({PYRO}).empty()) return;
@@ -210,30 +190,17 @@ static void highRange() {
     check(on.play(coded(colours, 1)) == 1, "draws"); within(error(colours), .8, "smooth colours, error of 255");
   }
   { Session on(HEVC10, 640, 360, 1920, 1080, {{"upscaler", "LS1"}}); check(on.play(coded(flat, 1)) == 0, "LS1 leaves HDR to Tsuki"); }
-  static const char *filter[] = {"Bicubic", "Mitchell", "Lanczos"}, *grain[] = {"Light", "Medium", "Strong"};
-  for (int k = 0; k < 3; ++k) {
-    { Session on(PYRO_444, 1280, 720, 900, 506, {{"downscaler", filter[k]}});
-      std::printf("%s, HDR\n", filter[k]); check(on.play(coded(colours, 1)) == 1, "draws"); within(error(colours), .8, "smooth colours, error of 255");
-      compare(on, std::string("hdr-") + filter[k]); }
-    Session on(PYRO, 1280, 720, 1280, 720, {{"grain", grain[k]}});
-    float lo, hi;
-    std::printf("%s grain, HDR\n", grain[k]);
-    check(on.play(coded(flat, 1)) == 1, "draws"); within(std::fabs(mean() - (502 - 64) / 876.) * 1023, .15, "average brightness moved, steps");
-    compare(on, std::string("hdr-grain-") + grain[k]);
-    check(on.play(coded(black, 1)) == 1, "draws"); range(&lo, &hi); check(hi == 0, "black stays black");
-    check(on.play(coded(white, 1)) == 1, "draws"); range(&lo, &hi); check(lo == 1, "white stays white");
-  }
   hdr = 0;
 }
 // Settings that change during a stream give the picture of a stream that started with them.
 static void changes() {
-  static const char *key[] = {"upscaler", "downscaler", "dithering", "debanding", "grain", "fsr1_sharpness", "mako_sharpness", "ls1_sharpness"};
-  static const char *set[][8] = {
-    {"Off", "Off", "Off", "Off", "Off", "20", "80", "0"}, {"FSR1", "Off", "Off", "Off", "Off", "20", "80", "0"}, {"FSR1", "Off", "Off", "Off", "Off", "100", "80", "0"},
-    {"FSR1", "Off", "Balanced", "Off", "Off", "100", "80", "0"}, {"MAKO", "Off", "Balanced", "Off", "Off", "100", "80", "0"}, {"MAKO", "Off", "Off", "Off", "Off", "100", "10", "0"},
-    {"FSR1", "Off", "Fast", "Off", "Off", "0", "10", "0"}, {"Off", "Off", "Off", "Off", "Strong", "20", "80", "0"},
-    {"LS1", "Off", "Off", "Off", "Off", "20", "80", "0"}, {"LS1", "Off", "Off", "Off", "Off", "20", "80", "75"}, {"LS1", "Off", "Fast", "Off", "Off", "20", "80", "100"},
-    {"Off", "Bicubic", "Off", "Off", "Off", "20", "80", "0"}, {"Off", "Mitchell", "Off", "Off", "Off", "20", "80", "0"}, {"Off", "Lanczos", "Balanced", "Off", "Off", "20", "80", "0"}, {"Off", "Mitchell", "Off", "Off", "Strong", "20", "80", "0"}};
+  static const char *key[] = {"upscaler", "dithering", "debanding", "fsr1_sharpness", "mako_sharpness", "ls1_sharpness"};
+  static const char *set[][6] = {
+    {"Off", "Off", "Off", "20", "80", "0"}, {"FSR1", "Off", "Off", "20", "80", "0"}, {"FSR1", "Off", "Off", "100", "80", "0"},
+    {"FSR1", "Balanced", "Off", "100", "80", "0"}, {"MAKO", "Balanced", "Off", "100", "80", "0"}, {"MAKO", "Off", "Off", "100", "10", "0"},
+    {"FSR1", "Fast", "Off", "0", "10", "0"}, {"Off", "Fast", "Off", "20", "80", "0"},
+    {"LS1", "Off", "Off", "20", "80", "0"}, {"LS1", "Off", "Off", "20", "80", "75"}, {"LS1", "Fast", "Off", "20", "80", "100"},
+    {"Off", "Off", "Off", "20", "80", "0"}, {"Off", "Fast", "Off", "20", "80", "0"}, {"Off", "Balanced", "Off", "20", "80", "0"}, {"Off", "Off", "Off", "20", "80", "0"}};
   const Stream one = streams({HEVC10, H264})[0];
   char text[64];
   check(settingsOf->get(settingsOf->self, key[0], text, 64) == -1 && !stateOf(), "no settings without a stream");
@@ -242,7 +209,7 @@ static void changes() {
     std::vector<std::vector<float>> fresh;
     std::vector<int> ran;
     Yuv y;
-    const auto all = [&](int k) { Set v; for (int i = 0; i < 8; ++i) v.push_back({key[i], set[k][i]}); return v; };
+    const auto all = [&](int k) { Set v; for (int i = 0; i < 6; ++i) v.push_back({key[i], set[k][i]}); return v; };
     for (int k = from; k < to; ++k) {
       Session on(one, 640, 360, w, h, all(k));
       if (!y.size) y = coded(art, 4);
@@ -252,7 +219,7 @@ static void changes() {
     on.play(y);
     for (int round = 0; round < 2; ++round) for (int k = from; k < to; ++k) {
       int changed = 0;
-      for (int i = 0; i < 8; ++i) { settingsOf->get(settingsOf->self, key[i], text, 64); changed += std::strcmp(text, set[k][i]) != 0; check(settingsOf->set(settingsOf->self, key[i], set[k][i]) == 1, "takes the change"); }
+      for (int i = 0; i < 6; ++i) { settingsOf->get(settingsOf->self, key[i], text, 64); changed += std::strcmp(text, set[k][i]) != 0; check(settingsOf->set(settingsOf->self, key[i], set[k][i]) == 1, "takes the change"); }
       if (changed) check(api->redraw(on.draws, 0) == 1, "asks for a new picture");
       const int did = on.play(y);
       check(did == ran[size_t(k - from)] && !api->redraw(on.draws, 0) && (did != 1 || on.all == fresh[size_t(k - from)]), "the same picture as a stream that starts that way");
@@ -284,7 +251,7 @@ static void cost() {
     {"FSR1 540p to 800p", 960, 540, 1280, 800, {{"upscaler", "FSR1"}}}, {"FSR1 1080p to 1440p", 1920, 1080, 2560, 1440, {{"upscaler", "FSR1"}}},
     {"FSR1 1440p to 4K", 2560, 1440, 3840, 2160, {{"upscaler", "FSR1"}}}, {"MAKO 1440p to 4K", 2560, 1440, 3840, 2160, {{"upscaler", "MAKO"}}},
     {"LS1 540p to 800p", 960, 540, 1280, 800, {{"upscaler", "LS1"}}}, {"LS1 1080p to 1440p", 1920, 1080, 2560, 1440, {{"upscaler", "LS1"}}}, {"LS1 1440p to 4K", 2560, 1440, 3840, 2160, {{"upscaler", "LS1"}}},
-    {"Lanczos 1080p to 800p", 1920, 1080, 1280, 720, {{"downscaler", "Lanczos"}}}, {"Grain 800p", 1280, 800, 1280, 800, {{"grain", "Medium"}}}, {"Nothing to do, 1080p", 1920, 1080, 1920, 1080, {}}};
+    {"Deband 800p", 1280, 800, 1280, 800, {{"debanding", "Medium"}, {"dithering", "Fast"}}}, {"Nothing to do, 1080p", 1920, 1080, 1920, 1080, {}}};
   std::printf("%-24s %8s %8s %8s   (median ms of 40, %s)\n", "", "copy", "draw", "GPU done", streams({PYRO, H264})[0].name);
   for (const auto &one : all) {
     Session on(streams({PYRO, H264})[0], one.w, one.h, one.ow, one.oh, one.set);
@@ -330,6 +297,6 @@ int main(int count, char **arguments) {
     check(((stateOf() & 8) != 0) == ls1, "the menu knows whether there is LS1");
     if (!ls1) std::printf("SKIPPED LS1, since Lossless Scaling isn't here\n");
   }
-  colour(); enlarge(); upright(); reduce(); effects(); highRange(); changes(); odd();
+  colour(); enlarge(); upright(); effects(); highRange(); changes(); odd();
   return finish("scaler pictures");
 }

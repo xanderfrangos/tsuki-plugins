@@ -16,8 +16,8 @@ int main(int count, char **v) {
     std::puts("something else first");
     std::printf("{\"ok\":true,\"state\":{\"settings\":{\"pages\":[{\"id\":\"core.video-draw.xanderfrangos.scaler\",\"revision\":\"%064d\",\"settings\":["
                 "{\"key\":\"upscaler\",\"kind\":\"choice\",\"default\":\"FSR1\"},{\"key\":\"fsr1_sharpness\",\"kind\":\"integer\",\"default\":20},"
-                "{\"key\":\"temporal\",\"kind\":\"boolean\",\"default\":false},{\"key\":\"grain\",\"kind\":\"choice\",\"default\":\"Off\"}],"
-                "\"config\":{\"upscaler\":\"FSR1\",\"fsr1_sharpness\":20,\"temporal\":true,\"grain\":\"Off\"},\"overridden\":[\"temporal\"]}]}}}\n", 5);
+                "{\"key\":\"temporal\",\"kind\":\"boolean\",\"default\":false},{\"key\":\"dithering\",\"kind\":\"choice\",\"default\":\"Off\"}],"
+                "\"config\":{\"upscaler\":\"FSR1\",\"fsr1_sharpness\":20,\"temporal\":true,\"dithering\":\"Off\"},\"overridden\":[\"temporal\"]}]}}}\n", 5);
   }
   if (how == "save-settings") std::puts("{\"code\":\"ok\",\"ok\":true}");
 }

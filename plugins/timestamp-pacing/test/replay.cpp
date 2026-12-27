@@ -109,7 +109,6 @@ int wmain(int argc, wchar_t **argv) {
   }
   std::vector<M7SettingV1> settings;
   for (size_t i = 0; i + 1 < text.size(); i += 2) settings.push_back({text[i].c_str(), text[i + 1].c_str()});
-  settings.push_back({"vrr_vsync_off", "true"});
   settings.push_back({nullptr, nullptr});
   std::printf("%zu frames at %d FPS\n%-14s %-10s %10s %10s %10s %10s\n", frames.size(), fps, "display", "pacing",
               "uneven", "off source", "delay ms", "worst ms");

@@ -31,10 +31,6 @@ rem MAKO Scaler, a single pass that preserves the frame's encoding
 fxc /T ps_5_0 /O3 /Fo d3d11_mako_scaler_pixel.fxc d3d11_mako_scaler_pixel.hlsl
 fxc /T ps_5_0 /O3 /D DITHER_OUTPUT=1 /Fo d3d11_mako_scaler_dither_pixel.fxc d3d11_mako_scaler_pixel.hlsl
 
-rem Ratio-aware downscaling, with dithering only on the final pass
-fxc /T ps_5_0 /O3 /Fo d3d11_downscale_pixel.fxc d3d11_downscale_pixel.hlsl
-fxc /T ps_5_0 /O3 /D DITHER_OUTPUT=1 /Fo d3d11_downscale_dither_pixel.fxc d3d11_downscale_pixel.hlsl
-
 rem Copy from an upscaler output texture to the back buffer
 fxc /T ps_5_0 /O3 /Fo d3d11_upscale_copy_pixel.fxc d3d11_upscale_copy_pixel.hlsl
 fxc /T ps_5_0 /O3 /D DITHER_OUTPUT=1 /Fo d3d11_upscale_copy_dither_pixel.fxc d3d11_upscale_copy_pixel.hlsl

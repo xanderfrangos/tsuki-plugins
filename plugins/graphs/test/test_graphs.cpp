@@ -267,8 +267,8 @@ static void plugin(bool shownAtFirst) {
   rig.draw = reinterpret_cast<const M7DrawMediaV1 *>(get("video-draw/1"));
   auto *hooks = reinterpret_cast<const M7SessionHooksExV1 *>(get("session-hooks/1"));
   auto *input = reinterpret_cast<const M7MapperV1 *>(get("desktop-input/1"));
-  M7SettingV1 settings[40] = {{"look", "Gamepad UI"}, {"shows", "Text and graphs"}, {"size", "100%"}, {"history", "10 seconds"}, {"opacity", "75%"}, {"height", "Normal"}, {"position", "Right"}, {"chips", "true"}};
-  int n = 8;
+  M7SettingV1 settings[40] = {{"shows", "Text and graphs"}, {"size", "100%"}, {"history", "10 seconds"}, {"opacity", "75%"}, {"height", "Normal"}, {"position", "Right"}, {"chips", "true"}};
+  int n = 7;
   for (const GraphSpec &g : GRAPHS) if (DEFAULTS >> g.id & 1) settings[n++] = {g.key, "true"};
   M7DrawOpenV1 info{}; rig.at.lend(info); const uint32_t backend = info.backend; info.base.settings = settings; info.base.width = 1920; info.base.height = 1080; info.base.fps = 120; info.base.format = 0x0100; info.backend = 77;
   check(!rig.draw->base.open(&info.base), "refuses a graphics API it doesn't know");

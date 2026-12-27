@@ -26,7 +26,7 @@ Opens with a controller shortcut or **Ctrl+Alt+Shift+O**, and works with control
 | Change Settings | At the side, so the picture stays visible. Each setting has a list of choices |
 
 **Change Settings** only shows what applies to the stream and what is installed:
-- With *Upscalers and Picture Effects*: downscaling filter, FSR1, LS1 and MAKO with sharpness, dithering, blue noise grain and banding
+- With *Upscalers and Picture Effects*: FSR1, LS1 and MAKO with sharpness, dithering and banding
 - With *Timestamp Pacing*: Timestamp pacing
 - Started from our Gamepad UI: bitrate, V-Sync and VRR, which reconnect the stream
 
@@ -34,7 +34,8 @@ Changes apply at once and are saved in Tsuki's plugin settings.
 
 **Settings**
 - **Controller shortcut:** Start+Select+L1+R1, Start+Select, Hold Select or Hold Start, with the fork's timing. A button that might open the menu reaches the game a moment later. Start+Select+L1+R1 always works too.
-- **Style:** Automatic (matches the launcher), Desktop or Gamepad UI.
+
+It has the fork's Gamepad UI style if Tsuki starts with our Gamepad UI, and the fork's desktop style otherwise.
 
 **Gamepad mouse mode** needs Tsuki's setting for it. It is turned on from the menu or by holding Start, and works at the fork's speed.
 

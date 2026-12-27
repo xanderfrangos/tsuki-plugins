@@ -1,7 +1,7 @@
 #pragma once
 // The fork draws over the stream in two styles: Desktop, after its normal
-// window, and TV, after its Gamepad UI. Automatic follows the launcher that
-// Tsuki is set to start with.
+// window, and TV, after its Gamepad UI. Ours follow the launcher that Tsuki is
+// set to start with.
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -62,9 +62,3 @@ inline bool writeFile(const std::string &path, const std::string &s) {
 }
 inline bool gamepadLauncher() { return std::getenv("TSUKI_GAMEPAD_UI_STREAM"); } // ours says so when it starts a stream
 #endif
-// From the "look" setting
-inline bool tvLook(const char *setting) {
-  if (setting && !std::strcmp(setting, "Desktop")) return false;
-  if (setting && !std::strcmp(setting, "Gamepad UI")) return true;
-  return gamepadLauncher();
-}

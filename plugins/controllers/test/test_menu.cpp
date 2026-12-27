@@ -9,6 +9,7 @@
 #include <cstring>
 #include <filesystem>
 #include "check.h"
+#include "look.h"
 #include "players.h"
 #include "save_png.h"
 #include "test_screen.h"
@@ -20,8 +21,8 @@ struct Screen { // the drawing half
   const M7DrawMediaV1 *t; void *p = nullptr; M7LayerV1 out{};
   double slowest = 0;
   explicit Screen(const M7DrawMediaV1 *table) : t(table) { check(at.ready(), "there is a screen"); }
-  bool open(const char *look, const char *keys = "Start+Select+L1+R1") {
-    const M7SettingV1 settings[] = {{"look", look}, {"shortcut", keys}, {nullptr, nullptr}};
+  bool open(const char *keys = "Start+Select+L1+R1") {
+    const M7SettingV1 settings[] = {{"shortcut", keys}, {nullptr, nullptr}};
     M7DrawOpenV1 info{}; at.lend(info); info.base.settings = settings; p = t->base.open(&info.base); return p;
   }
   void close() { at.finish(); t->base.close(p); p = nullptr; out = {}; }
@@ -67,6 +68,18 @@ struct Window { // the input half, with Tsuki's rule for who gets an event
   int action() { const int n = send(M7_FOCUSED_POLL, 0); return n == 1 && out[0].base.kind == M7_LOCAL_ACTION ? out[0].base.x : -n; }
 };
 
+// The menu has the style of the launcher that Tsuki starts with
+static void startsWith(bool gamepadUi) {
+#ifdef _WIN32
+  const std::filesystem::path file = programFolder() + L"UI\\core-plugins\\launcher-ui.json";
+  std::filesystem::create_directories(file.parent_path());
+  writeFile(file.wstring(), gamepadUi ? "{\"id\": \"core.launcher-ui.xanderfrangos.gamepad\"}" : "{}");
+#else
+  gamepadUi ? setenv("TSUKI_GAMEPAD_UI_STREAM", "{}", 1) : unsetenv("TSUKI_GAMEPAD_UI_STREAM");
+#endif
+  check(gamepadLauncher() == gamepadUi, "knows the launcher");
+}
+
 int main() {
   SDL_SetMainReady();
   std::filesystem::create_directories(PICTURES);
@@ -77,8 +90,9 @@ int main() {
   check(get != nullptr, "the plugin loads");
   if (!get) return finish("menu");
   const uint32_t DIMMED = 0xa8000000;
-  for (const char *look : {"Desktop", "Gamepad UI"}) {
-    const std::string name = std::string(PICTURES) + (*look == 'D' ? "/screen-desktop" : "/screen-tv");
+  for (const bool tv : {false, true}) {
+    startsWith(tv);
+    const std::string name = std::string(PICTURES) + (tv ? "/screen-tv" : "/screen-desktop");
     Virtual one("DualSense", 0x054c, 0x0ce6), two("Xbox", 0x045e, 0x028e);
     Plugin pads(reinterpret_cast<const M7PadSourceV2 *>(get("controller-source/1")));
     Screen screen(reinterpret_cast<const M7DrawMediaV1 *>(get("video-draw/1")));
@@ -89,7 +103,7 @@ int main() {
     chord(one, 1); pads.poll();
     check(pads.out[0].state.buttons == CHORD, "without the menu the four buttons still disconnect");
     chord(one, 0); pads.poll();
-    check(screen.open(look), "the drawing half opens");
+    check(screen.open(), "the drawing half opens");
     Window window(reinterpret_cast<const M7MapperV1 *>(get("desktop-input/1")), screen);
     check(screen.settle() == 0 && !screen.shown(), "nothing is drawn while it is closed");
     chord(two, 1); pads.poll();
@@ -138,7 +152,7 @@ int main() {
     screen.close();
     window.shortcut(1);
     check(window.key(18, 7) == M7_DESKTOP_DEFAULT, "without a picture there is no menu");
-    for (int i = 0; i < 10; ++i) { check(screen.open(look), "opens again"); if (i % 2) screen.draw(); screen.close(); }
+    for (int i = 0; i < 10; ++i) { check(screen.open(), "opens again"); if (i % 2) screen.draw(); screen.close(); }
   }
   SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
   return finish("menu");

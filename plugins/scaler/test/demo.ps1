@@ -1,14 +1,13 @@
 # Plays Tsuki's demo clips in the test copy, once with each scaler, and saves a
 # picture of the window for each. Opens a window about 7 seconds per scaler.
 # Run test-copy.ps1 and install.ps1 first.
-#   -Clip 4k       the 4K 60 FPS clip, scaled down on a 1440p screen
+#   -Clip 4k       the 4K 60 FPS clip, with debanding and dithering
 #   -Clip 720p     the 720p 120 FPS clip, scaled up. Needs a VRR screen
 param([ValidateSet('4k', '720p')][string]$Clip = '4k', [string[]]$Only, [int]$Seconds = 7,
       [string]$Tsuki = "$PSScriptRoot\..\..\..\build\tsuki", [string]$Out = "$PSScriptRoot\..\..\..\build\pictures")
 . "$PSScriptRoot\..\..\..\common\demo-clip.ps1"
 $runs = if ($Clip -eq '4k') {
-    [ordered]@{ tsuki = '{"enabled":false}'; bicubic = '{"downscaler":"Bicubic"}'; mitchell = '{"downscaler":"Mitchell"}'; lanczos = '{"downscaler":"Lanczos"}'
-        effects = '{"debanding":"Medium","grain":"Strong"}' }
+    [ordered]@{ tsuki = '{"enabled":false}'; effects = '{"debanding":"Medium","dithering":"Balanced"}' }
 } else {
     [ordered]@{ tsuki = '{"enabled":false}'; fsr1 = '{"upscaler":"FSR1"}'; mako = '{"upscaler":"MAKO"}'; ls1 = '{"upscaler":"LS1"}' }
 }

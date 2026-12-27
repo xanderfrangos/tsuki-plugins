@@ -108,7 +108,7 @@ endforeach()
 
 # The scaler, which also only works from inside an AppImage. Its shaders are compiled
 # for Vulkan, and what comes out is translated for OpenGL. Textures are at bindings
-# 0 to 4, the sampler at 8 and the constants at 16 to 19.
+# 0 to 3, the sampler at 8 and the constants at 16 to 19.
 find_program(GLSLANG glslangValidator REQUIRED)
 find_program(SPIRV_VAL spirv-val REQUIRED)
 find_program(SPIRV_CROSS NAMES spirv-cross spirv-cross.exe HINTS /usr/bin PATHS /mnt/c/msys64/ucrt64/bin REQUIRED) # in WSL, the one from MSYS2 will do
@@ -149,7 +149,7 @@ foreach(deband "" _deband)
 endforeach()
 foreach(dither "" _dither)
   string(REPLACE "_dither" DITHER_OUTPUT b "${dither}")
-  foreach(name mako_scaler downscale upscale_copy)
+  foreach(name mako_scaler upscale_copy)
     shader(${name}${dither} frag "${fork_shaders}/d3d11_${name}_pixel.hlsl" ${b})
   endforeach()
   shader(fsr1_rcas${dither} frag "${fork_shaders}/d3d11_fsr1_pixel.hlsl" APPLY_RCAS ${b})

@@ -16,16 +16,13 @@ struct Member { const char *name; size_t at; };
 static const struct { const char *block; size_t size; std::vector<Member> members; } Blocks[] = {
   {"CONVERT_CONST_BUF", sizeof(ConvertConstants), {AT(ConvertConstants, chromaToRgb), AT(ConvertConstants, sampleScale), AT(ConvertConstants, lumaBlack), AT(ConvertConstants, lumaRange),
     AT(ConvertConstants, chromaRange), AT(ConvertConstants, chromaNeutral), AT(ConvertConstants, ditherLevels), AT(ConvertConstants, chromaOffset)}},
-  {"DITHER_FRAME_CONST_BUF", sizeof(DitherConstants), {AT(DitherConstants, ditherPhase), AT(DitherConstants, grainHigh), AT(DitherConstants, grainLow), AT(DitherConstants, grainLowBelow),
-    AT(DitherConstants, grainPq), AT(DitherConstants, grainPeakScale), AT(DitherConstants, grainPanelMax)}},
+  {"DITHER_FRAME_CONST_BUF", sizeof(DitherConstants), {AT(DitherConstants, ditherPhase)}},
   {"DEBAND_CONST_BUF", sizeof(DebandConstants), {AT(DebandConstants, debandNeutral), AT(DebandConstants, debandIterations), AT(DebandConstants, debandLumaMax), AT(DebandConstants, debandRadius),
     AT(DebandConstants, debandThreshold), AT(DebandConstants, debandGrain), AT(DebandConstants, debandFrameIndex)}},
   {"FSR_CONST_BUF", sizeof(Fsr1Constants), {AT(Fsr1Constants, easuCon0), AT(Fsr1Constants, easuCon1), AT(Fsr1Constants, easuCon2), AT(Fsr1Constants, easuCon3), AT(Fsr1Constants, rcasCon),
     AT(Fsr1Constants, dstOffset), AT(Fsr1Constants, ditherLevels)}},
   {"MAKO_CONST_BUF", sizeof(MakoConstants), {AT(MakoConstants, sizes), AT(MakoConstants, sharpness), AT(MakoConstants, ditherLevels), AT(MakoConstants, dstOffset)}},
   {"COPY_CONST_BUF", sizeof(CopyConstants), {AT(CopyConstants, dstOffset), AT(CopyConstants, ditherLevels)}},
-  {"DOWNSCALE_CONST_BUF", sizeof(DownscaleConstants), {AT(DownscaleConstants, destinationOffset), AT(DownscaleConstants, vertical), AT(DownscaleConstants, transfer),
-    AT(DownscaleConstants, ditherLevels), AT(DownscaleConstants, taps)}},
 };
 
 // Lines such as "lumaBlack: offset 20, type 1406, size 1, index 2, binding -1, stages 16"
@@ -61,11 +58,9 @@ static void numbers() {
   const Area screen{0, 0, 1920, 1080};
   Settings s;
   Work w = choose(s, small, screen, false, false);
-  check(w.larger && !w.smaller && w.up == Up::Fsr1 && w.down == Down::Off && !w.nothing, "enlarges");
+  check(w.larger && w.up == Up::Fsr1 && !w.nothing, "enlarges");
   w = choose(s, large, screen, false, false);
-  check(w.smaller && w.up == Up::Off && w.nothing, "leaves shrinking to Tsuki by default");
-  s.down = Down::Lanczos;
-  check(choose(s, large, screen, false, false).down == Down::Lanczos, "or not");
+  check(!w.larger && w.up == Up::Off && w.nothing, "leaves shrinking to Tsuki");
   check(choose(s, {1920, 1080, false, true}, screen, false, false).nothing, "nothing to do at the same size");
   s.deband = 2;
   check(!choose(s, {1920, 1080, false, true}, screen, false, false).nothing, "except for effects");
@@ -79,22 +74,6 @@ static void numbers() {
   const Fsr1Constants f(small, screen, 100, 1023);
   check(about(f.easuCon0[0], 2 / 3.) && about(f.easuCon0[2], -1 / 6.) && about(f.rcasCon[0], 1) && about(Fsr1Constants(small, screen, 0, 1023).rcasCon[0], .25), "FSR1");
 
-  for (const Down filter : {Down::Bicubic, Down::Mitchell, Down::Lanczos}) for (const int out : {1920, 1283, 3840}) {
-    const int taps = tapsFor(filter, 3840, out);
-    const auto all = weights(filter, 3840, out);
-    bool whole = all.size() == size_t(taps) * size_t(out) * 2, inside = true, even = true;
-    for (int o = 0; whole && o < out; ++o) {
-      double sum = 0, centre = 0;
-      for (int t = 0; t < taps; ++t) {
-        const float *one = &all[(size_t(o) * size_t(taps) + size_t(t)) * 2];
-        sum += one[0]; centre += double(one[0]) * one[1];
-        inside &= one[1] >= 0 && one[1] < 3840;
-      }
-      whole = std::fabs(sum - 1) < 1e-5;
-      if (o > 20 && o < out - 20) even &= std::fabs(centre - ((o + .5) * 3840 / out - .5)) < 0.05;
-    }
-    check(whole && inside && even, "weights add up to one, around the right pixel");
-  }
   std::vector<int> seen(64);
   for (const float v : orderedPattern()) ++seen[size_t(v * 64)];
   check(std::count(seen.begin(), seen.end(), 1) == 64, "every step of the ordered pattern once");

@@ -1,6 +1,6 @@
 // scaler-test PLUGIN.dll PART
 // Runs the scaler plugin in Tsuki's real Windows presenter and measures what is
-// shown. Parts: colour up10 up8 up444 down effects hdr life live cost. Prints a line per check and
+// shown. Parts: colour up10 up8 up444 effects hdr life live cost. Prints a line per check and
 // exits with 1 if any is out of bounds. The windows are off screen.
 #include <math.h>
 
@@ -100,21 +100,6 @@ static void part_up(int from) {
 static void part_up10(void) { part_up(0); }
 static void part_up8(void) { part_up(1); }
 static void part_up444(void) { part_up(2); }
-static void part_down(void) {
-  static const struct { const char *name; double most; } filter[] = {{"Bicubic", .01}, {"Mitchell", .06}, {"Lanczos", .004}};
-  const Stream all[] = {PYRO, H264};
-  for (int i = 0; i < 2; ++i) for (int k = 0; k < 3; ++k) {
-    size_t n;
-    printf("%s, %s\n", filter[k].name, all[i].name);
-    start(all[i], 1280, 720, 900, 506, SET({"downscaler", filter[k].name}));
-    uint8_t *p = encode(stripes, 1, &n), *f = encode(colours, 1, &n);
-    stock(p); printf("  Tsuki alone %.4f\n", wobble());
-    assert(plugin(p, n) == 1); within(wobble(), filter[k].most, "720p to 506p, stripes that become a pattern", "");
-    assert(plugin(f, n) == 1); within(error(colours), .8, "smooth colours, error", "of 255");
-    resize(700, 700); assert(plugin(f, n) == 1); check(g(10, 10) == 0 && g(10, 690) == 0, "still right after a resize");
-    free(p); free(f); stop();
-  }
-}
 static void part_effects(void) {
   const Stream all[] = {PYRO, H264};
   for (int i = 0; i < 2; ++i) {
@@ -129,19 +114,6 @@ static void part_effects(void) {
       assert(plugin(p, n) == 1); within(longest_flat(), 24, "longest flat band", "pixels");
       if (k == 1 || k == 2) within(band_error(), .5, "distance from a smooth ramp", "steps");
       free(p); stop();
-    }
-    static const struct { const char *name; int flat; } grain[] = {{"Light", 13}, {"Medium", 5}, {"Strong", 5}};
-    for (int k = 0; k < 3; ++k) {
-      start(all[i], 1280, 720, 1280, 720, SET({"grain", grain[k].name}));
-      uint8_t *p = encode(flat, 1, &n), *b = encode(black, 1, &n), *w = encode(white, 1, &n), *r = encode(ramp, 1, &n);
-      printf("%s grain, %s\n", grain[k].name, all[i].name);
-      float lo, hi;
-      const double level = all[i].ten ? (502 - 64) / 876. : (126 - 16) / 219.; // what the grey is after coding
-      assert(plugin(p, n) == 1); within(fabs(mean() - level) * top, .1, "average brightness moved", "steps");
-      assert(plugin(b, n) == 1); range(&lo, &hi); check(hi == 0, "black stays black");
-      assert(plugin(w, n) == 1); range(&lo, &hi); check(lo == 1, "white stays white");
-      assert(plugin(r, n) == 1); within(longest_flat(), all[i].ten ? grain[k].flat : 48, "longest flat band", "pixels");
-      free(p); free(b); free(w); free(r); stop();
     }
     start(all[i], 1280, 720, 1280, 720, SET({"dithering", "Balanced"}, {"temporal", "true"}));
     uint8_t *p = encode(colours, 1, &n);
@@ -159,7 +131,7 @@ static void force_hdr(void) {
 }
 static void part_hdr(void) {
   hdr = 1;
-  static const char *up[] = {"FSR1", "MAKO"}, *filter[] = {"Bicubic", "Mitchell", "Lanczos"}, *grain[] = {"Light", "Medium", "Strong"};
+  static const char *up[] = {"FSR1", "MAKO"};
   size_t n;
   start(PYRO, 640, 360, 1920, 1080, SET({"upscaler", "FSR1"}));
   uint8_t *p = encode(art, 8, &n);
@@ -179,21 +151,6 @@ static void part_hdr(void) {
   }
   start(HEVC10, 640, 360, 1920, 1080, SET({"upscaler", "LS1"}));
   p = encode(art, 8, &n); stock(p); force_hdr(); check(plugin(p, n) == 0, "LS1 leaves HDR to Tsuki"); free(p); stop();
-  for (int k = 0; k < 3; ++k) {
-    start(PYRO_444, 1280, 720, 900, 506, SET({"downscaler", filter[k]}));
-    p = encode(colours, 1, &n); stock(p); force_hdr(); assert(plugin(p, n) == 1);
-    printf("%s, HDR\n", filter[k]); within(error(colours), .8, "smooth colours, error", "of 255");
-    free(p); stop();
-    start(PYRO, 1280, 720, 1280, 720, SET({"grain", grain[k]}));
-    p = encode(flat, 1, &n); uint8_t *b = encode(black, 1, &n), *w = encode(white, 1, &n);
-    float lo, hi;
-    printf("%s grain, HDR\n", grain[k]);
-    stock(p); force_hdr();
-    assert(plugin(p, n) == 1); within(fabs(mean() - (502 - 64) / 876.) * 1023, .15, "average brightness moved", "steps");
-    assert(plugin(b, n) == 1); range(&lo, &hi); check(hi == 0, "black stays black");
-    assert(plugin(w, n) == 1); range(&lo, &hi); check(lo == 1, "white stays white");
-    free(p); free(b); free(w); stop();
-  }
   start(PYRO, 1280, 720, 1280, 720, SET({"debanding", "Strong"}, {"dithering", "Fast"}));
   p = encode(ramp, 1, &n); stock(p); force_hdr(); assert(plugin(p, n) == 1);
   printf("Strong debanding, HDR\n"); within(longest_flat(), 24, "longest flat band", "pixels");
@@ -205,13 +162,13 @@ static void part_life(void) {
   static const char *up[] = {"FSR1", "MAKO", "LS1", "Off"};
   for (int k = 0; k < 4; ++k) {
     size_t n;
-    start(HEVC10, 640, 360, 1280, 720, SET({"upscaler", up[k]}, {"downscaler", "Lanczos"}, {"grain", "Medium"}, {"debanding", "Strong"}));
+    start(HEVC10, 640, 360, 1280, 720, SET({"upscaler", up[k]}, {"dithering", "Balanced"}, {"debanding", "Strong"}));
     drw->base.close(dc); flt->close(fc);
     uint8_t *p = encode(flat, 1, &n);
     put(++id, p, NULL); put(++id, p, NULL);
     ID3D11DeviceContext_ClearState(view->ctx); ID3D11DeviceContext_Flush(view->ctx);
     const ULONG before = held();
-    M7DrawOpenV1 o = {.base = {.size = sizeof(o), .settings = SET({"upscaler", up[k]}, {"downscaler", "Lanczos"}, {"grain", "Medium"}, {"debanding", "Strong"}), .width = SW, .height = SH, .format = s.fmt},
+    M7DrawOpenV1 o = {.base = {.size = sizeof(o), .settings = SET({"upscaler", up[k]}, {"dithering", "Balanced"}, {"debanding", "Strong"}), .width = SW, .height = SH, .format = s.fmt},
                       .device = ml_dxgi_device(view), .backend = M7_DRAW_D3D11};
     ULONG after = 0;
     for (int round = 0; round < 6; ++round) {
@@ -251,20 +208,19 @@ static void part_life(void) {
 typedef struct { uint32_t size; const char *id; void *self; int32_t (*get)(void *, const char *, char *, uint32_t); int32_t (*set)(void *, const char *, const char *); } Live; // live.h
 static HMODULE dll;
 static void part_live(void) {
-  static const char *key[] = {"upscaler", "downscaler", "dithering", "debanding", "grain", "fsr1_sharpness", "mako_sharpness", "ls1_sharpness"};
-  static const char *set[][8] = {
-    {"Off", "Off", "Off", "Off", "Off", "20", "80", "0"}, {"FSR1", "Off", "Off", "Off", "Off", "20", "80", "0"}, {"FSR1", "Off", "Off", "Off", "Off", "100", "80", "0"},
-    {"FSR1", "Off", "Balanced", "Off", "Off", "100", "80", "0"}, {"MAKO", "Off", "Balanced", "Off", "Off", "100", "80", "0"}, {"MAKO", "Off", "Off", "Off", "Off", "100", "10", "0"},
-    {"FSR1", "Off", "Fast", "Off", "Off", "0", "10", "0"}, {"LS1", "Off", "Off", "Off", "Off", "0", "10", "0"}, {"LS1", "Off", "Off", "Off", "Off", "0", "10", "75"},
-    {"LS1", "Off", "Fast", "Off", "Off", "0", "10", "75"}, {"Off", "Bicubic", "Off", "Off", "Off", "20", "80", "0"}, {"Off", "Lanczos", "Off", "Off", "Off", "20", "80", "0"},
-    {"Off", "Mitchell", "Balanced", "Off", "Off", "20", "80", "0"}, {"Off", "Mitchell", "Off", "Off", "Strong", "20", "80", "0"}, {"Off", "Off", "Off", "Off", "Off", "20", "80", "0"}};
+  static const char *key[] = {"upscaler", "dithering", "debanding", "fsr1_sharpness", "mako_sharpness", "ls1_sharpness"};
+  static const char *set[][6] = {
+    {"Off", "Off", "Off", "20", "80", "0"}, {"FSR1", "Off", "Off", "20", "80", "0"}, {"FSR1", "Off", "Off", "100", "80", "0"},
+    {"FSR1", "Balanced", "Off", "100", "80", "0"}, {"MAKO", "Balanced", "Off", "100", "80", "0"}, {"MAKO", "Off", "Off", "100", "10", "0"},
+    {"FSR1", "Fast", "Off", "0", "10", "0"}, {"LS1", "Off", "Off", "0", "10", "0"}, {"LS1", "Off", "Off", "0", "10", "75"},
+    {"LS1", "Fast", "Off", "0", "10", "75"}, {"Off", "Balanced", "Off", "20", "80", "0"}, {"Off", "Fast", "Off", "20", "80", "0"}, {"Off", "Off", "Off", "20", "80", "0"}};
   const Live *live = ((const Live *(*)(void))(void *)GetProcAddress(dll, "tsuki_live_v1"))();
   uint32_t (*state)(void) = (void *)GetProcAddress(dll, "tsuki_scaler_state_v1");
   char text[64];
   check(live->get(live->self, key[0], text, 64) == -1 && state() == 0, "no settings without a stream");
   const int n = sizeof(set) / sizeof(*set);
   float *fresh[32]; int ran[32];
-#define ALL(k) SET({key[0], set[k][0]}, {key[1], set[k][1]}, {key[2], set[k][2]}, {key[3], set[k][3]}, {key[4], set[k][4]}, {key[5], set[k][5]}, {key[6], set[k][6]}, {key[7], set[k][7]})
+#define ALL(k) SET({key[0], set[k][0]}, {key[1], set[k][1]}, {key[2], set[k][2]}, {key[3], set[k][3]}, {key[4], set[k][4]}, {key[5], set[k][5]})
   size_t bytes;
   uint8_t *p = NULL;
   const int small = 10; // from here on the window is smaller than the stream
@@ -283,13 +239,13 @@ static void part_live(void) {
     if (k == 0) resize(960, 540);
     if (k == small) resize(480, 270);
     int changes = 0;
-    for (int i = 0; i < 8; ++i) { live->get(live->self, key[i], text, 64); changes += strcmp(text, set[k][i]) != 0; check(live->set(live->self, key[i], set[k][i]) == 1, "takes the change") ; }
+    for (int i = 0; i < 6; ++i) { live->get(live->self, key[i], text, 64); changes += strcmp(text, set[k][i]) != 0; check(live->set(live->self, key[i], set[k][i]) == 1, "takes the change") ; }
     if (changes) check(drw->redraw(dc, 0) == 1, "asks for a new picture");
     const int did = plugin(p, bytes);
     slowest = fmax(slowest, in.effect.cpu_us / 1000.);
     check(did == ran[k] && !drw->redraw(dc, 0) && !memcmp(fresh[k], seen, (size_t)shown_w * shown_h * sizeof(*seen)), "the same picture as a stream that starts that way");
   }
-  check((state() & 7) == 2, "says that the picture is reduced");
+  check((state() & 7) == 0, "says that the picture is no longer enlarged");
   live->set(live->self, "debanding", "Strong"); check(plugin(p, bytes) == 1, "debanding starts");
   live->set(live->self, "debanding", "Off"); check(plugin(p, bytes) == 0 && !memcmp(fresh[n - 1], seen, (size_t)shown_w * shown_h * sizeof(*seen)), "and stops");
   check(live->set(live->self, "nothing", "1") == 0, "refuses what it doesn't know");
@@ -302,10 +258,9 @@ static void part_cost(void) {
   static const struct { const char *name; int w, h, ow, oh; M7SettingV1 set[3]; } cost[] = {
     {"FSR1 1440p to 4K", 2560, 1440, 3840, 2160, {{"upscaler", "FSR1"}}}, {"MAKO 1440p to 4K", 2560, 1440, 3840, 2160, {{"upscaler", "MAKO"}}},
     {"LS1 1440p to 4K", 2560, 1440, 3840, 2160, {{"upscaler", "LS1"}}}, {"FSR1 1080p to 1440p", 1920, 1080, 2560, 1440, {{"upscaler", "FSR1"}}},
-    {"Lanczos 4K to 1440p", 3840, 2160, 2560, 1440, {{"downscaler", "Lanczos"}}},
-    {"Grain 4K", 3840, 2160, 3840, 2160, {{"grain", "Medium"}}}, {"Deband 4K", 3840, 2160, 3840, 2160, {{"debanding", "Medium"}, {"dithering", "Fast"}}}};
+    {"Deband 4K", 3840, 2160, 3840, 2160, {{"debanding", "Medium"}, {"dithering", "Fast"}}}};
   printf("%-22s %14s %14s %14s   (median of 60, 10-bit 4:2:0)\n", "", "copy CPU ms", "effect CPU ms", "effect GPU ms");
-  for (int k = 0; k < 7; ++k) {
+  for (int k = 0; k < 5; ++k) {
     size_t n; double copy[60], cpu[60], gpu[60]; int gn = 0;
     start(PYRO, cost[k].w, cost[k].h, cost[k].ow, cost[k].oh, cost[k].set);
     uint8_t *p = encode(ramp, 1, &n);
@@ -332,7 +287,7 @@ int main(int argc, char **argv) {
   M7GetProviderV1 get = (M7GetProviderV1)(void *)GetProcAddress(dll, "m7_get_provider_v1");
   flt = get("video-filter/1"); drw = (const M7DrawMediaV1 *)get("video-draw/1");
   assert(flt && drw && !get("audio-output/1"));
-  static const struct { const char *name; void (*run)(void); } parts[] = {{"colour", part_colour}, {"up10", part_up10}, {"up8", part_up8}, {"up444", part_up444}, {"down", part_down},
+  static const struct { const char *name; void (*run)(void); } parts[] = {{"colour", part_colour}, {"up10", part_up10}, {"up8", part_up8}, {"up444", part_up444},
     {"effects", part_effects}, {"hdr", part_hdr}, {"life", part_life}, {"live", part_live}, {"cost", part_cost}};
   for (int i = 0; i < 10; ++i) if (!strcmp(parts[i].name, argv[2])) { parts[i].run(); return failed; }
   return 2;

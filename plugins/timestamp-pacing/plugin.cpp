@@ -6,7 +6,7 @@
 // It runs in front of core.vrr (see support_provider.h). core.vrr still plans
 // every frame, so its stats, graph and latency numbers keep working. Only the
 // time that reaches the presenter is replaced, and only with V-Sync at a fixed
-// refresh rate, or if chosen, with VRR and V-Sync off. In the other modes core.vrr
+// refresh rate, or with VRR and V-Sync off. In the other modes core.vrr
 // decides alone: Ultra Low Latency picks its own times, and with both VRR and
 // V-Sync off, Tsuki shows frames at once whatever a plugin says.
 #include <algorithm>
@@ -27,7 +27,7 @@ constexpr uint64_t LogEveryUs = 5000000;
 const M7PacingV1 *vrr;
 Policy *behind; // core.vrr's session, which outlives ours
 TimestampPacingOptions options;
-bool pacing = true, alsoVrr;
+bool pacing = true;
 TimestampStats published;
 LiveSettings live{"core.vrr.xanderfrangos.timestamp"};
 void readSettings();
@@ -35,7 +35,7 @@ void readSettings();
 TSUKI_LIVE(live)
 
 struct Policy : Pacer {
-  const bool fits, fitsVrr; // the mode allows it, or only if VRR is chosen too
+  const bool fits; // the mode allows it
   bool active = false;
   // The wait before the previous Present. Tsuki decodes on the same thread, so
   // the next frame can be stuck behind it.
@@ -45,8 +45,8 @@ struct Policy : Pacer {
   uint64_t qualityAtUs = 0;
   uint64_t decodedUs = 0, startedUs = 0; // when it was decoded, and when Tsuki began to draw it
 
-  Policy(int fps, int refresh, bool vsync, bool fits, bool fitsVrr)
-      : Pacer(options, fps, 1e6 / std::max(1, refresh), vsync && refresh > 1, MaximumHoldUs), fits(fits), fitsVrr(fitsVrr) {
+  Policy(int fps, int refresh, bool vsync, bool fits)
+      : Pacer(options, fps, 1e6 / std::max(1, refresh), vsync && refresh > 1, MaximumHoldUs), fits(fits) {
     follow();
   }
   // Settings can change during the stream. The first frame after that starts over.
@@ -54,8 +54,8 @@ struct Policy : Pacer {
     if (settings == live.version()) return;
     settings = live.version();
     readSettings();
-    published.possible = fits || (fitsVrr && alsoVrr);
-    active = pacing && published.possible;
+    published.possible = fits;
+    active = pacing && fits;
     published.active = active;
     std::fprintf(stderr, active ? "[timestamp] pacing %d FPS at %.0f Hz by the host's timestamps\n" :
                  "[timestamp] %d FPS at %.0f Hz: Tsuki's own pacing is used\n", fps, 1e6 / refreshUs);
@@ -94,7 +94,8 @@ Policy *start(int fps, int refresh, int adaptive, int scheduled, int vsync, int 
   published = {};
   published.size = sizeof(published); published.open = 1;
   published.vsync = vsync != 0; published.vrr = adaptive != 0;
-  try { return new Policy(fps, refresh, vsync != 0, !scheduled && !adaptive && vsync && (fixed & M7_FIXED_PACING), !scheduled && adaptive && !vsync); }
+  const bool fits = !scheduled && (adaptive ? !vsync : vsync && (fixed & M7_FIXED_PACING));
+  try { return new Policy(fps, refresh, vsync != 0, fits); }
   catch (...) { return nullptr; }
 }
 void finish(Policy *p) { delete p; vrr = nullptr; behind = nullptr; published = {}; live.stop(); }
@@ -170,7 +171,6 @@ void captureReader(Policy *, M7CaptureClockReader read) { published.clock = read
 void readSettings() {
   options = timestampOptions(live);
   pacing = live.on("pacing", true);
-  alsoVrr = live.on("vrr_vsync_off", false);
 }
 }
 

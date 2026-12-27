@@ -13,15 +13,11 @@
     {"key": "mako_sharpness", "kind": "integer", "label": "MAKO sharpness", "min": 0, "max": 100, "default": 80},
     {"key": "ls1_sharpness", "kind": "integer", "label": "LS1 sharpness", "min": 0, "max": 100, "default": 0,
      "help": "LS1 has five levels, so this works in steps of 25."},
-    {"key": "downscaler", "kind": "choice", "label": "Downscaling filter", "choices": ["Off", "Bicubic", "Mitchell", "Lanczos"], "default": "Off",
-     "help": "Used when the window is smaller than the stream. Bicubic is the softest and Lanczos the sharpest."},
     {"key": "debanding", "kind": "choice", "label": "Debanding", "choices": ["Off", "Grain only", "Light", "Medium", "Strong"], "default": "Off",
      "help": "Smooths visible steps in skies, fog and dark scenes. Costs some fine detail."},
     {"key": "dithering", "kind": "choice", "label": "Dithering", "choices": ["Off", "Fast", "Balanced"], "default": "Off",
      "help": "Hides the steps that appear when the picture is rounded to the screen's color depth."},
     {"key": "temporal", "kind": "boolean", "label": "Change the dithering pattern every frame", "default": false,
-     "help": "Can shimmer on some LCD screens."},
-    {"key": "grain", "kind": "choice", "label": "Blue noise grain", "choices": ["Off", "Light", "Medium", "Strong"], "default": "Off",
-     "help": "Fine noise that hides banding already in the stream. Turns on blue noise dithering if dithering is off."}
+     "help": "Can shimmer on some LCD screens."}
   ]
 }

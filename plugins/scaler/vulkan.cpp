@@ -15,15 +15,13 @@ VkFormat formatOf(Kind k) {
     case Kind::R8: return VK_FORMAT_R8_UNORM;
     case Kind::R16: return VK_FORMAT_R16_UNORM;
     case Kind::R32F: return VK_FORMAT_R32_SFLOAT;
-    case Kind::RG32F: return VK_FORMAT_R32G32_SFLOAT;
     case Kind::RGBA16: return VK_FORMAT_R16G16B16A16_UNORM;
     case Kind::RGBA16F: return VK_FORMAT_R16G16B16A16_SFLOAT;
     case Kind::RGBA8: return VK_FORMAT_R8G8B8A8_UNORM;
-    case Kind::R8S: return VK_FORMAT_R8_SNORM;
-    default: return VK_FORMAT_R32G32B32A32_SFLOAT;
+    default: return VK_FORMAT_R8_SNORM;
   }
 }
-size_t bytesOf(Kind k) { return k == Kind::R8 ? 1 : k == Kind::R16 ? 2 : k == Kind::R32F ? 4 : k == Kind::RGBA32F ? 16 : 8; }
+size_t bytesOf(Kind k) { return k == Kind::R8 ? 1 : k == Kind::R16 ? 2 : k == Kind::R32F ? 4 : 8; }
 constexpr VkImageSubresourceRange Whole{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 
 struct Vulkan final : Gpu {
@@ -95,7 +93,7 @@ struct Vulkan final : Gpu {
     if (vkCreateSampler(device, &s, nullptr, &sampler)) return false;
     // As the shaders are compiled, see linux/CMakeLists.txt
     std::vector<VkDescriptorSetLayoutBinding> b;
-    for (uint32_t i = 0; i < 5; ++i) b.push_back({i, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
+    for (uint32_t i = 0; i < 4; ++i) b.push_back({i, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
     b.push_back({8, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, &sampler});
     for (uint32_t i = 0; i < 4; ++i) b.push_back({16 + i, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
     VkDescriptorSetLayoutCreateInfo d{}; d.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO; d.bindingCount = uint32_t(b.size()); d.pBindings = b.data();
@@ -107,7 +105,7 @@ struct Vulkan final : Gpu {
       {LS1_INPUT, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, on, nullptr}, {LS1_INPUT + 1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, on, nullptr}, {LS1_OUTPUT, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, on, nullptr}};
     d.bindingCount = 5; d.pBindings = c; l.pSetLayouts = &stageSet;
     if (vkCreateDescriptorSetLayout(device, &d, nullptr, &stageSet) || vkCreatePipelineLayout(device, &l, nullptr, &stageLayout)) return false;
-    const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 5 * Passes}, {VK_DESCRIPTOR_TYPE_SAMPLER, Passes}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 4 * Passes}, {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, Passes}};
+    const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 4 * Passes}, {VK_DESCRIPTOR_TYPE_SAMPLER, Passes}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 4 * Passes}, {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, Passes}};
     VkDescriptorPoolCreateInfo p{}; p.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO; p.maxSets = Passes; p.poolSizeCount = 4; p.pPoolSizes = sizes;
     for (Slot &one : slots) if (vkCreateDescriptorPool(device, &p, nullptr, &one.pool) || !make(one.constants, Block * Blocks, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT)) return false;
     return true;
@@ -328,9 +326,9 @@ struct Vulkan final : Gpu {
     VkDescriptorSet set = VK_NULL_HANDLE;
     if (!with || vkAllocateDescriptorSets(device, &s, &set)) return false;
 
-    VkDescriptorImageInfo pictures[5]{};
+    VkDescriptorImageInfo pictures[4]{};
     VkDescriptorBufferInfo numbers[4]{};
-    VkWriteDescriptorSet writes[9]{};
+    VkWriteDescriptorSet writes[8]{};
     uint32_t count = 0;
     const auto add = [&](uint32_t binding, VkDescriptorType type) -> VkWriteDescriptorSet & {
       VkWriteDescriptorSet &w = writes[count++]; w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w.dstSet = set; w.dstBinding = binding; w.descriptorCount = 1; w.descriptorType = type;
@@ -342,7 +340,7 @@ struct Vulkan final : Gpu {
     };
     uint32_t binding = 0;
     for (Picture i : from) read(binding++, i);
-    if (patterns) { read(3, pattern); read(4, BlueNoisePicture); }
+    if (patterns) read(3, pattern);
     for (uint32_t i = 0; i < 4; ++i) {
       numbers[i] = {slot->constants.buffer, at[i], Block};
       add(16 + i, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).pBufferInfo = &numbers[i];

@@ -13,7 +13,7 @@ enum class Item {
   Disconnect, EndSession, PadMouse, Guide, Advanced,
   Stats, Settings, FullScreen, Minimize, MouseMode,
   VsyncPage, Vsync, Vrr, Bitrate, Timestamp,
-  Downscaler, Fsr1, Fsr1Sharpness, Ls1, Ls1Sharpness, Mako, MakoSharpness, Dithering, Grain, Deband,
+  Fsr1, Fsr1Sharpness, Ls1, Ls1Sharpness, Mako, MakoSharpness, Dithering, Deband,
   Choice, None
 };
 struct Choice { std::string value; std::wstring label, note; };
@@ -29,7 +29,6 @@ public:
       case Item::Vrr: return L"VRR";
       case Item::Bitrate: return L"Bitrate";
       case Item::Timestamp: return L"Timestamp pacing";
-      case Item::Downscaler: return L"Downscaling filter";
       case Item::Fsr1: return L"FSR1 upscaling";
       case Item::Fsr1Sharpness: return L"FSR1 sharpening";
       case Item::Ls1: return L"LS1 upscaling";
@@ -37,7 +36,6 @@ public:
       case Item::Mako: return L"MAKO Scaler upscaling";
       case Item::MakoSharpness: return L"MAKO sharpening";
       case Item::Dithering: return L"Dither video";
-      case Item::Grain: return L"Blue noise grain";
       case Item::Deband: return L"Reduce banding";
       default: return L"";
     }
@@ -48,10 +46,9 @@ public:
     if (!stream.answer.empty()) { all.push_back(Item::VsyncPage); all.push_back(Item::Bitrate); }
     else if (timestampFits()) all.push_back(Item::Timestamp);
     if (!plugin(SCALER)) return all;
-    enum { LARGER = 1, SMALLER = 2, HDR = 4, HAS_LS1 = 8 };
+    enum { LARGER = 1, HDR = 4, HAS_LS1 = 8 };
     const uint32_t now = scalerState();
     const std::string up = value(Item::Fsr1);
-    if (now & SMALLER) all.push_back(Item::Downscaler);
     // One that is on stays in the list, so it can always be turned off
     if (now & LARGER || up == "FSR1") all.push_back(Item::Fsr1);
     if (up == "FSR1") all.push_back(Item::Fsr1Sharpness);
@@ -60,7 +57,6 @@ public:
     if (now & LARGER || up == "MAKO") all.push_back(Item::Mako);
     if (up == "MAKO") all.push_back(Item::MakoSharpness);
     all.push_back(Item::Dithering);
-    if (value(Item::Dithering) != "Off" || value(Item::Grain) != "Off") all.push_back(Item::Grain);
     all.push_back(Item::Deband);
     return all;
   }
@@ -93,9 +89,7 @@ public:
     std::vector<Choice> all;
     const auto steps = [&](int step, int usual) { for (int v = 0; v <= 100; v += step) all.push_back({std::to_string(v), std::to_wstring(v), v == usual ? L"Default" : L""}); };
     switch (i) {
-      case Item::Downscaler: return {{"Off", L"Bilinear", L""}, {"Bicubic", L"Bicubic", L""}, {"Mitchell", L"Mitchell", L""}, {"Lanczos", L"Lanczos", L""}};
       case Item::Dithering: return {{"Off", L"Off", L""}, {"Fast", L"Fast", L""}, {"Balanced", L"Balanced", L""}};
-      case Item::Grain: return {{"Off", L"Off", L""}, {"Light", L"Light", L""}, {"Medium", L"Medium", L""}, {"Strong", L"Strong", L""}};
       case Item::Deband: return {{"Off", L"Off", L""}, {"Grain only", L"Grain Only", L""}, {"Light", L"Light", L""}, {"Medium", L"Medium", L""}, {"Strong", L"Strong", L""}};
       case Item::Fsr1Sharpness: steps(10, 20); break;
       case Item::MakoSharpness: steps(10, 80); break;
@@ -156,13 +150,11 @@ private:
   static Place place(Item i) {
     switch (i) {
       case Item::Timestamp: return {TIMESTAMP, "pacing"};
-      case Item::Downscaler: return {SCALER, "downscaler"};
       case Item::Fsr1: case Item::Ls1: case Item::Mako: return {SCALER, "upscaler"};
       case Item::Fsr1Sharpness: return {SCALER, "fsr1_sharpness"};
       case Item::Ls1Sharpness: return {SCALER, "ls1_sharpness"};
       case Item::MakoSharpness: return {SCALER, "mako_sharpness"};
       case Item::Dithering: return {SCALER, "dithering"};
-      case Item::Grain: return {SCALER, "grain"};
       case Item::Deband: return {SCALER, "debanding"};
       default: return {nullptr, nullptr};
     }

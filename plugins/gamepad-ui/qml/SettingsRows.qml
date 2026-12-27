@@ -131,7 +131,7 @@ QtObject {
     }
 
     // Rows for a plugin's settings. words replaces labels and help, only limits which.
-    readonly property var steps: ({target: 1, ls1_sharpness: 25, vsync_margin_us: 250})
+    readonly property var steps: ({ls1_sharpness: 25})
     function plugin(id, words, only) {
         const page = store.page(id);
         if (!page) return [];
@@ -145,16 +145,16 @@ QtObject {
         });
     }
     // Only its switch while a plugin is off
-    function switched(id, key, always) { const rows = plugin(id); return store.value(id, key) ? rows : rows.filter(row => row.key === id + "/" + key || (always || []).some(k => row.key === id + "/" + k)); }
+    function switched(id, key) { const rows = plugin(id); return store.value(id, key) ? rows : rows.filter(row => row.key === id + "/" + key); }
     function scaling() {
         if (!store.page(scaler)) return [];
         const both = store.page(frames) ? [scaler, frames] : [scaler], on = both.every(id => store.value(id, "enabled")), value = key => store.value(scaler, key);
         const first = {key: "scaling", plugin: scaler, kind: "flag", label: qsTr("Upscalers and picture effects"), value: on, text: onOff(on), set: v => { for (const id of both) store.set(id, "enabled", v); },
             help: qsTr("While this is on, PyroWave can't decode straight into graphics memory, which adds a little delay.")};
-        const sharp = {FSR1: "fsr1_sharpness", MAKO: "mako_sharpness", LS1: "ls1_sharpness"}, noise = value("dithering") !== "Off" || value("grain") !== "Off";
+        const sharp = {FSR1: "fsr1_sharpness", MAKO: "mako_sharpness", LS1: "ls1_sharpness"};
         return [first].concat(on ? plugin(scaler).filter(row => {
             const key = row.key.split("/")[1];
-            return key !== "enabled" && (!key.endsWith("_sharpness") || key === sharp[value("upscaler")]) && (key !== "temporal" || noise);
+            return key !== "enabled" && (!key.endsWith("_sharpness") || key === sharp[value("upscaler")]) && (key !== "temporal" || value("dithering") !== "Off");
         }) : []);
     }
 
@@ -164,7 +164,7 @@ QtObject {
         section(qsTr("Video"), video());
         section(qsTr("Display and timing"), display());
         if (all) {
-            section(qsTr("Timestamp pacing"), switched(timestamp, "pacing", ["vrr_vsync_off"]));
+            section(qsTr("Timestamp pacing"), switched(timestamp, "pacing"));
             section(qsTr("Scaling and picture"), scaling());
         }
         section(qsTr("Audio"), [

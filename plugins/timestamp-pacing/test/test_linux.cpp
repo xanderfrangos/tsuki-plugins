@@ -122,7 +122,7 @@ int main(int argc, char **argv) {
   char here[2048];
   CHECK(getcwd(here, sizeof here) != nullptr);
   setenv("XDG_DATA_HOME", (std::string(here) + "/data").c_str(), 1);
-  settings(R"({"core.vrr.xanderfrangos.timestamp": {"pacing": true, "smoothing": "Light", "target": 990, "min_buffer_ms": 2, "max_buffer_ms": 16, "vsync_margin_us": 2000}})");
+  settings(R"({"core.vrr.xanderfrangos.timestamp": {"pacing": true, "smoothing": "Light"}})");
   const M7PacingV1 *part = m7_get_pacing_v1();
   CHECK(part && m7_pacing_compatible(part) && part != vrr);
   if (!part) return finish("Timestamp Pacing on Linux");
@@ -192,7 +192,7 @@ int main(int argc, char **argv) {
   }
   // Settings that change during a stream, as the menu will do one day
   screen(120, true);
-  play(steady(60, 20, 1500), 60, true, [](size_t i) { if (i == 600) CHECK(tsuki_live_v1()->set(tsuki_live_v1()->self, "max_buffer_ms", "4") == 1); });
+  play(steady(60, 20, 1500), 60, true, [](size_t i) { if (i == 600) CHECK(tsuki_live_v1()->set(tsuki_live_v1()->self, "smoothing", "Standard") == 1); });
   {
     // Tsuki's own pacing takes part in everything, and only its time is replaced
     screen(120, true);

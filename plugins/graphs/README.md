@@ -30,7 +30,7 @@ Graphs that show the same thing as one of Tsuki's text stats have the same name.
 
 ## Settings
 
-Which graphs, position, size, graph height, history, background opacity, the stream summary at the top, and the style. *Automatic* style matches the launcher Tsuki starts with: the fork's desktop look, or the fork's Gamepad UI look.
+Which graphs, position, size, graph height, history, background opacity, and the stream summary at the top. The style matches the launcher Tsuki starts with: the fork's desktop look, or the fork's Gamepad UI look.
 
 Tsuki allows 32 settings per page, so the five pacing graphs that are left have a second page, *Performance Graphs: pacing*.
 

@@ -45,7 +45,7 @@ float4 main(float4 pos : SV_POSITION, float2 tex : TEXCOORD0) : SV_TARGET
     y = (y - lumaBlack) / lumaRange;
     c = (c - chromaNeutral) / chromaRange;
     float3 rgb = saturate(y + float3(chromaToRgb.x * c.y, -chromaToRgb.y * c.x - chromaToRgb.z * c.y, chromaToRgb.w * c.x));
-    // Rounding must not turn exact black or white into something grain applies to
+    // Rounding must not turn exact black or white into something dithering applies to
     rgb = rgb < 1e-5f ? 0.0f : rgb > 1.0f - 1e-5f ? 1.0f : rgb;
 #ifdef DITHER_OUTPUT
     return float4(orderedDither(min16float3(rgb), pos.xy, ditherLevels), 1.0f);

@@ -1,4 +1,4 @@
-From [moonlight-qt-cui](https://github.com/xanderfrangos/moonlight-qt-cui) at `3d9f1f65`, `app/shaders`, unchanged.
+From [moonlight-qt-cui](https://github.com/xanderfrangos/moonlight-qt-cui) at `3d9f1f65`, `app/shaders`. Unchanged, except that the blue noise grain was taken out of `d3d11_dither.hlsli` and the `*_dither_*.fxc` made from it.
 
 - `*.fxc` are the compiled shaders that go into the plugin.
 - `*.hlsl` and `*.hlsli` are their sources. `build_hlsl.bat` shows how each one was compiled.

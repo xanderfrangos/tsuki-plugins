@@ -1,4 +1,4 @@
-// Upscaling, downscaling, debanding, dithering and grain for Tsuki on Windows.
+// Upscaling, debanding and dithering for Tsuki on Windows.
 //
 // Tsuki hands a picture effect the frame after scaling, which is too late for an
 // upscaler. So this is two plugins in one library, which Tsuki calls in turn on
@@ -27,7 +27,7 @@ using Microsoft::WRL::ComPtr;
 namespace {
 LiveSettings live{"core.video-draw.xanderfrangos.scaler"};
 // For the in-stream menu, which only offers what applies to this stream
-enum { SCALER_LARGER = 1, SCALER_SMALLER = 2, SCALER_HDR = 4, SCALER_HAS_LS1 = 8 };
+enum { SCALER_LARGER = 1, SCALER_HDR = 4, SCALER_HAS_LS1 = 8 };
 std::atomic<uint32_t> state{0};
 
 struct Image {
@@ -66,9 +66,8 @@ struct Frame {
   bool ready = false, hdr = false, full = false;
 };
 
-// The screen the stream is on, as far as Windows says
-struct Display { int bits = 0; float peakNits = 0; };
-Display displayOf(ID3D11Device *device, UINT width, UINT height) {
+// Bits per color of the screen the stream is on, or 0 if Windows doesn't say
+int displayBits(ID3D11Device *device, UINT width, UINT height) {
   struct Search { LONG width, height; HMONITOR monitor; } search{LONG(width), LONG(height), nullptr};
   EnumWindows([](HWND window, LPARAM context) -> BOOL {
     auto &s = *reinterpret_cast<Search *>(context);
@@ -84,7 +83,7 @@ Display displayOf(ID3D11Device *device, UINT width, UINT height) {
   ComPtr<IDXGIAdapter> own;
   ComPtr<IDXGIFactory1> factory;
   if (!search.monitor || FAILED(device->QueryInterface(IID_PPV_ARGS(&dxgi))) || FAILED(dxgi->GetAdapter(&own)) ||
-      FAILED(own->GetParent(IID_PPV_ARGS(&factory)))) return {};
+      FAILED(own->GetParent(IID_PPV_ARGS(&factory)))) return 0;
   ComPtr<IDXGIAdapter1> adapter;
   for (UINT a = 0; factory->EnumAdapters1(a, adapter.ReleaseAndGetAddressOf()) == S_OK; ++a) {
     ComPtr<IDXGIOutput> output;
@@ -92,10 +91,10 @@ Display displayOf(ID3D11Device *device, UINT width, UINT height) {
       ComPtr<IDXGIOutput6> six;
       DXGI_OUTPUT_DESC1 d{};
       if (SUCCEEDED(output.As(&six)) && SUCCEEDED(six->GetDesc1(&d)) && d.Monitor == search.monitor)
-        return {int(d.BitsPerColor), d.MaxLuminance};
+        return int(d.BitsPerColor);
     }
   }
-  return {};
+  return 0;
 }
 
 class Scaler {
@@ -168,8 +167,7 @@ public:
     if (area.w < 1 || area.h < 1) return 0;
     const Work work = choose(settings, stream(), area, f.hdr, ls1Ready);
     const Up up = work.up;
-    const Down reduce = work.down;
-    state = (work.larger ? SCALER_LARGER : 0) | (work.smaller ? SCALER_SMALLER : 0) | (f.hdr ? SCALER_HDR : 0) | (hasLs1 ? SCALER_HAS_LS1 : 0);
+    state = (work.larger ? SCALER_LARGER : 0) | (f.hdr ? SCALER_HDR : 0) | (hasLs1 ? SCALER_HAS_LS1 : 0);
     if (work.nothing) { upscaling = nullptr; note(d, area, "nothing to do", f.hdr); return 0; }
 
     upscaling = up == Up::Fsr1 ? "FSR1" : up == Up::Mako ? "MAKO" : up == Up::Ls1 ? "LS1" : nullptr;
@@ -179,7 +177,7 @@ public:
     const FLOAT black[4] = {0, 0, 0, 1};
     context->ClearRenderTargetView(target, black);
     ID3D11ShaderResourceView *planes[3] = {f.view[0].Get(), f.view[1].Get(), f.view[2].Get()};
-    if (up == Up::Off && reduce == Down::Off) {
+    if (up == Up::Off) {
       note(d, area, "effects only", f.hdr);
       pass(dithers() ? convertDither : convert, target, area, planes, 3);
       return 1;
@@ -192,9 +190,7 @@ public:
       case Up::Fsr1: note(d, area, "FSR1", f.hdr); ok = drawFsr1(target, area, f.hdr); break;
       case Up::Mako: note(d, area, "MAKO", f.hdr); ok = drawMako(target, area); break;
       case Up::Ls1: note(d, area, "LS1", f.hdr); ok = drawLs1(target, area); break;
-      case Up::Off:
-        note(d, area, reduce == Down::Bicubic ? "Bicubic" : reduce == Down::Mitchell ? "Mitchell" : "Lanczos", f.hdr);
-        ok = drawDown(target, area, reduce, f.hdr);
+      case Up::Off: break;
     }
     return ok ? 1 : -1;
   }
@@ -223,10 +219,6 @@ private:
       if (variant != ls1Variant) { ls1Ready = Ls1::load(device.Get(), variant, ls1); ls1Variant = variant; }
       if (edges || !copy) ok = ok && pixel(dithers() ? shader_upscale_copy_dither : shader_upscale_copy, copy);
     } else if (edges) copy.Reset();
-    if (settings.down != Down::Off) {
-      if (edges || !downLast) ok = ok && pixel(shader_downscale, down) && pixel(dithers() ? shader_downscale_dither : shader_downscale, downLast);
-    } else if (edges) downLast.Reset();
-    if (settings.down != was.down) across = along = {}; // other weights
     if (dithers() && !bayer.texture) ok = ok && thresholds();
     return ok;
   }
@@ -254,7 +246,7 @@ private:
     f.texture[i].Reset();
     return false;
   }
-  // The dithering pattern, and blue noise for the grain whatever the pattern is
+  // The dithering patterns
   bool thresholds() {
     return blueNoise.size(device.Get(), 64, 64, DXGI_FORMAT_R32_FLOAT, 0, blueNoisePattern().data(), 256) &&
            bayer.size(device.Get(), 8, 8, DXGI_FORMAT_R32_FLOAT, 0, orderedPattern().data(), 32);
@@ -263,25 +255,24 @@ private:
   void refreshLevels(const M7DrawFrameV1 &d) {
     if (levels && d.epoch == epoch && d.width == lastWidth && d.height == lastHeight) return;
     if (!levels || d.width != lastWidth || d.height != lastHeight || d.now_us - checkedUs > 5000000) {
-      display = displayOf(device.Get(), d.width, d.height);
+      screenBits = displayBits(device.Get(), d.width, d.height);
       checkedUs = d.now_us;
     }
     epoch = d.epoch; lastWidth = d.width; lastHeight = d.height;
-    const int target = ten ? 10 : 8, bits = d.colour == M7_COLOUR_SRGB && display.bits >= 6 ? std::min(display.bits, target) : target;
+    const int target = ten ? 10 : 8, bits = d.colour == M7_COLOUR_SRGB && screenBits >= 6 ? std::min(screenBits, target) : target;
     levels = float((1 << bits) - 1);
   }
   void prepare(const Frame &f) {
     const ConvertConstants c(stream(), f.hdr, f.full, levels);
     if (settings.temporal && (phase += PhaseStep) >= 1) phase -= 1;
     set(constants[0], c);
-    set(constants[1], DitherConstants(settings, f.hdr, display.peakNits, phase));
+    set(constants[1], DitherConstants{phase});
     set(constants[3], DebandConstants(settings, c, f.hdr, frameIndex++));
 
     ID3D11Buffer *all[4] = {constants[0].Get(), constants[1].Get(), constants[2].Get(), constants[3].Get()};
-    ID3D11ShaderResourceView *patterns[2] = {settings.dither == Dither::Ordered ? bayer.view.Get() : blueNoise.view.Get(), blueNoise.view.Get()};
     context->PSSetConstantBuffers(0, 4, all);
     context->PSSetSamplers(0, 1, sampler.GetAddressOf());
-    context->PSSetShaderResources(3, 2, patterns);
+    context->PSSetShaderResources(3, 1, (settings.dither == Dither::Ordered ? bayer : blueNoise).view.GetAddressOf());
     context->VSSetShader(vertex.Get(), nullptr, 0);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
   }
@@ -296,10 +287,7 @@ private:
     context->PSSetShader(shader.Get(), nullptr, 0);
     context->Draw(3, 0);
   }
-  void pass(const ComPtr<ID3D11PixelShader> &shader, ID3D11RenderTargetView *target, const Area &a, const Image &one, const Image *two = nullptr) {
-    ID3D11ShaderResourceView *inputs[2] = {one.view.Get(), two ? two->view.Get() : nullptr};
-    pass(shader, target, a, inputs, 2);
-  }
+  void pass(const ComPtr<ID3D11PixelShader> &shader, ID3D11RenderTargetView *target, const Area &a, const Image &from) { pass(shader, target, a, from.view.GetAddressOf(), 1); }
 
   bool drawFsr1(ID3D11RenderTargetView *target, const Area &a, bool hdr) {
     if (!middle.size(device.Get(), a.w, a.h, DXGI_FORMAT_R16G16B16A16_UNORM, D3D11_BIND_RENDER_TARGET)) return false;
@@ -344,22 +332,6 @@ private:
     pass(copy, target, a, result);
     return true;
   }
-  // Weights are worked out once per window size, one row per output pixel.
-  bool weigh(Down filter, int in, int out, Image &image, int &taps) {
-    const int wanted = tapsFor(filter, in, out);
-    if (image.texture && taps == wanted && int(image.height) == out) return true;
-    taps = wanted;
-    return image.size(device.Get(), taps, out, DXGI_FORMAT_R32G32_FLOAT, 0, weights(filter, in, out).data(), taps * 8);
-  }
-  bool drawDown(ID3D11RenderTargetView *target, const Area &a, Down filter, bool hdr) {
-    if (!weigh(filter, width, a.w, across, acrossTaps) || !weigh(filter, height, a.h, along, alongTaps) ||
-        !middle.size(device.Get(), a.w, height, hdr ? DXGI_FORMAT_R32G32B32A32_FLOAT : DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_BIND_RENDER_TARGET)) return false;
-    set(constants[2], DownscaleConstants{{0, 0}, 0, transferOf(hdr), levels, acrossTaps});
-    pass(down, middle.target.Get(), {0, 0, a.w, int(height)}, rgb, &across);
-    set(constants[2], DownscaleConstants{{a.x, a.y}, 1, transferOf(hdr), levels, alongTaps});
-    pass(downLast, target, a, middle, &along);
-    return true;
-  }
   void note(const M7DrawFrameV1 &d, const Area &a, const char *what, bool hdr) {
     if (said == what && saidWidth == a.w && saidHeight == a.h) return;
     said = what; saidWidth = a.w; saidHeight = a.h;
@@ -375,14 +347,13 @@ private:
   uint32_t seen = 0; // which version of the settings this uses
   ComPtr<ID3D11SamplerState> sampler;
   ComPtr<ID3D11VertexShader> vertex;
-  ComPtr<ID3D11PixelShader> convert, convertDither, easu, easuPq, rcas, rcasPq, mako, copy, down, downLast;
+  ComPtr<ID3D11PixelShader> convert, convertDither, easu, easuPq, rcas, rcasPq, mako, copy;
   Ls1::Shaders ls1;
   ComPtr<ID3D11Buffer> constants[4], ls1Constants;
   Frame frames[3];
   int next = 0, shown = -1;
-  Image blueNoise, bayer, rgb, middle, first, second, feature, result, across, along;
-  int acrossTaps = 0, alongTaps = 0;
-  Display display;
+  Image blueNoise, bayer, rgb, middle, first, second, feature, result;
+  int screenBits = 0;
   uint64_t checkedUs = 0;
   uint32_t epoch = 0, lastWidth = 0, lastHeight = 0, frameIndex = 0;
   float levels = 0, phase = 0;

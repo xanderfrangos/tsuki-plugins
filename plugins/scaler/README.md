@@ -1,6 +1,6 @@
 # Upscalers and Picture Effects
 
-FSR1, MAKO and LS1 upscaling, better downscaling, debanding, dithering and blue noise grain from the `moonlight-qt-cui` fork.
+FSR1, MAKO and LS1 upscaling, debanding and dithering from the `moonlight-qt-cui` fork.
 
 It shows up as two plugins in Tsuki. **Keep both on, or turn both off.**
 - *Upscalers and Picture Effects* draws the picture and has the settings.
@@ -12,11 +12,9 @@ It shows up as two plugins in Tsuki. **Keep both on, or turn both off.**
 |---|---|---|
 | Upscaler | FSR1 | Used when the window is larger than the stream |
 | Sharpness | FSR1 20, MAKO 80, LS1 0 | The fork's defaults. LS1 has five levels, in steps of 25 |
-| Downscaling filter | Off | Bicubic (softest), Mitchell or Lanczos (sharpest). Used when the window is smaller than the stream |
 | Debanding | Off | Grain only, Light, Medium or Strong |
 | Dithering | Off | Fast (ordered) or Balanced (blue noise), to the color depth of your screen |
 | Change the dithering pattern every frame | Off | |
-| Blue noise grain | Off | Light, Medium or Strong |
 
 Tsuki's own picture is used when:
 - nothing in the settings applies, such as an upscaler with a 4K stream in a 1440p window
@@ -45,8 +43,6 @@ Time per frame on an RTX 5080, with a 10-bit 4:2:0 stream:
 | FSR1, 1440p to 4K | 0.65 ms | 1.5 ms | 0.2 ms |
 | MAKO, 1440p to 4K | 0.7 ms | 1.4 ms | 0.1 ms |
 | LS1, 1440p to 4K | 0.7 ms | 1.4 ms | 0.3 ms |
-| Lanczos, 4K to 1440p | 1.4 ms | 4.1 ms | 0.2 ms |
-| Grain, 4K | 1.6 ms | 3.2 ms | 0.1 ms |
 | Debanding, 4K | 1.7 ms | 3.2 ms | 0.2 ms |
 
 Color edges in H.264 and HEVC streams are closer to the source than Tsuki's, because the plugin accounts for where those codecs place color samples.

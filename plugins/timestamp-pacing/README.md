@@ -7,7 +7,7 @@ Shows each frame at a smoothed version of the time the host captured it, like th
 | V-Sync | Tsuki's VRR | Who times the frames |
 |---|---|---|
 | On | Off | This plugin |
-| Off | On | Tsuki, or this plugin if you turn on "Also use it with VRR when V-Sync is off" |
+| Off | On | This plugin, so the VRR presets don't apply |
 | On | On | Tsuki |
 | Off | Off | Nobody. Tsuki shows each frame as soon as it's ready |
 
@@ -18,9 +18,8 @@ Frame Pacing must be on and Ultra Low Latency off.
 | Setting | Default | |
 |---|---|---|
 | Smoothing | Light | Standard is steadier at a locked frame rate, but slower to follow a changing one |
-| Frames ready on time | 990 of 1000 | Higher means fewer late frames but more delay |
-| Smallest / largest buffer | 2 / 16 ms | |
-| V-Sync margin | 2000 µs | How long before a refresh a frame goes to Windows. It adjusts itself |
+
+The rest is fixed at the fork's defaults: 990 of 1000 frames ready on time, a buffer of 2 to 16 ms, and frames handed over 2 ms before a refresh, or 4.5 ms in Steam's Game Mode. That margin adjusts itself when frames miss their refresh.
 
 ## Results
 

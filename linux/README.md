@@ -61,7 +61,6 @@ Time per frame on a Steam Deck, with a 10-bit 4:2:0 stream:
 | LS1, 540p to 800p | 0.2 ms | 2.2 ms |
 | LS1, 1080p to 1440p | 0.8 ms | 7.9 ms |
 | LS1, 1440p to 4K | 1.2 ms | 14.1 ms |
-| Lanczos, 1080p to 720p | 0.8 ms | 2.3 ms |
 
 ## Build
 

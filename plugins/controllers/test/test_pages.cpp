@@ -228,7 +228,7 @@ static const char *const SCALER = "core.video-draw.xanderfrangos.scaler.dll", *c
 #else
 static const char *const SCALER = "core.video-draw.xanderfrangos.scaler.so", *const TIMESTAMP = "core.vrr.xanderfrangos.timestamp.so";
 #endif
-static const M7SettingV1 SCALER_SETTINGS[] = {{"upscaler", "FSR1"}, {"downscaler", "Off"}, {"dithering", "Off"}, {"debanding", "Off"}, {"grain", "Off"}, {"fsr1_sharpness", "20"}, {"mako_sharpness", "80"}, {"ls1_sharpness", "0"}, {nullptr, nullptr}};
+static const M7SettingV1 SCALER_SETTINGS[] = {{"upscaler", "FSR1"}, {"dithering", "Off"}, {"debanding", "Off"}, {"fsr1_sharpness", "20"}, {"mako_sharpness", "80"}, {"ls1_sharpness", "0"}, {nullptr, nullptr}};
 static const M7SettingV1 TIMESTAMP_SETTINGS[] = {{"pacing", "true"}, {nullptr, nullptr}};
 
 static void settings() {
@@ -248,12 +248,10 @@ static void settings() {
     r.tap(DOWN); r.tap(DOWN); check(r.m.look().view.first == 3, "the list scrolls along"); r.tap(DOWN); check(r.m.look().view.first == 0 && r.m.look().view.selected == 0, "and around");
     r.go(L"40"); check(r.m.look().view.subtitle == L"Change Settings", "picking goes back"); check(r.rows().find(L"MAKO sharpening=40") != std::wstring::npos, "and shows the new value");
     r.go(L"Dither video"); r.is(L"Dither video: >Off ✓, Fast, Balanced", "dithering"); r.go(L"Balanced");
-    r.go(L"Blue noise grain"); r.is(L"Blue noise grain: >Off ✓, Light, Medium, Strong", "grain only with dithering"); r.go(L"Light");
     r.go(L"Reduce banding"); r.is(L"Reduce banding: >Off ✓, Grain Only, Light, Medium, Strong", "banding"); r.tap(B);
     r.go(L"LS1 upscaling"); r.go(L"LS1 sharpening"); r.is(L"LS1 sharpening: >0 ✓, 25, 50, 75, 100", "LS1 in five steps"); r.tap(B);
-    scaler.state(2); page(); r.is(L"Change Settings: >Timestamp pacing=Off, Downscaling filter=Bilinear ›, LS1 upscaling=On, LS1 sharpening=0 ›, Dither video=Balanced ›, Blue noise grain=Light ›, Reduce banding=Off ›", "a reduced picture. What is on can still be turned off");
+    scaler.state(0); page(); r.is(L"Change Settings: >Timestamp pacing=Off, LS1 upscaling=On, LS1 sharpening=0 ›, Dither video=Balanced ›, Reduce banding=Off ›", "a picture that isn't enlarged. What is on can still be turned off");
     r.go(L"LS1 upscaling"); check(r.rows().find(L"LS1") == std::wstring::npos, "then it goes away");
-    r.go(L"Downscaling filter"); r.go(L"Lanczos"); check(r.rows().find(L"Downscaling filter=Lanczos") != std::wstring::npos, "downscaling");
     scaler.state(1 | 4 | 8); page(); check(r.rows().find(L"LS1") == std::wstring::npos && r.rows().find(L"FSR1 upscaling=Off") != std::wstring::npos, "no LS1 for HDR");
     timestamp.state(0); page(); check(r.rows().find(L"Timestamp") == std::wstring::npos, "no Timestamp Pacing where it can't run");
     scaler.load(nullptr); r.tap(B); r.is(L"Advanced: Toggle Stream Statistics, >Toggle Full Screen, Minimize, Use Mouse Mode for the Desktop", "and no page when nothing is left");
@@ -261,7 +259,7 @@ static void settings() {
     r.go(L"Minimize"); r.poll();
   }
   const std::string all = asked();
-  check(all.find("save-settings core.video-draw.xanderfrangos.scaler {\"temporal\":true,\"upscaler\":\"Off\"}") != std::string::npos || all.find("\"grain\":\"Light\"") != std::string::npos, "saves next to what was saved before");
+  check(all.find("save-settings core.video-draw.xanderfrangos.scaler {\"temporal\":true,\"upscaler\":\"Off\"}") != std::string::npos || all.find("\"dithering\":\"Balanced\"") != std::string::npos, "saves next to what was saved before");
   check(all.find("core.vrr") == std::string::npos && all.find("quit") == std::string::npos, "leaves the rest alone");
   std::printf("%s", all.c_str());
 }

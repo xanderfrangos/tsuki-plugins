@@ -94,7 +94,7 @@ class Graphs {
 public:
   bool open(const M7DrawOpenV1 &info) {
     live.load(info.base.settings);
-    ink.reset(new Ink(tvLook(live.text("look").c_str())));
+    ink.reset(new Ink(gamepadLauncher()));
     overlay = overlay_open(&info.base);
     if (!overlay || !ink->ok) return false;
     pacing = reinterpret_cast<TsukiTimestampStatsV2>(pluginExport(PLUGIN_FILE("core.vrr.xanderfrangos.timestamp"), "tsuki_timestamp_stats_v2"));

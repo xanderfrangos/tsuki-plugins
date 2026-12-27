@@ -10,7 +10,7 @@
 
 namespace {
 LiveSettings live{"core.video-draw.xanderfrangos.scaler"};
-enum { SCALER_LARGER = 1, SCALER_SMALLER = 2, SCALER_HDR = 4, SCALER_HAS_LS1 = 8 }; // for the in-stream menu, as in plugin.cpp
+enum { SCALER_LARGER = 1, SCALER_HDR = 4, SCALER_HAS_LS1 = 8 }; // for the in-stream menu, as in plugin.cpp
 std::atomic<uint32_t> state{0};
 
 struct Frame { uint32_t sequence = 0, rtp = 0; uint64_t kept = 0; bool ready = false, hdr = false, full = false; };
@@ -76,7 +76,7 @@ public:
                     int(std::lround(to[2] * float(d.width))), int(std::lround(to[3] * float(d.height)))};
     if (area.w < 1 || area.h < 1) return 0;
     const Work work = choose(settings, in, area, f.hdr, ls1Ready);
-    state = (work.larger ? SCALER_LARGER : 0) | (work.smaller ? SCALER_SMALLER : 0) | (f.hdr ? SCALER_HDR : 0) | (hasLs1 ? SCALER_HAS_LS1 : 0);
+    state = (work.larger ? SCALER_LARGER : 0) | (f.hdr ? SCALER_HDR : 0) | (hasLs1 ? SCALER_HAS_LS1 : 0);
     upscaling = work.up == Up::Fsr1 ? "FSR1" : work.up == Up::Mako ? "MAKO" : work.up == Up::Ls1 ? "LS1" : nullptr;
     note(d, area, work, f.hdr);
     if (work.nothing) return 0;
@@ -89,10 +89,8 @@ public:
 
 private:
   void follow() {
-    const Down was = settings.down;
     seen = live.version();
     settings = Settings::read(live);
-    if (settings.down != was) ++filters; // other weights
     if (settings.up != Up::Ls1) return;
     // Not finding LS1 is no reason to refuse the stream. Tsuki scales instead.
     const int variant = settings.ls1Sharpness / 25;
@@ -112,13 +110,12 @@ private:
     gpu->patterns = dither;
     const ConvertConstants c(in, hdr, f.full, levels);
     if (settings.temporal && (phase += PhaseStep) >= 1) phase -= 1;
-    const DitherConstants noise(settings, hdr, 0, phase);
     const DebandConstants deband(settings, c, hdr, frameIndex++);
-    set(0, c); set(1, noise); set(2, CopyConstants{}); set(3, deband);
+    set(0, c); set(1, DitherConstants{phase}); set(2, CopyConstants{}); set(3, deband);
     if (!gpu->planes(which, sizes, ten)) return false;
 
     const Program convert = settings.deband ? P_convert_deband : P_convert, convertDither = settings.deband ? P_convert_deband_dither : P_convert_dither;
-    if (work.up == Up::Off && work.down == Down::Off) return gpu->pass(dither ? convertDither : convert, Screen, area, {PlaneY, PlaneU, PlaneV});
+    if (work.up == Up::Off) return gpu->pass(dither ? convertDither : convert, Screen, area, {PlaneY, PlaneU, PlaneV});
     // Everything else starts from the whole frame as RGB, before any rounding.
     const int w = int(in.width), h = int(in.height);
     if (!gpu->size(Rgb, w, h, Kind::RGBA16) || !gpu->pass(convert, Rgb, {0, 0, w, h}, {PlaneY, PlaneU, PlaneV})) return false;
@@ -132,32 +129,15 @@ private:
       set(2, MakoConstants(in, area, settings.makoSharpness, levels));
       return gpu->pass(dither ? P_mako_scaler_dither : P_mako_scaler, Screen, area, {Rgb});
     }
-    if (work.up == Up::Ls1) {
-      const uint32_t size[12] = {in.width, in.height, in.width, in.height, 0, 0, 0, 0, uint32_t(area.w), uint32_t(area.h), 0, 0};
-      set(Slots - 1, size); set(2, CopyConstants{{area.x, area.y}, levels});
-      return gpu->size(First, w, h, Kind::RGBA8) && gpu->size(Second, w, h, Kind::RGBA8) && gpu->size(Feature, w * 2, h * 2, Kind::R8S) && gpu->size(Result, area.w, area.h, Kind::RGBA16F) &&
-             gpu->stage(0, First, w, h, {Rgb}) && gpu->stage(1, Second, w, h, {First}) && gpu->stage(2, Feature, w, h, {Second}) && gpu->stage(3, Result, area.w, area.h, {Feature, Rgb}) &&
-             gpu->pass(dither ? P_upscale_copy_dither : P_upscale_copy, Screen, area, {Result});
-    }
-    if (!weigh(Across, work.down, w, area.w) || !weigh(Along, work.down, h, area.h) || !gpu->size(Middle, area.w, h, hdr ? Kind::RGBA32F : Kind::RGBA16F)) return false;
-    set(2, DownscaleConstants{{0, 0}, 0, transferOf(hdr), levels, tapsFor(work.down, w, area.w)});
-    if (!gpu->pass(P_downscale, Middle, {0, 0, area.w, h}, {Rgb, Across})) return false;
-    set(2, DownscaleConstants{{area.x, area.y}, 1, transferOf(hdr), levels, tapsFor(work.down, h, area.h)});
-    return gpu->pass(dither ? P_downscale_dither : P_downscale, Screen, area, {Middle, Along});
+    const uint32_t size[12] = {in.width, in.height, in.width, in.height, 0, 0, 0, 0, uint32_t(area.w), uint32_t(area.h), 0, 0};
+    set(Slots - 1, size); set(2, CopyConstants{{area.x, area.y}, levels});
+    return gpu->size(First, w, h, Kind::RGBA8) && gpu->size(Second, w, h, Kind::RGBA8) && gpu->size(Feature, w * 2, h * 2, Kind::R8S) && gpu->size(Result, area.w, area.h, Kind::RGBA16F) &&
+           gpu->stage(0, First, w, h, {Rgb}) && gpu->stage(1, Second, w, h, {First}) && gpu->stage(2, Feature, w, h, {Second}) && gpu->stage(3, Result, area.w, area.h, {Feature, Rgb}) &&
+           gpu->pass(dither ? P_upscale_copy_dither : P_upscale_copy, Screen, area, {Result});
   }
   template <class T> void set(int slot, const T &value) { gpu->constants(slot, &value, sizeof(value)); }
-  // Weights are worked out once per window size, one row per output pixel.
-  bool weigh(Picture p, Down filter, int from, int to) {
-    Weights &now = weighed[p == Along];
-    if (now.filters == filters && now.from == from && now.to == to) return true;
-    now = {};
-    // Another filter can need a picture of the same size, which would be left as it is.
-    if (!gpu->size(p, 1, 1, Kind::R8) || !gpu->size(p, tapsFor(filter, from, to), to, Kind::RG32F, weights(filter, from, to).data())) return false;
-    now = {filters, from, to};
-    return true;
-  }
   void note(const M7DrawFrameV1 &d, const Area &a, const Work &w, bool hdr) {
-    const char *what = w.nothing ? "nothing to do" : upscaling ? upscaling : w.down == Down::Bicubic ? "Bicubic" : w.down == Down::Mitchell ? "Mitchell" : w.down == Down::Lanczos ? "Lanczos" : "effects only";
+    const char *what = w.nothing ? "nothing to do" : upscaling ? upscaling : "effects only";
     if (said == what && saidWidth == a.w && saidHeight == a.h) return;
     said = what; saidWidth = a.w; saidHeight = a.h;
     std::fprintf(stderr, "[scaler] %ux%u to %dx%d in a %ux%u window: %s%s\n", in.width, in.height, a.w, a.h, d.width, d.height, what, hdr ? ", HDR" : "");
@@ -174,8 +154,6 @@ private:
   int shown = -1;
   uint64_t count = 0;
   uint32_t seen = 0, frameIndex = 0; // seen: which version of the settings this uses
-  struct Weights { int filters = 0, from = 0, to = 0; } weighed[2];
-  int filters = 1;
   float phase = 0;
   const char *said = nullptr;
   int saidWidth = 0, saidHeight = 0;

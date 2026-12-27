@@ -17,12 +17,10 @@ Format formatOf(Kind k) {
     case Kind::R8: return {GL_R8, GL_RED, GL_UNSIGNED_BYTE};
     case Kind::R16: return {GL_R16, GL_RED, GL_UNSIGNED_SHORT};
     case Kind::R32F: return {GL_R32F, GL_RED, GL_FLOAT};
-    case Kind::RG32F: return {GL_RG32F, GL_RG, GL_FLOAT};
     case Kind::RGBA16: return {GL_RGBA16, GL_RGBA, GL_UNSIGNED_SHORT};
     case Kind::RGBA16F: return {GL_RGBA16F, GL_RGBA, GL_FLOAT};
     case Kind::RGBA8: return {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE};
-    case Kind::R8S: return {GL_R8_SNORM, GL_RED, GL_BYTE};
-    default: return {GL_RGBA32F, GL_RGBA, GL_FLOAT};
+    default: return {GL_R8_SNORM, GL_RED, GL_BYTE};
   }
 }
 
@@ -58,7 +56,7 @@ struct OpenGl final : Gpu {
   // Tsuki resets the first three texture units and the rest of what it documents.
   void finish() override {
     for (GLuint i = 0; i < Slots; ++i) glBindBufferBase(GL_UNIFORM_BUFFER, 16 + i, 0);
-    for (GLenum i = 5; i-- > 0;) { glActiveTexture(GL_TEXTURE0 + i); glBindTexture(GL_TEXTURE_2D, 0); }
+    for (GLenum i = 4; i-- > 0;) { glActiveTexture(GL_TEXTURE0 + i); glBindTexture(GL_TEXTURE_2D, 0); }
     glBindFramebuffer(GL_FRAMEBUFFER, target);
   }
 
@@ -180,10 +178,7 @@ struct OpenGl final : Gpu {
     if (!use(p)) return false;
     GLenum unit = GL_TEXTURE0;
     for (Picture i : from) { glActiveTexture(unit++); glBindTexture(GL_TEXTURE_2D, images[i].texture); }
-    if (patterns) {
-      glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, images[pattern].texture);
-      glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, images[BlueNoisePicture].texture);
-    }
+    if (patterns) { glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, images[pattern].texture); }
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, out.framebuffer);
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);

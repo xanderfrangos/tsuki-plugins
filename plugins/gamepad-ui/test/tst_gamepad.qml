@@ -282,21 +282,21 @@ TestCase {
         const store = win.plugins, scaler = "core.video-draw.xanderfrangos.scaler", menu = "core.video-draw.xanderfrangos.moonlight-menu";
         verify(store.runs(scaler));
         store.set(scaler, "upscaler", "MAKO");
-        store.set(scaler, "grain", "Light");
+        store.set(scaler, "dithering", "Fast");
         store.set(menu, "shortcut", "Hold Select");
         compare(store.value(scaler, "upscaler"), "MAKO", "shows at once");
         tryVerify(() => !store.waiting.length && !store.saving.length);
         compare(backend.plugins.saves.length, 3);
-        compare(JSON.stringify(backend.plugins.saves[1]), JSON.stringify([scaler, {upscaler: "MAKO", grain: "Light"}]), "keeps what was saved before");
+        compare(JSON.stringify(backend.plugins.saves[1]), JSON.stringify([scaler, {upscaler: "MAKO", dithering: "Fast"}]), "keeps what was saved before");
         store.set(scaler, "upscaler", "FSR1");
         tryCompare(backend.plugins, "busy", false);
         tryVerify(() => !store.saving.length);
-        compare(JSON.stringify(backend.plugins.saves[3][1]), JSON.stringify({grain: "Light"}), "a default isn't kept");
+        compare(JSON.stringify(backend.plugins.saves[3][1]), JSON.stringify({dithering: "Fast"}), "a default isn't kept");
         backend.plugins.refuse = true;
-        store.set(scaler, "grain", "Strong");
+        store.set(scaler, "dithering", "Balanced");
         tryVerify(() => win.note.includes("Something else"));
         tryVerify(() => backend.calls.filter(c => c === "plugins state").length === 2, 1000, "reads again after a refusal");
-        compare(store.value(scaler, "grain"), "Light");
+        compare(store.value(scaler, "dithering"), "Fast");
         store.set(menu, "enabled", false);
         verify(!store.runs(menu), "a plugin that is off isn't in the stream");
     }
@@ -481,11 +481,11 @@ TestCase {
         verify(at("pacing").off, "Timestamp Pacing does that");
         compare(JSON.stringify(files.settings), JSON.stringify({[time]: {pacing: true}}));
         row(time + "/smoothing"); pad("right");
-        row(time + "/target"); pad("left");
         row(sound + "/buffer"); pad("right", "right");
-        compare(JSON.stringify(files.settings), JSON.stringify({[time]: {pacing: true, smoothing: "Standard", target: 989}, [sound]: {buffer: "15 ms"}}));
-        row(time + "/target"); pad("right");
-        compare(files.settings[time].target, undefined, "a default isn't kept");
+        compare(JSON.stringify(files.settings), JSON.stringify({[time]: {pacing: true, smoothing: "Standard"}, [sound]: {buffer: "15 ms"}}));
+        row(time + "/smoothing"); pad("left");
+        compare(files.settings[time].smoothing, undefined, "a default isn't kept");
+        pad("right");
         row(fsr + "/enabled"); pad("south");
         settled();
         verify(!at(fsr + "/enabled").value && at(time + "/pacing").value);
@@ -493,8 +493,8 @@ TestCase {
         settled();
         verify(!at(time + "/pacing").value && !at(time + "/smoothing") && files.settings[time].smoothing === "Standard");
         files.settings = {[time]: {smoothing: "Off"}, other: {kept: 1}}; // changed by a stream
-        store.set(time, "target", 950);
-        compare(JSON.stringify(files.settings), JSON.stringify({[time]: {smoothing: "Off", target: 950}, other: {kept: 1}}), "keeps what something else changed");
+        store.set(time, "pacing", true);
+        compare(JSON.stringify(files.settings), JSON.stringify({[time]: {smoothing: "Off", pacing: true}, other: {kept: 1}}), "keeps what something else changed");
         // The same keys and limits as the Windows plugins, which read them with the same code
         for (const page of store.own) {
             const other = others.find(o => o.id === page.id);
@@ -558,7 +558,7 @@ TestCase {
         compare(win.route, "plugin");
         verify(item("title").text.includes("In-Stream Menu"));
         const settings = item("settingsPage");
-        compare(settings.rows.length, 4);
+        compare(settings.rows.length, 3);
         pad("down", "right"); settled();
         compare(settings.row.text, "Start+Select");
         verify(settings.resettable);

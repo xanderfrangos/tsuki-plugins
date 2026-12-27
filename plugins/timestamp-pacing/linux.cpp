@@ -90,7 +90,7 @@ struct Stream {
   // that comes later than that has to wait for the next one.
   static TimestampPacingOptions choose() {
     TimestampPacingOptions o = timestampOptions(live);
-    if (Gamescope::running() && o.vsyncMarginUs == TimestampPacingOptions().vsyncMarginUs) o.vsyncMarginUs = TimestampPacingOptions::GamescopeVsyncMarginUs;
+    if (Gamescope::running()) o.vsyncMarginUs = TimestampPacingOptions::GamescopeVsyncMarginUs;
     return o;
   }
   void reset() { pacer.reset(); countedFromUs = holdFromUs = holdUntilUs = 0; mode = Unknown; }
