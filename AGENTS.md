@@ -36,7 +36,7 @@ What you can't easily see from the code. The READMEs cover building and testing.
 
 ## GitHub builds
 
-- `.github/workflows/build.yml` builds and tests every pull request and every change to `main`. Pushing a tag such as `v0.1.0` also makes a draft release. Nobody sees it until it is published on GitHub.
+- `.github/workflows/build.yml` builds every pull request and every change to `main`, but only runs the quick tests. **Run all of them on a PC before a release.** Pushing a tag such as `v0.1.0` also makes a draft release. Nobody sees it until it is published on GitHub.
 - **Update Qt for Windows there when Tsuki does.** On Linux, an older Qt is used on purpose: the helper loads in the Qt version it was built with and in newer ones.
 - **MSYS2's SDL2 now runs on SDL3 inside, and Tsuki's doesn't.** The controller code has to work with both.
 - A release has to contain the license texts that `.github/package.sh` collects. Add to them when a plugin gets code, fonts or icons from somewhere else.

@@ -1,4 +1,4 @@
-# Builds and tests the plugins on Windows and Linux. A tag such as v0.1.0 also makes a
+# Builds the plugins on Windows and Linux, and runs the quick tests. A tag such as v0.1.0 also makes a
 # draft release with one download per plugin and system, which someone has to publish.
 name: Build
 on:
@@ -17,6 +17,8 @@ concurrency:
 env:
   # The released aqtinstall 3.3.0 can't get Qt 6.11 for Windows
   AQT: git+https://github.com/miurahr/aqtinstall@4c759852b1108cc801d8e24979136b895b5155d4
+  # The tests that don't depend on how fast the PC is or on a graphics card. Run all of them on a PC before a release.
+  TESTS: ^(timestamp-.*|scaler-recipe|audio-buffer|players|controllers|menu-card|overlay)$
   TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
 
 jobs:
@@ -62,9 +64,8 @@ jobs:
           export QTDIR="$(cygpath -m "$GITHUB_WORKSPACE")/qt/$QT/msvc2022_64"
           cmake -S . -B build
           cmake --build build -j
-      # scaler-cost measures time on a real graphics card
       - name: Test
-        run: ctest --test-dir build -j4 --output-on-failure -E '^scaler-cost$'
+        run: ctest --test-dir build --output-on-failure --no-tests=error -R "$TESTS"
       - name: Pack
         run: |
           git config --global --add safe.directory '*' # another Git made the checkout
@@ -108,7 +109,7 @@ jobs:
           cmake -S . -B build -DCMAKE_PREFIX_PATH="$PWD/qt/$QT/gcc_64"
           cmake --build build -j"$(nproc)"
       - name: Test
-        run: ctest --test-dir build -j4 --output-on-failure
+        run: ctest --test-dir build --output-on-failure --no-tests=error -R "$TESTS"
       - name: Pack
         run: bash .github/package.sh build linux "$TAG"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

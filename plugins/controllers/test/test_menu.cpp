@@ -141,6 +141,7 @@ int main() {
     screen.settle();
     check(screen.shown() && screen.out.flags == 0 && screen.out.area[0] == 0 && screen.out.area[2] < 0.3f && screen.out.area[1] + screen.out.area[3] > 0.999f, "mouse mode shows a note in the corner that takes no input");
     screen.save((name + "-mouse.png").c_str());
+    window.send(M7_FOCUSED_POLL, 0); // Tsuki asks all the time, and movement is dropped when it hasn't for half a second
     one.axis(SDL_CONTROLLER_AXIS_RIGHTX, 30000); pads.poll(); SDL_Delay(30); pads.poll();
     const int moves = window.send(M7_FOCUSED_POLL, 0);
     check(moves == 1 && window.out[0].base.kind == M7_SEND_RELATIVE && window.out[0].base.x > 5 && quiet(), "and the stick moves the mouse");
