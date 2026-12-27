@@ -5,7 +5,7 @@
 #   .\install.ps1 -Launcher gamepad            start Tsuki with the Gamepad UI from now on
 #   .\install.ps1 -Launcher tsuki              start it with Tsuki's launcher
 # Installing gamepad-ui doesn't switch to it. Settings from before the plugins were
-# renamed move to the new names. Rebuilding Tsuki replaces its folder, so run this again afterwards.
+# renamed move to the new names, and settings a plugin no longer has are cleared. Rebuilding Tsuki replaces its folder, so run this again afterwards.
 param([Parameter(Position = 0, ValueFromRemainingArguments)][string[]]$Plugin, [string]$Tsuki = "$PSScriptRoot\..\Tsuki\target\Tsuki", [switch]$Remove, [ValidateSet('gamepad', 'tsuki')][string]$Launcher)
 $ErrorActionPreference = 'Stop'
 $built = "$PSScriptRoot\build\plugins"
@@ -33,24 +33,47 @@ function Remove-Old([string]$name) {
         Remove-Item "$core\$binding.json", "$core\$id.dll", "$core\$id.json" -ErrorAction SilentlyContinue
     }
 }
+function Get-Saved {
+    $data = if (Test-Path "$Tsuki\portable.dat") { "$Tsuki\data\plugins" } else { "$env:LOCALAPPDATA\moonlight-7\plugins" }
+    if (Test-Path "$data\core-settings-v1.json") { Get-Content "$data\core-settings-v1.json" -Raw | ConvertFrom-Json -AsHashtable }
+}
+function Get-Page([string]$id) {
+    $state = & "$Tsuki\moonlight-7.exe" plugins manage state 2>$null | Select-Object -Last 1 | ConvertFrom-Json
+    $state.state.settings.pages | Where-Object id -eq $id
+}
+# Quotes have to survive PowerShell versions that don't escape them for programs
+function Save-Page($page, [hashtable]$values) { & "$Tsuki\moonlight-7.exe" plugins manage save-settings $page.id $page.revision (ConvertTo-Json $values -Compress) 2>$null | Select-Object -Last 1 | ConvertFrom-Json }
+
 # A setting is only copied if the new plugin has it and nothing is saved for the new name yet.
 function Move-Settings {
-    $data = if (Test-Path "$Tsuki\portable.dat") { "$Tsuki\data\plugins" } else { "$env:LOCALAPPDATA\moonlight-7\plugins" }
-    if (!(Test-Path "$data\core-settings-v1.json")) { return }
-    $saved = Get-Content "$data\core-settings-v1.json" -Raw | ConvertFrom-Json -AsHashtable
-    $exe = "$Tsuki\moonlight-7.exe"
+    $saved = Get-Saved
+    if (!$saved) { return }
     foreach ($old in $renamed.Values | ForEach-Object { $_ }) {
         $new = Get-NewName $old
         if (!$saved[$old] -or $saved[$new]) { continue }
-        $state = & $exe plugins manage state 2>$null | Select-Object -Last 1 | ConvertFrom-Json
-        $page = $state.state.settings.pages | Where-Object id -eq $new
+        $page = Get-Page $new
         if (!$page) { continue }
         $keep = @{}
         foreach ($key in $saved[$old].Keys) { if ($key -in $page.settings.key) { $keep[$key] = $saved[$old][$key] } }
         if (!$keep.Count) { continue }
-        # Quotes have to survive PowerShell versions that don't escape them for programs
-        $reply = & $exe plugins manage save-settings $new $page.revision (ConvertTo-Json $keep -Compress) 2>$null | Select-Object -Last 1 | ConvertFrom-Json
+        $reply = Save-Page $page $keep
         if ($reply.ok) { Write-Host "Moved the settings of $old" } else { Write-Warning "Could not move the settings of ${old}: $($reply.message)" }
+    }
+}
+# Tsuki doesn't start while a setting is saved that its plugin no longer has. The others stay.
+function Clear-RemovedSettings {
+    $saved = Get-Saved
+    if (!$saved) { return }
+    $ids = $Plugin | ForEach-Object { Get-ChildItem "$built\$_\*.json" } | ForEach-Object { (Get-Content $_ -Raw | ConvertFrom-Json).id } | Select-Object -Unique
+    foreach ($id in $ids | Where-Object { $saved[$_] }) {
+        $page = Get-Page $id
+        if (!$page) { continue }
+        $gone = @($saved[$id].Keys | Where-Object { $_ -notin $page.settings.key })
+        if (!$gone) { continue }
+        $keep = @{}
+        foreach ($key in $saved[$id].Keys) { if ($key -notin $gone) { $keep[$key] = $saved[$id][$key] } }
+        $reply = Save-Page $page $keep
+        if ($reply.ok) { Write-Host "Cleared settings that $id no longer has: $($gone -join ', ')" } else { Write-Warning "Could not clear old settings of ${id}: $($reply.message)" }
     }
 }
 
@@ -90,6 +113,7 @@ foreach ($name in $Plugin) {
 }
 if (!$Remove) {
     Move-Settings
+    Clear-RemovedSettings
     if ($Launcher) { Set-Launcher $Launcher }
     if ($Launcher -or $Plugin -contains 'gamepad-ui') {
         Write-Host $(if ((Get-Launcher) -eq 'gamepad') { 'Tsuki starts with the Gamepad UI. -Launcher tsuki switches back.' } else { "Tsuki starts with the Tsuki launcher. -Launcher gamepad switches to the Gamepad UI." })
