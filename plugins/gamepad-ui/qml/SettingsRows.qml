@@ -32,7 +32,6 @@ QtObject {
     readonly property string sound: "core.audio-output.xanderfrangos.buffer"
     readonly property string pads: "core.controller-source.xanderfrangos.pads"
     readonly property string graphs: "core.video-draw.xanderfrangos.graphs"
-    readonly property string pacingGraphs: "core.session-hooks.xanderfrangos.graphs"
     readonly property string menu: "core.video-draw.xanderfrangos.moonlight-menu"
     readonly property string repair: "core.video-repair.fsr3"
     // Timestamp Pacing in the place of a part of Tsuki. StreamOptions then turns on frame pacing for it
@@ -193,7 +192,7 @@ QtObject {
         if (first > 0) measured.splice(first, 0, {key: "sub graphs", kind: "sub", label: qsTr("Graphs")});
         section(qsTr("Stats and graphs"), [
             flag("stats", qsTr("Show stats while streaming"), measured.length ? qsTr("The performance graphs show and hide along with them.") : qsTr("Ctrl+Alt+Shift+S or Select+L1+R1+X shows and hides them.")),
-            ...measured, ...(first > 0 && store.runs(timestamp) ? plugin(pacingGraphs) : []),
+            ...measured,
             flag("overlay", qsTr("Tsuki's submit timing graph"), qsTr("F3 shows and hides it."))
         ]);
         if (!all) return rows;

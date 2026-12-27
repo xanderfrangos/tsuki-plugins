@@ -2,13 +2,6 @@
   "contract": "session-hooks/1",
   "id": "core.session-hooks.xanderfrangos.graphs",
   "version": "0.2.0",
-  "name": "Performance Graphs: pacing graphs (xanderfrangos)",
-  "library": "core.video-draw.xanderfrangos.graphs",
-  "settings": [
-    {"key": "pacing_buffer", "kind": "boolean", "label": "Pacing buffer vs lateness", "default": false, "help": "Needs the Timestamp Pacing plugin, while it is pacing. A frame above the buffer line was ready too late."},
-    {"key": "schedule_error", "kind": "boolean", "label": "Pacing schedule error", "default": false, "help": "How far from the planned time each frame was handed over."},
-    {"key": "smoothing_shift", "kind": "boolean", "label": "Smoothing shift", "default": false, "help": "How far smoothing moved frames from the host's timestamps."},
-    {"key": "vblank_wait", "kind": "boolean", "label": "V-blank wait", "default": false, "help": "V-Sync only."},
-    {"key": "release_to_present", "kind": "boolean", "label": "Release to present", "default": false, "help": "Drawing time, and the time set aside for it."}
-  ]
+  "name": "Performance Graphs: stream numbers (xanderfrangos)",
+  "library": "core.video-draw.xanderfrangos.graphs"
 }

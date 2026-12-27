@@ -11,8 +11,8 @@ struct GraphSpec {
   int decimals;
   float least;     // the scale never shrinks below this, so noise doesn't look like trouble
   Colour colour;
-  enum { Spread = 1, FrameRate = 2, Symmetric = 4, SumSecond = 8 };
-  int flags;       // Spread: shows how far single frames strayed. SumSecond: a count, only in the label
+  enum { Spread = 1, FrameRate = 2 };
+  int flags;       // Spread: shows how far single frames strayed
   const wchar_t *secondName;
   Colour secondColour;
 };
@@ -23,7 +23,6 @@ static const GraphSpec GRAPHS[] = {
   {IncomingFrametime, "incoming_frametime", L"Incoming frametime", L" ms", 1, 20, 0xff26a69a, GraphSpec::Spread | GraphSpec::FrameRate, nullptr, 0},
   {RenderingFrametime, "rendering_frametime", L"Rendering frametime", L" ms", 1, 20, 0xff4caf50, GraphSpec::Spread | GraphSpec::FrameRate, nullptr, 0},
   {Bandwidth, "bandwidth", L"Bandwidth", L" Mbps", 1, 5, 0xffec407a, 0, L"video", 0xfff8bbd0},
-  {DecodingFrametime, "decoding_frametime", L"Decoding frametime", L" ms", 1, 20, 0xff5c6bc0, GraphSpec::Spread | GraphSpec::FrameRate, nullptr, 0},
   {HostLatency, "host_latency", L"Host processing latency", L" ms", 1, 10, 0xff42a5f5, GraphSpec::Spread, nullptr, 0},
   {NetworkLatency, "network_latency", L"Network latency", L" ms", 0, 20, 0xffab47bc, 0, nullptr, 0},
   {Reassembly, "reassembly", L"Frame reassembly", L" ms", 1, 5, 0xff26c6da, GraphSpec::Spread, nullptr, 0},
@@ -34,19 +33,11 @@ static const GraphSpec GRAPHS[] = {
   {ClientDrops, "client_drops", L"Dropped by frame pacing", L"", 0, 4, 0xffffa726, 0, nullptr, 0},
   {DecodingTime, "decoding_time", L"Decoding time", L" ms", 1, 5, 0xff8d6e63, GraphSpec::Spread, nullptr, 0},
   {RenderingTime, "rendering_time", L"Rendering time", L" ms", 1, 10, 0xffd4e157, GraphSpec::Spread, nullptr, 0},
-  {Lateness, "lateness", L"Lateness vs host timestamps", L" ms", 1, 5, 0xffffca28, GraphSpec::Spread, nullptr, 0},
   {CaptureToDisplay, "capture_to_display", L"Capture-to-Display", L" ms", 1, 20, 0xfff48fb1, GraphSpec::Spread, nullptr, 0},
-  {PacingBuffer, "pacing_buffer", L"Pacing buffer vs lateness", L" ms", 1, 5, 0xffff8a65, GraphSpec::Spread, L"buffer", 0xffffccbc},
   {PresentedSmoothness, "presented_smoothness", L"Frametime variation", L" ms", 2, 2, 0xff66bb6a, GraphSpec::Spread, L"host", 0xffc8e6c9},
-  {ScheduleError, "schedule_error", L"Pacing schedule error", L" ms", 2, 1, 0xffef9a9a, GraphSpec::Spread | GraphSpec::Symmetric, nullptr, 0},
-  {SmoothingShift, "smoothing_shift", L"Smoothing shift", L" ms", 2, 2, 0xff4dd0e1, GraphSpec::Spread | GraphSpec::Symmetric | GraphSpec::SumSecond, L"re-anchors", 0xffb2ebf2},
-  {VblankWait, "vblank_wait", L"V-blank wait", L" ms", 1, 10, 0xff9575cd, GraphSpec::Spread | GraphSpec::Symmetric, L"trim", 0xffd1c4e9},
-  {ReleaseToPresent, "release_to_present", L"Release to present", L" ms", 2, 2, 0xffa1887f, GraphSpec::Spread, L"lead", 0xffd7ccc8},
   {IncomingSmoothness, "incoming_smoothness", L"Host pacing", L"%", 2, 100, 0xff80cbc4, 0, nullptr, 0},
-  {VrrSmoothness, "vrr_smoothness", L"VRR smoothness", L"%", 2, 100, 0xffa5d6a7, 0, nullptr, 0},
   {AudioBuffer, "audio_buffer", L"Audio buffer", L" ms", 0, 20, 0xff29b6f6, GraphSpec::Spread, L"target", 0xffb3e5fc},
   {AudioTrouble, "audio_trouble", L"Audio underruns/gaps", L"", 0, 4, 0xffff7043, 0, L"underruns", 0xffffccbc},
-  {AudioDevice, "audio_device", L"Audio device timing", L" ms", 1, 20, 0xffba68c8, GraphSpec::Spread, L"request", 0xffe1bee7},
 };
 static_assert(sizeof(GRAPHS) / sizeof(*GRAPHS) == GRAPH_COUNT, "one row per graph");
 // Tsuki's name for the capture latency, which depends on what could be measured.
@@ -184,11 +175,7 @@ public:
       auto beside = [&](const std::wstring &text, Colour colour) { c.text(b, text, small, colour, Align::Right); b.w -= ink.width(text, small); };
       if (now.has && g.id == CaptureToDisplay && points.back().estimated) beside(L"  (estimated)", p.quiet);
       else if (now.has && (g.flags & GraphSpec::FrameRate)) beside(L"  (" + std::to_wstring(now.mean > 0 ? int(std::lround(1000 / now.mean)) : 0) + L" FPS)", p.quiet);
-      else if (now.has && g.secondName) {
-        float amount = points.back().second[g.id];
-        if (g.flags & GraphSpec::SumSecond) { amount = 0; for (const Point &at : points) amount += at.second[g.id]; }
-        beside(L"  (" + signless(amount, g.flags & GraphSpec::SumSecond ? 0 : g.decimals) + L" " + g.secondName + L")", g.secondColour);
-      }
+      else if (now.has && g.secondName) beside(L"  (" + signless(points.back().second[g.id], g.decimals) + L" " + g.secondName + L")", g.secondColour);
       c.text(b, now.has ? signless(now.mean, g.decimals) + g.unit : L"--", value, now.has ? 0xffffffff : p.quiet, Align::Right);
       plotData(c, plotBox(column, row), g, points, look.seconds * 10, g.flags & GraphSpec::FrameRate ? target : 0, fastest, slowest, small, p);
     }
@@ -220,7 +207,6 @@ private:
   }
   void plotData(Canvas &c, const Box &b, const GraphSpec &g, const std::deque<Point> &points, int most, float target, float fastest, float slowest,
                 const Type &small, const Palette &p) {
-    const bool symmetric = g.flags & GraphSpec::Symmetric, second = g.secondName && !(g.flags & GraphSpec::SumSecond);
     // Against the spread, not only the mean, so a spike is never cut off
     float top = std::max(g.least, target), low = 0, high = 0;
     size_t first = points.size();
@@ -229,15 +215,15 @@ private:
       if (!v.has) continue;
       low = first == points.size() ? v.low : std::min(low, v.low); high = first == points.size() ? v.high : std::max(high, v.high);
       first = std::min(first, i);
-      top = std::max(top, symmetric ? std::max(std::fabs(v.low), std::fabs(v.high)) : v.high);
-      if (second) top = std::max(top, symmetric ? std::fabs(points[i].second[g.id]) : points[i].second[g.id]);
+      top = std::max(top, v.high);
+      if (g.secondName) top = std::max(top, points[i].second[g.id]);
     }
     const bool empty = first == points.size();
     float base = 0;
     if ((g.flags & GraphSpec::FrameRate) && !empty) { // a close view of the variation
       const float room = std::max(1.0f, (slowest - fastest) * 0.1f);
       base = std::max(0.0f, fastest - room); top = slowest + room;
-    } else { top = niceCeil(top); if (symmetric) base = -top; }
+    } else top = niceCeil(top);
     const float height = b.h / (top - base), step = b.w / float(std::max(1, most - 1));
     auto up = [&](float v) { return b.bottom() - std::clamp((v - base) * height, 0.0f, b.h); };
     auto across = [&](size_t i) { return b.right() - float(points.size() - 1 - i) * step; }; // the newest on the right
@@ -251,12 +237,12 @@ private:
         for (size_t i = points.size(); i-- > first;) shape.push_back({across(i), up(points[i].main[g.id].low)});
       } else {
         shape = line;
-        shape.push_back({line.back().x, symmetric ? b.middle() : b.bottom()}); shape.push_back({line.front().x, symmetric ? b.middle() : b.bottom()});
+        shape.push_back({line.back().x, b.bottom()}); shape.push_back({line.front().x, b.bottom()});
       }
       c.clip(b);
       c.area(shape, (g.colour & 0xffffff) | (g.flags & GraphSpec::Spread ? 0x40000000 : 0x4d000000));
       c.lines(line, 1.5f, g.colour);
-      if (second) {
+      if (g.secondName) {
         for (size_t i = first; i < points.size(); ++i) other.push_back({across(i), up(points[i].second[g.id])});
         c.lines(other, 1.5f, g.secondColour);
       }

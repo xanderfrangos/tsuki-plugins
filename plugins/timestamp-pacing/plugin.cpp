@@ -42,7 +42,6 @@ struct Policy : Pacer {
   uint64_t holdFromUs = 0, holdUntilUs = 0;
   uint64_t logAtUs = 0;
   uint32_t settings = ~0u;
-  uint64_t qualityAtUs = 0;
   uint64_t decodedUs = 0, startedUs = 0; // when it was decoded, and when Tsuki began to draw it
 
   Policy(int fps, int refresh, bool vsync, bool fits)
@@ -106,12 +105,6 @@ uint64_t decide(Policy *p, const M7FrameMeta *frame, uint64_t decoded, uint64_t 
   p->next = {};
   p->next.rtp = m7_generated(frame) ? 0 : frame->tags[1];
   p->decodedUs = decoded; p->startedUs = now;
-  if (published.vrr && published.want_quality && now >= p->qualityAtUs) {
-    p->qualityAtUs = now + 500000;
-    M7PolicyStats s{};
-    vrr->snapshot(behind, now, &s, nullptr, 0);
-    if (s.evaluated_us) { published.quality_ppm = uint32_t(std::min<uint64_t>(s.quality_ppm, 1000000)); ++published.qualities; }
-  }
   if (!p->active) return theirs;
   p->log(now);
   const uint64_t ours = p->plan(*frame, decoded, now);

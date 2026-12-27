@@ -26,21 +26,13 @@ static StatsGraphPoint point(int i) {
   spread(6, p.hostProcessingLatencyMs, p.hostProcessingLatencyMinMs, p.hostProcessingLatencyMaxMs);
   spread(7, p.reassemblyMs, p.reassemblyMinMs, p.reassemblyMaxMs);
   p.queueDepth = sceneValue(8, i).mean; p.jitterDroppedFrames = sceneValue(9, i).mean;
-  spread(10, p.decodingFrametimeMs, p.decodingFrametimeMinMs, p.decodingFrametimeMaxMs);
-  spread(11, p.decodingTimeMs, p.decodingTimeMinMs, p.decodingTimeMaxMs);
-  spread(12, p.renderingTimeMs, p.renderingTimeMinMs, p.renderingTimeMaxMs);
-  p.incomingSmoothness = sceneValue(13, i).mean; p.vrrSmoothness = sceneValue(14, i).mean;
-  spread(15, p.audioBufferedMs, p.audioBufferedMinMs, p.audioBufferedMaxMs); p.audioTargetMs = sceneSecond(15, i);
-  p.audioTroubleEvents = sceneValue(16, i).mean; p.audioUnderruns = sceneSecond(16, i);
-  spread(17, p.audioDeviceIntervalMs, p.audioDeviceIntervalMinMs, p.audioDeviceIntervalMaxMs); p.audioDeviceRequestMs = sceneSecond(17, i);
-  spread(18, p.presentationLatenessMs, p.presentationLatenessMinMs, p.presentationLatenessMaxMs);
-  spread(19, p.timestampLatenessMs, p.timestampLatenessMinMs, p.timestampLatenessMaxMs); p.timestampBufferMs = sceneSecond(19, i);
-  spread(20, p.presentedJerkMs, p.presentedJerkMinMs, p.presentedJerkMaxMs); p.timestampHostJerkMs = sceneSecond(20, i);
-  spread(21, p.timestampScheduleErrorMs, p.timestampScheduleErrorMinMs, p.timestampScheduleErrorMaxMs);
-  spread(22, p.timestampCorrectionMs, p.timestampCorrectionMinMs, p.timestampCorrectionMaxMs); p.timestampReanchors = sceneSecond(22, i);
-  spread(23, p.timestampVblankWaitMs, p.timestampVblankWaitMinMs, p.timestampVblankWaitMaxMs); p.timestampTrimMs = sceneSecond(23, i);
-  spread(24, p.timestampReleaseToPresentMs, p.timestampReleaseToPresentMinMs, p.timestampReleaseToPresentMaxMs); p.timestampRenderLeadMs = sceneSecond(24, i);
-  spread(25, p.captureToDisplayLatencyMs, p.captureToDisplayLatencyMinMs, p.captureToDisplayLatencyMaxMs);
+  spread(10, p.decodingTimeMs, p.decodingTimeMinMs, p.decodingTimeMaxMs);
+  spread(11, p.renderingTimeMs, p.renderingTimeMinMs, p.renderingTimeMaxMs);
+  p.incomingSmoothness = sceneValue(12, i).mean;
+  spread(13, p.audioBufferedMs, p.audioBufferedMinMs, p.audioBufferedMaxMs); p.audioTargetMs = sceneSecond(13, i);
+  p.audioTroubleEvents = sceneValue(14, i).mean; p.audioUnderruns = sceneSecond(14, i);
+  spread(15, p.presentedJerkMs, p.presentedJerkMinMs, p.presentedJerkMaxMs); p.timestampHostJerkMs = sceneSecond(15, i);
+  spread(16, p.captureToDisplayLatencyMs, p.captureToDisplayLatencyMinMs, p.captureToDisplayLatencyMaxMs);
   return p;
 }
 int main(int argc, char **argv) {
@@ -63,7 +55,7 @@ int main(int argc, char **argv) {
     StatsGraphConfig config;
     config.visibleGraphs = 0x1bff;
     save(Painter::paintStatsGraphs(points, 100, config, info, true, cost, 1, QSize(2560, 1440)), "graphs-" + look);
-    config.visibleGraphs = (1u << 26) - 1;
+    config.visibleGraphs = 0x211bbff; // the ones that we have too
     save(Painter::paintStatsGraphs(points, 100, config, info, true, cost, 1, QSize(2560, 1440)), "graphs-" + look + "-all");
     save(Painter::paintStatsGraphs(points, 100, config, info, true, cost, 2, QSize(3840, 2160)), "graphs-" + look + "-4k");
     for (const SceneMenu &m : MENUS) for (int height : {1080, 1440, 2160}) {

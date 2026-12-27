@@ -5,7 +5,7 @@ import QtQuick
 QtObject {
     id: manager
     property var files: ["controllers/controller-source.xanderfrangos.pads", "controllers/video-draw.xanderfrangos.moonlight-menu", "scaler/video-draw.xanderfrangos.scaler",
-        "timestamp-pacing/video-pacing.xanderfrangos.timestamp", "audio-buffer/audio-output.xanderfrangos.buffer", "graphs/video-draw.xanderfrangos.graphs", "graphs/session-hooks.xanderfrangos.graphs"]
+        "timestamp-pacing/video-pacing.xanderfrangos.timestamp", "audio-buffer/audio-output.xanderfrangos.buffer", "graphs/video-draw.xanderfrangos.graphs"]
     property var settingsPages: []
     property var installed: []
     property var available: []

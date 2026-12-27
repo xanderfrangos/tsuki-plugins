@@ -19,7 +19,6 @@
     {"key": "network_drops", "kind": "boolean", "label": "Dropped by network", "default": true, "help": "Frames that never arrived in full."},
     {"key": "incoming_smoothness", "kind": "boolean", "label": "Host pacing", "default": false, "help": "How even the game's frames are, from the host's timestamps."},
     {"key": "rendering_frametime", "kind": "boolean", "label": "Rendering frametime", "default": true, "help": "Time between frames shown by Tsuki."},
-    {"key": "decoding_frametime", "kind": "boolean", "label": "Decoding frametime", "default": false, "help": "Time between decoded frames."},
     {"key": "host_latency", "kind": "boolean", "label": "Host processing latency", "default": true, "help": "Needs a host that reports it."},
     {"key": "reassembly", "kind": "boolean", "label": "Frame reassembly", "default": true, "help": "Time from the first packet of a frame to the last."},
     {"key": "decoding_time", "kind": "boolean", "label": "Decoding time", "default": true, "help": "How long each frame takes to decode."},
@@ -27,12 +26,9 @@
     {"key": "frame_queue", "kind": "boolean", "label": "Frame queue", "default": true, "help": "How long frames wait after decoding. More exact with the Timestamp Pacing plugin installed."},
     {"key": "rendering_time", "kind": "boolean", "label": "Rendering time", "default": true, "help": "Includes drawing with the Timestamp Pacing plugin installed. Without it, only the time Windows takes to accept a frame."},
     {"key": "client_drops", "kind": "boolean", "label": "Dropped by frame pacing", "default": true, "help": "Decoded frames that were never shown."},
-    {"key": "lateness", "kind": "boolean", "label": "Lateness vs host timestamps", "default": false, "help": "How late each frame is shown, against the rhythm of the host's timestamps."},
     {"key": "capture_to_display", "kind": "boolean", "label": "Capture-to-Display latency", "default": false, "help": "Named Capture-to-Render, Capture-to-Present or Capture-to-Submit during a stream, depending on what can be measured. Marked as estimated when the host doesn't send capture times."},
     {"key": "presented_smoothness", "kind": "boolean", "label": "Frametime variation", "default": false, "help": "How much the time between frames changes, against the host's own frames."},
-    {"key": "vrr_smoothness", "kind": "boolean", "label": "VRR smoothness", "default": false, "help": "Needs VRR and the Timestamp Pacing plugin."},
-    {"key": "audio_buffer", "kind": "boolean", "label": "Audio buffer", "default": false, "help": "The audio graphs need the Audio Buffer plugin."},
-    {"key": "audio_trouble", "kind": "boolean", "label": "Audio underruns/gaps", "default": false, "help": "How often the sound ran out or part of it was thrown away. Needs the Audio Buffer plugin."},
-    {"key": "audio_device", "kind": "boolean", "label": "Audio device timing", "default": false, "help": "Time between the sound device's requests for more sound. Needs the Audio Buffer plugin."}
+    {"key": "audio_buffer", "kind": "boolean", "label": "Audio buffer", "default": false, "help": "How much sound waits to be played, next to the size the buffer aims for. Needs the Audio Buffer plugin."},
+    {"key": "audio_trouble", "kind": "boolean", "label": "Audio underruns/gaps", "default": false, "help": "How often the sound ran out or part of it was thrown away. Needs the Audio Buffer plugin."}
   ]
 }

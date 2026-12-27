@@ -11,13 +11,11 @@
 #include "timestamp_stats.h"
 #include "settings/vrrtimingoptions.h"
 #include "streaming/video/incomingframetiming.h"
-#include "streaming/video/presentationlateness.h"
 
 enum GraphId {
   IncomingFrametime, Bandwidth, NetworkLatency, NetworkJitter, NetworkDrops, RenderingFrametime, HostLatency, Reassembly,
-  QueueDepth, ClientDrops, DecodingFrametime, DecodingTime, RenderingTime, IncomingSmoothness, VrrSmoothness, AudioBuffer,
-  AudioTrouble, AudioDevice, Lateness, PacingBuffer, PresentedSmoothness, ScheduleError, SmoothingShift, VblankWait,
-  ReleaseToPresent, CaptureToDisplay, FrameQueue, GRAPH_COUNT
+  QueueDepth, ClientDrops, DecodingTime, RenderingTime, IncomingSmoothness, AudioBuffer, AudioTrouble, PresentedSmoothness,
+  CaptureToDisplay, FrameQueue, GRAPH_COUNT
 };
 // What the capture latency ends with, which Tsuki names it after: the frame was
 // handed to Windows, a refresh it was matched to, or the time it was shown.
@@ -73,8 +71,6 @@ public:
     hold h(lock);
     if (!d.output_us) return;
     if (d.submitted_us && d.output_us >= d.submitted_us) spans[DecodingTime].add((d.output_us - d.submitted_us) / 1000.0);
-    if (decodedUs && d.output_us > decodedUs) spans[DecodingFrametime].add((d.output_us - decodedUs) / 1000.0);
-    decodedUs = d.output_us;
     outputs[d.frame % 64] = {d.frame, d.output_us};
     undecided.push_back(d.frame);
     if (undecided.size() > 64) undecided.pop_front();
@@ -84,7 +80,7 @@ public:
     if (!counted) last = c;
     now = c; counted = true;
   }
-  void gap() { hold h(lock); assembledUs = decodedUs = 0; } // some reports are missing
+  void gap() { hold h(lock); assembledUs = 0; } // some reports are missing
   void presentation(const M7PresentationV1 &p) {
     hold h(lock);
     switch (p.kind) {
@@ -128,7 +124,6 @@ public:
         if (queue) { Shot &s = shot(pacing->recent[at].id); s.queueUs = pacing->queue_us[at]; s.haveQueue = true; }
       }
       paced = pacing->count;
-      if (pacing->qualities != qualities) { qualities = pacing->qualities; gauge[VrrSmoothness] = pacing->quality_ppm / 10000.0f; haveVrr = pacing->vrr != 0; }
     }
     if (id == drawnId) return; // the same picture again
     drawnId = id;
@@ -152,8 +147,7 @@ public:
     hold h(lock);
     listen();
     Point p;
-    for (int id : {IncomingFrametime, RenderingFrametime, DecodingFrametime, HostLatency, Reassembly, DecodingTime, RenderingTime, Lateness, CaptureToDisplay,
-                   PresentedSmoothness, ScheduleError, SmoothingShift, VblankWait, ReleaseToPresent, PacingBuffer, AudioBuffer, AudioDevice, FrameQueue}) {
+    for (int id : {IncomingFrametime, RenderingFrametime, HostLatency, Reassembly, DecodingTime, RenderingTime, CaptureToDisplay, PresentedSmoothness, AudioBuffer, FrameQueue}) {
       const Span &s = spans[id];
       Value &v = p.main[id];
       if (s.count) v = {float(s.sum / s.count), s.low, s.high, true};
@@ -161,7 +155,7 @@ public:
         // Without a frame the time so far is the least the next one can take,
         // which shows as a spike. The rest keep their last value.
         v = before.main[id];
-        const bool interval = id == IncomingFrametime || id == RenderingFrametime || id == DecodingFrametime || id == AudioDevice;
+        const bool interval = id == IncomingFrametime || id == RenderingFrametime;
         v.mean = v.low = v.high = interval && v.has ? float(seconds * 1000) : v.mean;
       }
       spans[id] = Span();
@@ -177,17 +171,14 @@ public:
     }
     one(NetworkLatency, gauge[NetworkLatency], haveNetwork); one(NetworkJitter, gauge[NetworkJitter], haveNetwork);
     if (haveNetwork) if (const auto score = smoothness.score()) one(IncomingSmoothness, float(*score), true);
-    one(VrrSmoothness, gauge[VrrSmoothness], haveVrr);
-    p.second[PacingBuffer] = gauge[PacingBuffer]; p.second[VblankWait] = gauge[VblankWait]; p.second[ReleaseToPresent] = gauge[ReleaseToPresent];
     p.second[PresentedSmoothness] = hostJerk.count ? float(hostJerk.sum / hostJerk.count) : before.second[PresentedSmoothness];
-    p.second[SmoothingShift] = float(reanchors);
     p.estimated = estimated; p.end = end;
     if (end == CaptureEnd::Waiting) p.main[CaptureToDisplay].has = false;
     if (audio.stats) {
       one(AudioTrouble, float(underruns + refusals), true);
-      p.second[AudioTrouble] = float(underruns); p.second[AudioBuffer] = float(audio.stats->target_ms); p.second[AudioDevice] = request.count ? float(request.sum / request.count) : before.second[AudioDevice];
+      p.second[AudioTrouble] = float(underruns); p.second[AudioBuffer] = float(audio.stats->target_ms);
     }
-    hostJerk = request = Span(); reanchors = underruns = refusals = pacingDrops = 0;
+    hostJerk = Span(); underruns = refusals = pacingDrops = 0;
     return before = p;
   }
 
@@ -205,13 +196,13 @@ private:
     bool real = false, measured = false, haveCall = false, haveDrawing = false, haveQueue = false, timed = false, shown = false;
   };
   std::mutex lock;
-  bool streaming = false, counted = false, haveNetwork = false, haveVrr = false, estimated = false, fixed = false, composed = false;
+  bool streaming = false, counted = false, haveNetwork = false, estimated = false, fixed = false, composed = false;
   CaptureEnd end = CaptureEnd::Present;
-  Span spans[GRAPH_COUNT], hostJerk, request;
+  Span spans[GRAPH_COUNT], hostJerk;
   float gauge[GRAPH_COUNT] = {};
   Point before;
-  uint64_t assembledUs = 0, decodedUs = 0, videoBytes = 0, lastVideoBytes = 0, drawnId = ~0ull, displayedUs = 0;
-  uint32_t shownFrame = 0, paced = 0, qualities = 0, reanchors = 0, underruns = 0, refusals = 0, pacingDrops = 0;
+  uint64_t assembledUs = 0, videoBytes = 0, lastVideoBytes = 0, drawnId = ~0ull, displayedUs = 0;
+  uint32_t shownFrame = 0, paced = 0, underruns = 0, refusals = 0, pacingDrops = 0;
   uint32_t requests = 0, lastUnderruns = 0, lastRefused = 0;
   M7CountersV1 now{}, last{};
   Rtt rtts[64] = {};
@@ -227,7 +218,6 @@ private:
   double refreshPeriod = 0;
   VrrTimingOptions scoring = WithoutVrr;
   IncomingFrameTiming smoothness = score();
-  PresentationLateness lateness;
 
   void fresh() {
     for (Span &s : spans) s = Span();
@@ -237,10 +227,10 @@ private:
     for (uint32_t &f : drawnFrames) f = ~0u;
     undecided.clear(); pacingDrops = 0; composed = false; end = nothingYet();
     before = Point(); hostJerk = Span();
-    smoothness = score(); lateness = PresentationLateness();
-    counted = haveNetwork = haveVrr = estimated = haveRtp = false;
-    assembledUs = decodedUs = videoBytes = lastVideoBytes = displayedUs = submittedUs = intervalUs = refreshUs = 0;
-    refreshPeriod = 0; rtpInterval = 0; reanchors = 0;
+    smoothness = score();
+    counted = haveNetwork = estimated = haveRtp = false;
+    assembledUs = videoBytes = lastVideoBytes = displayedUs = submittedUs = intervalUs = refreshUs = 0;
+    refreshPeriod = 0; rtpInterval = 0;
   }
   IncomingFrameTiming score() const { return IncomingFrameTiming(uint64_t(scoring.toleranceUs), uint64_t(scoring.historySeconds)); }
   CaptureEnd nothingYet() const { return fixed ? CaptureEnd::Waiting : CaptureEnd::Present; }
@@ -267,7 +257,6 @@ private:
     }
     submittedUs = at;
     if (!s.real) return;
-    spans[Lateness].add(lateness.observe(s.rtp, at) / 1000.0);
     const uint32_t ticks = s.rtp - rtp;
     if (haveRtp && ticks && ticks < 4500) { // up to 50 ms, at 90 kHz
       if (rtpInterval) hostJerk.add(std::fabs(double(ticks) - double(rtpInterval)) / 90);
@@ -280,13 +269,6 @@ private:
     Shot &s = shot(f.id);
     s.drawingUs = f.drawing_us; s.haveDrawing = true;
     presented(s, f.submitted_us);
-    if (!(f.flags & TS_PACED)) return;
-    spans[PacingBuffer].add(f.lateness_us / 1000.0); gauge[PacingBuffer] = f.buffer_us / 1000.0f;
-    spans[SmoothingShift].add(f.correction_us / 1000.0);
-    if (f.flags & TS_REANCHORED) ++reanchors;
-    if (f.flags & TS_VBLANK) { spans[VblankWait].add(f.vblank_wait_us / 1000.0); gauge[VblankWait] = f.trim_us / 1000.0f; }
-    if (f.flags & TS_PLANNED) spans[ScheduleError].add(f.error_us / 1000.0);
-    spans[ReleaseToPresent].add(f.drawing_us / 1000.0); gauge[ReleaseToPresent] = f.lead_us / 1000.0f;
   }
   void displayed(uint64_t id, uint64_t at, CaptureEnd how) {
     Shot &s = shots[id % 64];
@@ -325,8 +307,7 @@ private:
     const uint32_t count = a.count.load(std::memory_order_acquire), fresh = std::min(count - requests, 200u);
     for (uint32_t i = fresh; i; --i) {
       const AudioStats::Request r = a.recent[(count - i) % 256];
-      if (r.interval_ms > 0) spans[AudioDevice].add(r.interval_ms);
-      request.add(r.request_ms); spans[AudioBuffer].add(r.buffered_ms);
+      spans[AudioBuffer].add(r.buffered_ms);
     }
     requests = count;
     const uint32_t u = a.underruns, f = a.refused;

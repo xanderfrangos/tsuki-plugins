@@ -90,18 +90,16 @@ static void numbers() {
   auto is = [&](GraphId id, float mean, float within = 0.01f) { return p.main[id].has && about(p.main[id].mean, mean, within); };
   check(is(IncomingFrametime, 92 / 9.0f) && about(p.main[IncomingFrametime].low, 8) && about(p.main[IncomingFrametime].high, 28), "frame times, with the late frame kept visible");
   check(is(Bandwidth, 10) && about(p.second[Bandwidth], 0.8f), "bandwidth in Mbps");
-  check(is(NetworkLatency, 12) && is(NetworkJitter, 3) && is(DecodingTime, 2.5f) && is(Reassembly, 1.5f) && is(DecodingFrametime, 92 / 9.0f), "latency, jitter, decoding and reassembly time");
+  check(is(NetworkLatency, 12) && is(NetworkJitter, 3) && is(DecodingTime, 2.5f) && is(Reassembly, 1.5f), "latency, jitter, decoding and reassembly time");
   check(is(NetworkDrops, 1) && is(QueueDepth, 2), "lost and queued frames");
   check(is(ClientDrops, 0), "frames skipped before decoding are not dropped by pacing");
   check(is(FrameQueue, 1.5f), "the wait after decoding, up to the scheduled handover");
   check(is(HostLatency, 4.2f), "the host's processing latency, without the network's part");
   check(is(RenderingFrametime, 92 / 9.0f) && is(RenderingTime, 0.3f), "time between pictures, and to hand one over");
   check(is(CaptureToDisplay, 10.2f + 1.5f + 9) && p.estimated && p.end == CaptureEnd::Render, "capture to when it was shown, marked as an estimate");
-  // Frame 6 was 20 ms late against the host's even timestamps, and the rest stay late by that
-  check(about(p.main[Lateness].high, 20) && about(p.main[Lateness].low, 0), "lateness against the host's timestamps");
   check(about(p.main[PresentedSmoothness].high, 20) && about(p.second[PresentedSmoothness], 0), "uneven pictures from an even host");
   check(p.main[IncomingSmoothness].has && about(p.main[IncomingSmoothness].mean, 100), "the host's smoothness score");
-  check(!p.main[PacingBuffer].has && !p.main[AudioBuffer].has && !p.main[VrrSmoothness].has, "nothing is made up for plugins that aren't there");
+  check(!p.main[AudioBuffer].has && !p.main[AudioTrouble].has, "nothing is made up for plugins that aren't there");
   p = f.take(0.1);
   check(is(IncomingFrametime, 100) && is(DecodingTime, 2.5f) && is(Bandwidth, 0) && is(NetworkDrops, 0), "a pause shows as a slow frame, and times keep their last value");
   f.gap();
@@ -134,15 +132,12 @@ static void numbers() {
     const uint64_t us = 9000000 + i * 16667;
     M7FrameMeta m = meta(i, us); m.tags[1] = i * 1500; m.modeled_lead_us = 0;
     f.drawing(i, m, us, s.get()); f.drawing(i, m, us, s.get());
-    TimestampFrame t{}; t.id = i; t.submitted_us = us + 5000; t.rtp = m.tags[1]; t.drawing_us = 900; t.flags = TS_PACED | TS_VBLANK | TS_PLANNED | (i == 5 ? TS_REANCHORED : 0);
-    t.lateness_us = 4000; t.buffer_us = 9000; t.correction_us = -300; t.vblank_wait_us = 2000; t.trim_us = -500; t.error_us = 40; t.lead_us = 1200;
+    TimestampFrame t{}; t.id = i; t.submitted_us = us + 5000; t.rtp = m.tags[1]; t.drawing_us = 900;
     s->queue_us[s->count % 64] = 700;
     s->recent[s->count++ % 64] = t;
   }
   p = f.take(0.1);
   check(is(IncomingFrametime, 16.667f) && is(RenderingFrametime, 16.667f) && is(RenderingTime, 0.9f) && is(FrameQueue, 0.7f), "a clip without a stream, once per picture");
-  check(is(PacingBuffer, 4) && about(p.second[PacingBuffer], 9) && is(SmoothingShift, -0.3f) && about(p.second[SmoothingShift], 1) && is(VblankWait, 2) &&
-        about(p.second[VblankWait], -0.5f) && is(ScheduleError, 0.04f) && is(ReleaseToPresent, 0.9f) && about(p.second[ReleaseToPresent], 1.2f), "Timestamp Pacing's numbers");
 
   AudioStatsMap writer;
   check(writer.open(AudioStatsMap::self(), true) && f.audio.open(AudioStatsMap::self(), false), "sound numbers are shared between processes");
@@ -150,7 +145,7 @@ static void numbers() {
     writer.stats->target_ms = 30; writer.stats->underruns = 2; writer.stats->refused = 1;
     for (int i = 0; i < 5; ++i) writer.stats->add({i ? 10.0f : 0, 10, 25.0f + float(i)});
     p = f.take(0.1);
-    check(is(AudioBuffer, 27) && about(p.second[AudioBuffer], 30) && is(AudioTrouble, 3) && about(p.second[AudioTrouble], 2) && is(AudioDevice, 10) && about(p.second[AudioDevice], 10), "sound buffer, gaps and device timing");
+    check(is(AudioBuffer, 27) && about(p.second[AudioBuffer], 30) && is(AudioTrouble, 3) && about(p.second[AudioTrouble], 2), "sound buffer and gaps");
     p = f.take(0.1);
     check(is(AudioTrouble, 0), "a gap counts once");
   }
@@ -203,7 +198,7 @@ static void pictures() {
     renamed.back().end = CaptureEnd::Render;
     check(card.paint(c, renamed, look, info, cost, cost, 1, 2560, 1440) && std::memcmp(first.data(), c.pixels(), first.size() * 4), "the capture latency's name follows what is measured");
     look.visible = (1u << GRAPH_COUNT) - 1;
-    check(card.paint(c, points, look, info, cost, cost, 1, 2560, 1440) && c.height < 1440, "all 27 graphs fit in 1440p");
+    check(card.paint(c, points, look, info, cost, cost, 1, 2560, 1440) && c.height < 1440, "all 18 graphs fit in 1440p");
     savePng((name + "-every.png").c_str(), c.pixels(), c.width, c.height);
     look.visible &= ~(1u << FrameQueue); // the fork doesn't have it
     card.paint(c, points, look, info, cost, cost, 1, 2560, 1440);

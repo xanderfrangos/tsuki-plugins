@@ -1,6 +1,6 @@
 # Performance Graphs
 
-The fork's 26 performance graphs over a Tsuki stream, and one for the frame queue. `core.video-draw.xanderfrangos.graphs` draws them. `core.session-hooks.xanderfrangos.graphs`, `core.client-protocol.xanderfrangos.graphs` and `core.desktop-input.xanderfrangos.graphs` collect the numbers and watch for the stats shortcut.
+18 performance graphs over a Tsuki stream: 17 of the fork's 26, and one for the frame queue. The others showed how the pacing and sound code work inside, or repeated another graph. `core.video-draw.xanderfrangos.graphs` draws them. `core.session-hooks.xanderfrangos.graphs`, `core.client-protocol.xanderfrangos.graphs` and `core.desktop-input.xanderfrangos.graphs` collect the numbers and watch for the stats shortcut.
 
 They show and hide together with Tsuki's stats: the stats setting, Ctrl+Alt+Shift+S, Select+L1+R1+X, or the in-stream menu. *Show with the stats* picks whether Tsuki's text appears with them.
 
@@ -8,12 +8,10 @@ They show and hide together with Tsuki's stats: the stats setting, Ctrl+Alt+Shif
 
 | Graphs | Needs |
 | --- | --- |
-| Incoming, rendering and decoding frametime, bandwidth, network latency and its variance, both drop counts, host pacing, frame reassembly, decoding time, decoder queue depth, lateness | Nothing extra |
+| Incoming and rendering frametime, frametime variation, bandwidth, network latency and its variance, both drop counts, host pacing, frame reassembly, decoding time, decoder queue depth | Nothing extra |
 | Host processing latency | A host that reports it |
-| Pacing buffer, frametime variation, schedule error, smoothing shift, V-blank wait, release to present | The Timestamp Pacing plugin, while it is pacing |
-| VRR smoothness | The Timestamp Pacing plugin, and VRR |
 | Rendering time, frame queue | More exact with the Timestamp Pacing plugin |
-| Audio buffer, underruns/gaps, device timing | The Audio Buffer plugin |
+| Audio buffer, underruns/gaps | The Audio Buffer plugin |
 | Capture-to-Display latency | Measured if the host sends capture times, otherwise marked as estimated |
 
 A graph without numbers stays empty.
@@ -32,13 +30,11 @@ Graphs that show the same thing as one of Tsuki's text stats have the same name.
 
 Which graphs, position, size, graph height, history, background opacity, and the stream summary at the top. The style matches the launcher Tsuki starts with: the fork's desktop look, or the fork's Gamepad UI look.
 
-Tsuki allows 32 settings per page, so the five pacing graphs that are left have a second page, *Performance Graphs: pacing*.
-
 ## How it works
 
 Tsuki reports frames, totals and the audio clock on a worker thread. The card is painted on a separate thread, about 2 ms each at 1440p, so a picture never waits for it.
 
-`fork/` has the fork's lateness measurement, unchanged. The host pacing score is Tsuki's code, from the Tsuki source that the plugins are built against. `tools/fork-painter` builds the fork's overlay painter, unchanged, and `tools/compare.py` compares its pictures to ours: same size to the pixel in both styles, with slightly smoother lines and some other names here.
+The host pacing score is Tsuki's code, from the Tsuki source that the plugins are built against. `tools/fork-painter` builds the fork's overlay painter, unchanged, and `tools/compare.py` compares its pictures to ours: same size to the pixel in both styles, with slightly smoother lines and some other names here.
 
 ## Known gaps
 
@@ -50,4 +46,4 @@ Tsuki reports frames, totals and the audio clock on a worker thread. The card is
 
 `graphs` and `graphs-stats` feed fixed numbers in for every graph, check what comes out, and run the finished plugin on a D3D11 device with each way to show the stats. Pictures go to `build/pictures`. `test/demo.ps1` plays Tsuki's demo clip with the graphs on.
 
-**Not tested:** a stream. The demo clip only has numbers for the frame times and a few of the pacing graphs, and Tsuki doesn't open the second page's half for it.
+**Not tested:** a stream. The demo clip only has numbers for a few of the graphs.

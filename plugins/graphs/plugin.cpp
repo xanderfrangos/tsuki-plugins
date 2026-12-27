@@ -22,7 +22,7 @@
 
 namespace {
 Feed feed; // shared by all parts
-LiveSettings live{"core.video-draw.xanderfrangos.graphs"}, livePacing{"core.session-hooks.xanderfrangos.graphs"};
+LiveSettings live{"core.video-draw.xanderfrangos.graphs"};
 
 // Follows whether Tsuki's stats show. Tsuki doesn't say, so this starts from the
 // same command line and listens for the same shortcuts. With the Timestamp
@@ -127,7 +127,7 @@ public:
     width = int(f.width); height = int(f.height);
     if (p) {
       if (stream.vsync != !!p->vsync || stream.vrr != !!p->vrr) feed.mode(p->vsync, p->vrr, chosen); // what was asked for isn't always possible
-      stream.vsync = p->vsync; stream.vrr = p->vrr; stream.timestamp = p->active; p->want_quality = (visible.load() >> VrrSmoothness) & 1;
+      stream.vsync = p->vsync; stream.vrr = p->vrr; stream.timestamp = p->active;
     }
     if (f.frame && !m7_generated(f.frame)) stream.hdr = f.frame->tags[3] != 0;
     if (const char *name = upscaler ? upscaler() : nullptr) stream.upscaler = !std::strcmp(name, "MAKO") ? L"MAKO" : !std::strcmp(name, "LS1") ? L"LS1" : L"FSR"; else stream.upscaler = nullptr;
@@ -159,19 +159,17 @@ private:
   StreamInfo stream;
   VrrTimingOptions chosen; // the history and tolerance of Tsuki's VRR settings
   std::unique_ptr<Canvas> front;
-  std::atomic<uint32_t> visible{0};
 
   void read(Look &look, float &size) {
     look = Look();
     look.visible = 0;
-    for (const GraphSpec &g : GRAPHS) if ((live.on(g.key, false) || livePacing.on(g.key, false))) look.visible |= 1u << g.id;
+    for (const GraphSpec &g : GRAPHS) if (live.on(g.key, false)) look.visible |= 1u << g.id;
     look.chips = live.on("chips", true);
     const int plots[] = {28, 40, 64};
     look.plot = plots[live.pick("height", {"Compact", "Normal", "Tall"}, 1)];
     look.opacity = float(live.number("opacity", 75)) / 100; // "75%"
     look.seconds = std::clamp(live.number("history", 10), 1, 60); // "10 seconds"
     size = float(live.number("size", 0)) / 100; // "Automatic" is 0
-    visible = look.visible;
     stats.only(live.text("shows") == "Graphs only");
     std::lock_guard<std::mutex> hold(lock);
     left = live.text("position") == "Left";
@@ -199,7 +197,7 @@ private:
         if (uploadMs >= 0 && wasVisible) uploading.add(uploadMs, size_t(look.seconds) * 5);
         uploadMs = -1;
       }
-      if (settings != live.version() + livePacing.version()) { settings = live.version() + livePacing.version(); read(look, size); }
+      if (settings != live.version()) { settings = live.version(); read(look, size); }
       if (tick % 10 == 0) feed.audio.open(AudioStatsMap::self(), false); // sound may start later, or never
       const auto now = Clock::now();
       points.push_back(feed.take(std::chrono::duration<double>(now - before).count()));
@@ -257,7 +255,7 @@ extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_provider_v1(const char *contr
     base.version = M7_MEDIA_ABI; base.size = sizeof(t);
     base.id = "core.session-hooks.xanderfrangos.graphs"; base.contract = "session-hooks/1";
     base.capabilities = M7_EXTENDED_FACTS;
-    base.open = [](const M7OpenV1 *info) -> void * { livePacing.load(info->settings); feed.start(); return &feed; };
+    base.open = [](const M7OpenV1 *) -> void * { feed.start(); return &feed; };
     base.close = [](void *) { feed.stop(); };
     t.hooks.arrival = [](void *, const M7ArrivalV1 *a, const uint8_t *) { feed.arrival(*a); };
     t.hooks.decoded = [](void *, const M7DecodedV1 *d) { feed.decode(*d); };

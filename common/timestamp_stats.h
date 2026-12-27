@@ -21,10 +21,10 @@ typedef struct {
   uint32_t active, vsync, vrr;     // active: that plugin times the frames
   uint32_t count;                  // frames so far. The last 64 are in recent[count % 64]
   TimestampFrame recent[64];
-  uint32_t quality_ppm, qualities; // the score of Tsuki's VRR pacing, and how many there were
+  uint32_t unused[2];              // always 0, so that versions of the plugins still fit together
   uint64_t text_us;                // when Tsuki last asked for its stats text, which it only does while they show
   M7CaptureClockReader clock;      // from the host's clock to this one, or null
-  uint32_t want_quality;           // set by the reader
+  uint32_t unused_too;
   uint32_t possible;               // it could time the frames in this V-Sync and VRR mode
   uint32_t queue_us[64];           // like recent: how long that frame waited after decoding. Older versions of the plugin end before this
 } TimestampStats;

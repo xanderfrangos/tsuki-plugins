@@ -446,7 +446,6 @@ TestCase {
         verify(has(scaler + "mako_sharpness") && !has(scaler + "fsr1_sharpness"), "the sharpness of the one in use");
         row(scaler + "mako_sharpness"); pad("left");
         row(menu + "shortcut"); pad("south", "down", "south");
-        verify(has("core.session-hooks.xanderfrangos.graphs/vblank_wait"));
         row(graphs + "enabled"); pad("south");
         verify(has(graphs + "enabled") && !has(graphs + "chips"), "only the switch of a plugin that is off");
         tryVerify(() => !win.plugins.waiting.length && !win.plugins.saving.length);
