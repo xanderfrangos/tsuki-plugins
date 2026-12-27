@@ -808,6 +808,54 @@ TestCase {
         }
         verify(seen.size >= 3, "got around: " + [...seen]);
     }
+    function test_interface_size_keeps_the_game() {
+        hands(); open();
+        const grid = item("gameGrid"), shown = () => { const at = grid.view.currentItem?.mapToItem(grid, 0, 0); return !!at && at.y >= 0 && at.y + grid.cardHeight * grid.grow <= grid.height; };
+        win.catalog = Array.from({length: 40}, (_, i) => ({appid: String(i + 1), name: "Game " + i, running: false, hidden: false, boxart: ""}));
+        win.rebuild("30");
+        tryVerify(shown);
+        for (const size of [150, 80, 120]) {
+            win.openSettings(); win.resize(size); win.back();
+            compare(grid.currentIndex, 29);
+            tryVerify(shown, 1000, "the selected game is on screen at " + size + "%");
+        }
+    }
+    function test_interface_size() {
+        win.openSettings();
+        compare(rowKeys().includes("interface"), !!win.helper, "only when it can be kept");
+        win.back();
+        const pads = hands(), grid = item("pcGrid"), list = item("settingsList");
+        compare(win.size, 100);
+        win.openSettings();
+        row("interface"); pad("right", "right");
+        compare(win.size, 120, "at once");
+        compare(JSON.stringify(pads.files.interface), '{"size":120}');
+        compare(item("settingsPage").row.key, "interface", "focus stays");
+        verify(item("settingsPage").resettable);
+        pad(...Array(9).fill("right"));
+        compare(win.size, 150, "no further");
+        tryVerify(() => { const at = list.currentItem.mapToItem(list, 0, 0); return at.y >= 0 && at.y + list.currentItem.height <= list.height; }, 1000, "the row stays on screen");
+        pad("east");
+        tryCompare(grid, "columns", 3);
+        pad("north"); row("interface"); pad("west");
+        compare(win.size, 100, "back to the default");
+        pad("left", "left", "left", "left");
+        compare(win.size, 80);
+        pads.refuse = true;
+        pad("right");
+        compare(win.size, 80); verify(win.note.includes("Could not save"));
+    }
+    function test_interface_size_is_kept() {
+        if (!win.helper) skip("needs the helper");
+        const sizes = [];
+        for (const kept of [130, 5, 900, "big", 100]) { // the last one is what the other tests start with
+            verify(win.helper.save("interface", {size: kept}));
+            services.destroy(); wait(0);
+            services = createTemporaryObject(launcher, test); win = services.window; backend = services.backend;
+            sizes.push(win.size);
+        }
+        compare(sizes.join(), "130,80,150,100,100");
+    }
     function test_other_rows() {
         pad("north");
         row("demo"); pad("south");

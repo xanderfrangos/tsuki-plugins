@@ -42,11 +42,8 @@ FocusScope {
 
     Rectangle { anchors.fill: parent; color: Theme.scrim }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onClicked: { pad.visible = false; pad.closed(); } onWheel: {} }
-    Rectangle {
-        anchors.centerIn: parent
-        width: 624; height: 730; radius: 29
-        color: Theme.surface; border.width: 1; border.color: Theme.stroke
-        MouseArea { anchors.fill: parent }
+    Panel {
+        width: 624; height: 730
         Label { x: 43; y: 43; width: 538; text: pad.what.title || ""; font.family: Theme.display; font.pixelSize: 31 }
         Rectangle {
             x: 43; y: 104; width: 538; height: 72; radius: 12; color: Theme.background

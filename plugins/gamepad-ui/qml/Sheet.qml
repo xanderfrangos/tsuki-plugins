@@ -35,11 +35,9 @@ FocusScope {
     }
     Rectangle { anchors.fill: parent; color: Theme.scrim }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onClicked: sheet.cancel(); onWheel: {} }
-    Rectangle {
-        anchors.centerIn: parent
-        width: 624; height: column.height + 86; radius: 29
-        color: Theme.surface; border.width: 1; border.color: Theme.stroke
-        MouseArea { anchors.fill: parent }
+    Panel {
+        id: box
+        width: 624; height: column.height + 86
         Column {
             id: column
             x: 43; y: 43; width: parent.width - 86; spacing: 17
@@ -49,7 +47,7 @@ FocusScope {
             Item { width: 1; height: 6 }
             ListView {
                 id: list
-                width: parent.width; height: Math.min(contentHeight, Math.max(200, sheet.height - 380))
+                width: parent.width; height: Math.min(contentHeight, Math.max(200, Math.min(sheet.height - 380, box.room - 86 - y)))
                 model: sheet.rows
                 currentIndex: sheet.row
                 spacing: 17

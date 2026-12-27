@@ -14,6 +14,9 @@ Window {
     readonly property bool sessionOwnsInput: task === "stream" || playing
     property var helper: nativeHalf.item // the native half, or null without it
     property bool startFullScreen: true
+    property int size: 100 // of everything on screen, in percent of what fits a 1080p screen
+    onHelperChanged: { const kept = helper?.load("interface").size; size = Number.isInteger(kept) ? Math.max(80, Math.min(150, kept)) : 100; }
+    function resize(to) { if (helper?.save("interface", {size: to})) size = to; else note = qsTr("Could not save this."); }
 
     property var trail: ["pcs"] // the page on screen, after the ones that back goes to
     readonly property string route: trail[trail.length - 1] // pcs, games, settings, controllers, plugins or plugin
@@ -536,10 +539,11 @@ Window {
         }
     }
 
-    // Everything is laid out for a 1080p screen and scaled to the window.
+    // Everything is laid out for a 1080p screen and scaled to the window. At 150%, that
+    // leaves room for 1280x720 on a TV, and never less than 960x720.
     FocusScope {
         id: scene
-        readonly property real unit: Math.max(0.2, Math.min(app.width / 1440, app.height / 1080))
+        readonly property real unit: Math.max(0.2, Math.min(app.width / 1440, app.height / 1080)) * app.size / 100
         readonly property real side: width * 0.0375
         width: app.width / unit; height: app.height / unit
         scale: unit; transformOrigin: Item.TopLeft
@@ -731,10 +735,11 @@ Window {
             z: hints.menu ? 1 : 0 // the hints stay readable over a menu
             Label {
                 x: scene.side; width: hints.x - x - 32; anchors.verticalCenter: parent.verticalCenter
-                text: app.note; font.pixelSize: 21; color: Theme.attention
+                text: app.note; font.pixelSize: 21; color: Theme.attention; wrapMode: Text.Wrap; maximumLineCount: 3
             }
             Row {
                 id: hints
+                objectName: "hints"
                 readonly property bool menu: sheet.visible || keypad.visible || textPad.visible || calibration.visible
                 anchors.right: parent.right; anchors.rightMargin: scene.side; anchors.verticalCenter: parent.verticalCenter
                 spacing: 32

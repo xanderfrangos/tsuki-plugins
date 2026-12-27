@@ -110,7 +110,8 @@ Item {
         function setEnabled(id, on) { controllers = controllers.map(pad => pad.id === id ? Object.assign({}, pad, {enabled: on}) : pad); number(); }
         function move(id, by) { const list = controllers.slice(), at = list.findIndex(pad => pad.id === id); list.splice(at + by, 0, list.splice(at, 1)[0]); controllers = list; number(); }
         function load(name) { return files[name] || ({}); }
-        function save(name, what) { files[name] = JSON.parse(JSON.stringify(what)); return true; }
+        property bool refuse: false // to save
+        function save(name, what) { if (refuse) return false; files[name] = JSON.parse(JSON.stringify(what)); return true; }
         function announce(stream) { told = stream; }
         function answer() { const w = wants; wants = {}; return w; }
     }

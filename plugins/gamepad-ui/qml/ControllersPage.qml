@@ -8,6 +8,7 @@ FocusScope {
     readonly property var pads: helper?.controllers || []
     readonly property alias view: list
     property int column: 0
+    readonly property bool narrow: width < 1400 // leaves more room for the names
     readonly property string hint: column === 1 ? (pads[list.currentIndex]?.enabled ? qsTr("Turn off") : qsTr("Turn on")) : column > 1 ? qsTr("Move") : qsTr("Identify")
     signal leftTop
 
@@ -72,7 +73,7 @@ FocusScope {
             readonly property var pad: page.pads[index] || ({})
             readonly property bool current: ListView.isCurrentItem && list.activeFocus
             readonly property list<Item> buttons: [identify, onOff, up, down]
-            width: list.width; height: 128
+            width: list.width; height: Math.max(128, names.height + 32)
             Rectangle { x: 24; width: parent.width - 48; height: parent.height; radius: 24; color: Theme.surface }
             Rectangle { // lights up when a button is pressed on this controller
                 id: light
@@ -92,20 +93,22 @@ FocusScope {
                 width: controls.x - x - 24; spacing: 24
                 opacity: row.pad.enabled ? 1 : 0.55
                 Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
                     width: 72; height: 72; radius: 36
                     color: row.pad.player ? Theme.accent : Theme.raised
                     Label { anchors.centerIn: parent; text: row.pad.player ? qsTr("P%1").arg(row.pad.player) : "–"; font.bold: true; color: row.pad.player ? Theme.accentText : Theme.tertiary }
                 }
-                Icon { anchors.verticalCenter: parent.verticalCenter; size: 56; source: "art/gamepad.svg"; opacity: 0.6 }
+                Icon { visible: !page.narrow; anchors.verticalCenter: parent.verticalCenter; size: 56; source: "art/gamepad.svg"; opacity: 0.6 }
                 Column {
+                    id: names
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - 176; spacing: 6
-                    Label { width: parent.width; text: row.pad.name || ""; font.pixelSize: 28; font.weight: Font.DemiBold }
+                    width: parent.width - (page.narrow ? 96 : 176); spacing: 6
+                    Label { width: parent.width; text: row.pad.name || ""; font.pixelSize: 28; font.weight: Font.DemiBold; wrapMode: Text.Wrap; maximumLineCount: 2 }
                     Row {
                         width: parent.width; spacing: 10
                         Battery { id: charge; anchors.verticalCenter: parent.verticalCenter; level: row.pad.battery ?? -1 }
                         Label {
-                            width: parent.width - (charge.visible ? 40 : 0); font.pixelSize: 21; color: Theme.secondary
+                            width: parent.width - (charge.visible ? 40 : 0); font.pixelSize: 21; color: Theme.secondary; wrapMode: Text.Wrap; maximumLineCount: 2
                             text: [row.pad.enabled ? "" : qsTr("Not passed to the PC"), page.battery(row.pad.battery), row.pad.details || ""].filter(part => part).join(" · ")
                         }
                     }
@@ -124,9 +127,9 @@ FocusScope {
                 Button { id: identify; at: 0; text: qsTr("Identify") }
                 Rectangle {
                     id: onOff
-                    width: 232; height: 56; radius: 28; color: "transparent"
+                    width: page.narrow ? 96 : 232; height: 56; radius: 28; color: "transparent"
                     Toggle { id: toggle; x: 12; anchors.verticalCenter: parent.verticalCenter; on: row.pad.enabled === true }
-                    Label { x: 100; anchors.verticalCenter: parent.verticalCenter; text: row.pad.enabled ? qsTr("Enabled") : qsTr("Disabled"); font.weight: Font.DemiBold }
+                    Label { visible: !page.narrow; x: 100; anchors.verticalCenter: parent.verticalCenter; text: row.pad.enabled ? qsTr("Enabled") : qsTr("Disabled"); font.weight: Font.DemiBold }
                     MouseArea { anchors.fill: parent; onClicked: { list.forceActiveFocus(); page.press(row.index, 1); } }
                 }
                 Button { id: up; at: 2; icon: "art/arrow.svg"; turn: 90; Accessible.name: qsTr("Move up") }

@@ -41,6 +41,9 @@ FocusScope {
         preferredHighlightBegin: 40
         preferredHighlightEnd: Math.max(41, height - 20)
         highlightMoveDuration: Theme.normal
+        function keep() { if (usable()) positionViewAtIndex(currentIndex, GridView.Contain); }
+        onCellHeightChanged: Qt.callLater(keep) // the interface size or the window changed
+        onHeightChanged: Qt.callLater(keep)
         // Not while a list loads. Changes to count are announced late, so this looks each time.
         function usable() { return currentIndex >= 0 && currentIndex < count; }
         Keys.onReturnPressed: event => { if (!event.isAutoRepeat && usable()) root.activated(currentIndex); }

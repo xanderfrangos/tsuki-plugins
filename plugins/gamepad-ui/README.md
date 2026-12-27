@@ -20,11 +20,13 @@ It does what Tsuki's launcher does, and adds:
 
 Settings for PCs and plugins are the ones Tsuki's launcher uses. A change for all PCs also goes to each PC that had the same value before. Settings for single games and the controller order are only used by our plugins.
 
+**Interface size,** under Interface, makes everything in the launcher smaller or larger, from 80% to 150%. It applies right away. The menu and graphs over a stream keep their size.
+
 ## Known gaps
 
 - English only.
 - Always starts in full screen.
-- Without its helper, it has a simpler backdrop, no Controllers page and no settings for single games. The helper doesn't load if it was built with a newer Qt than Tsuki uses.
+- Without its helper, it has a simpler backdrop, no Controllers page, no settings for single games and no interface size. The helper doesn't load if it was built with a newer Qt than Tsuki uses.
 - Installing plugins from a real repository and a real PyroWave calibration haven't been tested.
 
 ## Files
@@ -71,5 +73,5 @@ To go back to Tsuki's launcher, rename `launcher-ui.json.tsuki` to `launcher-ui.
 
 ## Test
 
-- `ctest --test-dir build -R "launcher|helper"` goes through every page with a made-up game PC, with and without the helper.
+- `ctest --test-dir build -R "launcher|helper"` goes through every page with a made-up game PC, with and without the helper. It also checks that nothing is cut off at different interface sizes and screen shapes.
 - `cmake --build build --target launcher-pictures` opens a window for about 15 seconds and saves pictures of the pages to `build/pictures`.

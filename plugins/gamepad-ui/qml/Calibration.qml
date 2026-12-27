@@ -65,10 +65,8 @@ FocusScope {
     }
     Rectangle { anchors.fill: parent; color: Theme.scrim }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: {} }
-    Rectangle {
-        anchors.centerIn: parent
-        width: 1240; height: content.height + 86; radius: 29
-        color: Theme.surface; border.width: 1; border.color: Theme.stroke
+    Panel {
+        width: 1240; height: content.height + 86
         Column {
             id: content
             x: 43; y: 43; width: parent.width - 86; spacing: 20

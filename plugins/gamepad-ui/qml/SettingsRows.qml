@@ -198,7 +198,10 @@ QtObject {
         if (!all) return rows;
         section(qsTr("In-stream menu"), switched(menu, "enabled"));
         const languages = [["auto", qsTr("Automatic")]].concat(Array.from(preferences.languages || []).map(l => [l.key, l.label]));
+        const sizes = [80, 90, 100, 110, 120, 130, 140, 150].map(size => [size, size + "%"]);
         section(qsTr("Interface"), [
+            ...(app?.helper ? [{key: "interface", kind: "pick", label: qsTr("Interface size"), help: qsTr("Makes text and buttons smaller or larger. At 100%, they fit the screen's size."), list: sizes, value: app.size, fallback: 100,
+                text: app.size + "%", set: v => app.resize(v)}] : []),
             {key: "motion", kind: "flag", label: qsTr("Reduce interface motion"), help: "", value: reducedMotion, text: onOff(reducedMotion), set: v => { reducedMotion = v; backend.setReducedMotion(v); }},
             {key: "language", kind: "pick", label: qsTr("Language"), help: qsTr("For Tsuki's launcher and messages. The Gamepad UI is only in English."), list: languages, value: preferences.language,
                 text: languages.find(l => l[0] === preferences.language)?.[1] || "", set: v => preferences.language = v},

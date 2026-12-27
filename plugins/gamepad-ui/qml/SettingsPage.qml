@@ -78,7 +78,7 @@ FocusScope {
 
     ListView { // sections
         id: side
-        visible: page.sections.length > 1
+        visible: page.sections.length > 1 && page.width >= 1450 // the rows need the room
         x: parent.width - width - 24; y: 24; width: visible ? 330 : 0; height: parent.height - 48
         model: page.sections
         interactive: contentHeight > height
@@ -112,6 +112,8 @@ FocusScope {
         boundsBehavior: Flickable.StopAtBounds
         cacheBuffer: 400
         onCurrentIndexChanged: page.locate()
+        function keep() { if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain); }
+        onHeightChanged: Qt.callLater(keep) // the interface size or the window changed
         footer: Item { width: 1; height: 24 }
         Keys.onPressed: event => {
             const once = !event.isAutoRepeat;
@@ -169,8 +171,8 @@ FocusScope {
                         Icon { anchors.centerIn: parent; size: 22; source: "art/chevron.svg"; color: Theme.accent; rotation: parent.by < 0 ? 0 : 180 }
                         MouseArea { anchors.fill: parent; onClicked: { list.currentIndex = line.index; list.forceActiveFocus(); page.change(line.row, parent.by); } }
                     }
-                    Label { // with a controller, the hint at the bottom says this
-                        visible: Tsuki.LauncherNavigation.inputMethod !== "controller" && (!!line.row.say || (line.row.plugin && line.current)) && page.model.apart(line.row)
+                    Label { // with a controller, the hint at the bottom says this. With a keyboard too, if there is little room
+                        visible: (Tsuki.LauncherNavigation.pointer || Tsuki.LauncherNavigation.inputMethod !== "controller" && list.width >= 1200) && (!!line.row.say || ("fallback" in line.row && line.current)) && page.model.apart(line.row)
                         anchors.verticalCenter: parent.verticalCenter
                         rightPadding: 24
                         text: page.model.resetText(line.row); font.pixelSize: 21; font.weight: Font.DemiBold; color: Theme.accent
@@ -180,7 +182,7 @@ FocusScope {
                     Label {
                         visible: line.row.kind !== "flag" || !!line.row.off
                         anchors.verticalCenter: parent.verticalCenter
-                        width: line.row.kind === "pick" || line.row.kind === "number" ? line.row.off ? 372 : 320 : implicitWidth
+                        width: line.row.kind === "pick" || line.row.kind === "number" ? line.row.off ? 372 : Math.min(320, list.width / 3.5) : implicitWidth
                         horizontalAlignment: line.row.off ? Text.AlignRight : Text.AlignHCenter
                         text: line.row.off || line.row.text || ""; font.weight: Font.DemiBold; color: line.row.off || line.row.kind === "text" ? Theme.tertiary : Theme.text
                         MouseArea { anchors.fill: parent; onClicked: { list.currentIndex = line.index; list.forceActiveFocus(); page.press(line.row); } }
@@ -195,12 +197,13 @@ FocusScope {
     Item { // what the focused row does
         id: foot
         anchors { left: list.left; right: list.right; bottom: parent.bottom }
-        height: 92
+        readonly property int lines: width >= 1300 ? 2 : width >= 1000 ? 3 : 4
+        height: 40 + lines * 26
         Rectangle { x: 32; width: parent.width - 64; height: 1; color: Theme.stroke }
         Label {
             x: 32; y: 16; width: parent.width - 64
             text: [page.row?.help, page.model.elsewhere(page.row)].filter(part => part).join(" ")
-            font.pixelSize: 21; color: Theme.secondary; wrapMode: Text.Wrap; maximumLineCount: 2
+            font.pixelSize: 21; color: Theme.secondary; wrapMode: Text.Wrap; maximumLineCount: foot.lines
         }
     }
 }

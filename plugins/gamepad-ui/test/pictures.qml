@@ -36,6 +36,15 @@ TestCase {
         }
         win.width = 1600; win.height = 900;
     }
+    // and with the largest interface, on a TV and on a Steam Deck
+    function large(name) {
+        win.size = 150;
+        for (const size of [[1920, 1080], [1280, 800]]) {
+            win.width = size[0]; win.height = size[1];
+            shot(name + "-150-" + size[0] + "x" + size[1]);
+        }
+        win.width = 1600; win.height = 900; win.size = 100;
+    }
     function test_pictures() {
         mocks = createTemporaryObject(launcher, test);
         win = mocks.window;
@@ -56,21 +65,25 @@ TestCase {
         backend.done(true);
         shot("games");
         sizes("games");
+        large("games");
         key("right");
         key("west");
         shot("options");
+        large("options");
         key("east");
         win.helper = mocks.hands;
         tryVerify(() => win.hasControllersPage);
         win.go("controllers");
         key("down");
         shot("controllers");
+        large("controllers");
         key("up"); key("up");
         shot("top-bar");
         key("down"); key("east");
         key("north");
         for (let i = 0; i < 4; ++i) key("down");
         shot("settings");
+        large("settings");
         key("south");
         shot("settings-choose");
         key("east");
@@ -83,6 +96,7 @@ TestCase {
         for (let i = 0; i < 4; ++i) key("down");
         shot("settings-pc");
         sizes("settings-pc");
+        large("settings-pc");
         const measured = (wire, tier, quality) => ({state: "measured", wire: wire * 1000, tier: tier, quality: quality, ms: 4, image: wire * 900});
         const pyro = findChild(win.contentItem, "calibration"), bridge = backend.calibration;
         pyro.open({endpoint: "192.0.2.10", identity: "abcd", label: "Studio PC"}, 120);
@@ -93,6 +107,7 @@ TestCase {
         bridge.resultsReady = true;
         bridge.cells = Array.from({length: 16}, (_, i) => i < 2 ? {state: "budget"} : i % 4 === 0 ? {state: "host"} : i === 15 ? {state: "testing"} : measured(700 - i * 30, Math.max(0, 3 - (i >> 2)), i % 3));
         shot("calibration-results");
+        large("calibration-results");
         key("east");
         key("east");
         win.go("plugins");
@@ -101,8 +116,10 @@ TestCase {
         mocks.updates.pendingVersion = "9.0"; mocks.updates.stateName = "Available";
         findChild(win.contentItem, "pluginsPage").addRepository("");
         shot("text-pad");
+        large("text-pad");
         key("east"); key("east"); key("east"); key("up"); key("south");
         shot("address");
+        large("address");
         key("east");
         key("left"); key("left"); key("left"); key("south"); key("south");
         backend.pairingPin("4821");

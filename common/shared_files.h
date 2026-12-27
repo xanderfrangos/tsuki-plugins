@@ -3,6 +3,7 @@
 // plugin settings. The Gamepad UI writes them.
 //   controllers.json  {"order": [identities], "off": [identities]}
 //   games.json        stream settings for single games
+//   interface.json    {"size": percent}, only for the Gamepad UI
 #ifdef _WIN32
 #include <windows.h>
 #else
