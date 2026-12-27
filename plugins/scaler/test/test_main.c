@@ -49,6 +49,19 @@ static int plugin(uint8_t *yuv, size_t bytes) { keep(++id, yuv, bytes); put(id, 
 static void resize(int w, int h) { SetWindowPos(window, NULL, 0, 0, w, h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); }
 
 #define SET(...) (const M7SettingV1[]){__VA_ARGS__, {NULL, NULL}}
+static int skipped(const char *upscaler) { // LS1 needs Lossless Scaling
+  static int there = -1;
+  if (strcmp(upscaler, "LS1")) return 0;
+  if (there < 0) {
+    size_t n;
+    start(PYRO, 640, 360, 1920, 1080, SET({"upscaler", "LS1"}));
+    uint8_t *p = encode(flat, 1, &n);
+    there = plugin(p, n) == 1;
+    free(p); stop();
+    if (!there) printf("SKIPPED LS1, since Lossless Scaling isn't here\n");
+  }
+  return !there;
+}
 
 // The same size as the window, so only the colour conversion is compared.
 static void part_colour(void) {
@@ -70,6 +83,7 @@ static void part_up(int from) {
   static const struct { const char *name; double large, small; } up[] = {{"FSR1", 10.6, 3.2}, {"MAKO", 13.8, 4.5}, {"LS1", 8.9, 3.0}};
   const Stream all[] = {PYRO, H264, HEVC10_444};
   for (int i = from, u = 0; u < 3; ++u) {
+    if (skipped(up[u].name)) continue;
     // The limits above are for these sharpness settings.
     const M7SettingV1 *set = SET({"upscaler", up[u].name}, {"fsr1_sharpness", "90"}, {"mako_sharpness", "50"}, {"ls1_sharpness", "50"});
     size_t n;
@@ -161,6 +175,7 @@ static ULONG held(void) { ID3D11Device_AddRef(view->dev); return ID3D11Device_Re
 static void part_life(void) {
   static const char *up[] = {"FSR1", "MAKO", "LS1", "Off"};
   for (int k = 0; k < 4; ++k) {
+    if (skipped(up[k])) continue;
     size_t n;
     start(HEVC10, 640, 360, 1280, 720, SET({"upscaler", up[k]}, {"dithering", "Balanced"}, {"debanding", "Strong"}));
     drw->base.close(dc); flt->close(fc);
@@ -261,6 +276,7 @@ static void part_cost(void) {
     {"Deband 4K", 3840, 2160, 3840, 2160, {{"debanding", "Medium"}, {"dithering", "Fast"}}}};
   printf("%-22s %14s %14s %14s   (median of 60, 10-bit 4:2:0)\n", "", "copy CPU ms", "effect CPU ms", "effect GPU ms");
   for (int k = 0; k < 5; ++k) {
+    if (skipped(cost[k].set[0].value)) continue;
     size_t n; double copy[60], cpu[60], gpu[60]; int gn = 0;
     start(PYRO, cost[k].w, cost[k].h, cost[k].ow, cost[k].oh, cost[k].set);
     uint8_t *p = encode(ramp, 1, &n);

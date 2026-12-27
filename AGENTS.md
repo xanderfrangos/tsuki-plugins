@@ -25,7 +25,7 @@ What you can't easily see from the code. The READMEs cover building and testing.
 
 ## Gamepad UI
 
-- The helper has to be built with the Qt version Tsuki uses, and on Windows with Visual Studio's compiler. The other plugins use GCC, so CMake builds the helper as a separate project there.
+- The helper has to be built with the Qt version Tsuki uses or an older Qt 6, and on Windows with Visual Studio's compiler. The other plugins use GCC, so CMake builds the helper as a separate project there.
 - The launcher has to keep working without the helper.
 - Tsuki's launcher files are packed in at build time, so both launchers start streams with the same options. Build against the version of Tsuki you install into. Changes to Tsuki's settings can break this.
 
@@ -33,3 +33,9 @@ What you can't easily see from the code. The READMEs cover building and testing.
 
 - Keep the `fork` folders as they are, so they can be compared with the source. Each has a README that says where it came from and what was changed.
 - Never add Lossless Scaling's shaders to this repository, or write them to disk. They are read from the user's copy when a stream starts.
+
+## GitHub builds
+
+- `.github/workflows/build.yml` builds and tests every pull request and every change to `main`. Pushing a tag such as `v0.1.0` also makes a draft release. Nobody sees it until it is published on GitHub.
+- **Update Qt for Windows there when Tsuki does.** On Linux, an older Qt is used on purpose: the helper loads in the Qt version it was built with and in newer ones.
+- A release has to contain the license texts that `.github/package.sh` collects. Add to them when a plugin gets code, fonts or icons from somewhere else.

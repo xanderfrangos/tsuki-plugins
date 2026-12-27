@@ -24,7 +24,7 @@ Settings for PCs and plugins are the ones Tsuki's launcher uses. A change for al
 
 - English only.
 - Always starts in full screen.
-- Without its helper, it has a simpler backdrop, no Controllers page and no settings for single games. The helper has to be built with the Qt version Tsuki uses.
+- Without its helper, it has a simpler backdrop, no Controllers page and no settings for single games. The helper doesn't load if it was built with a newer Qt than Tsuki uses.
 - Installing plugins from a real repository and a real PyroWave calibration haven't been tested.
 
 ## In the code

@@ -18,7 +18,7 @@ inline std::wstring registry(HKEY root, const wchar_t *key, const wchar_t *name)
   return RegGetValueW(root, key, name, RRF_RT_REG_SZ, nullptr, text, &size) ? std::wstring() : std::wstring(text);
 }
 inline std::wstring find() {
-  if (const wchar_t *path = _wgetenv(L"MOONLIGHT_LOSSLESS_SCALING_DLL")) return path;
+  if (const wchar_t *path = _wgetenv(L"MOONLIGHT_LOSSLESS_SCALING_DLL")) return GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES ? L"" : path;
   std::vector<std::wstring> folders;
   for (std::wstring steam : {registry(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath"),
                              registry(HKEY_LOCAL_MACHINE, L"SOFTWARE\\WOW6432Node\\Valve\\Steam", L"InstallPath"),

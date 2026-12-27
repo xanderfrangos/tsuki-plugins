@@ -6,8 +6,9 @@
 #   .\install.ps1 C:\Tsuki -Launcher gamepad            start Tsuki with the Gamepad UI from now on
 #   .\install.ps1 C:\Tsuki -Launcher tsuki              start it with Tsuki's launcher
 # The folder is the one with moonlight-7.exe. Installing gamepad-ui doesn't switch to it. Settings
-# that a plugin no longer has are cleared. -Build is the build folder, if it isn't "build".
-param([Parameter(Mandatory, Position = 0)][string]$Tsuki, [Parameter(Position = 1, ValueFromRemainingArguments)][string[]]$Plugin, [switch]$Remove, [ValidateSet('gamepad', 'tsuki')][string]$Launcher, [string]$Build = "$PSScriptRoot\build")
+# that a plugin no longer has are cleared. The plugins come from the "out" folder next to this script,
+# as in a download, or else from the build folder. -Build is for another one.
+param([Parameter(Mandatory, Position = 0)][string]$Tsuki, [Parameter(Position = 1, ValueFromRemainingArguments)][string[]]$Plugin, [switch]$Remove, [ValidateSet('gamepad', 'tsuki')][string]$Launcher, [string]$Build = $((Test-Path "$PSScriptRoot\out") ? $PSScriptRoot : "$PSScriptRoot\build"))
 $ErrorActionPreference = 'Stop'
 $built = "$Build\out"
 if (!(Test-Path "$Tsuki\moonlight-7.exe")) { throw "There is no Tsuki in $Tsuki" }

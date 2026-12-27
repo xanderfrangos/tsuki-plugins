@@ -33,6 +33,32 @@ Example plugins for [Tsuki](https://github.com/Nonary/Tsuki) on Windows and Linu
 
 Tsuki's guides explain how these work: [core plugins](https://github.com/Nonary/Tsuki/blob/main/docs/core-plugins.md), [drawing](https://github.com/Nonary/Tsuki/blob/main/docs/draw-plugins.md) and [client protocol](https://github.com/Nonary/Tsuki/blob/main/docs/client-protocol.md). [AGENTS.md](AGENTS.md) has what they don't mention.
 
+## Install
+
+Download the plugins you want from [Releases](https://github.com/xanderfrangos/tsuki-plugins/releases) and unpack them into one folder. Or [build them](#build), and use these commands in this folder.
+
+Close Tsuki first. Its folder is the one with `moonlight-7` in it. Settings are on Tsuki's plugin page, and apply to the next stream.
+
+**Windows,** with [PowerShell 7](https://aka.ms/powershell):
+
+```powershell
+pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki                        # everything in the folder
+pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki scaler graphs          # only these
+pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki -Launcher gamepad      # start Tsuki with the Gamepad UI. "tsuki" switches back
+pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki -Remove                # take them out again
+```
+
+**Linux,** with `build/out` instead of `out` if you built them:
+
+```bash
+cp -R out/scaler/. ~/Tsuki/                                                    # the same for the others
+
+cp -n ~/Tsuki/core-plugins/launcher-ui.json ~/Tsuki/core-plugins/launcher-ui.json.tsuki
+cp -R out/gamepad-ui/. ~/Tsuki/                                                # Tsuki then starts with the Gamepad UI
+```
+
+To leave the Gamepad UI, rename `core-plugins/launcher-ui.json.tsuki` back to `launcher-ui.json`. To remove the plugins, do that first, then delete the files with `xanderfrangos` in the name from `core-plugins`, and the `XanderFrangos` folder.
+
 ## Build
 
 ```bash
@@ -61,32 +87,9 @@ sudo apt install g++ cmake pkg-config python3 libsdl2-dev libfreetype-dev libvul
 
 For the Gamepad UI, also `qt6-base-dev` and `qt6-declarative-dev`. The Vulkan tests need a Vulkan driver and `vulkan-validationlayers`, and are skipped without them.
 
-Qt has to be the version your Tsuki uses. Without Qt, the Gamepad UI is left out. To build against another Tsuki, add `-DTSUKI=<source folder>`.
+Qt must not be newer than the version your Tsuki uses. Without Qt, the Gamepad UI is left out. To build against another Tsuki, add `-DTSUKI=<source folder>`.
 
-## Install
-
-Close Tsuki first. Its folder is the one with `moonlight-7` in it. Settings are on Tsuki's plugin page, and apply to the next stream.
-
-**Windows,** in PowerShell 7:
-
-```powershell
-.\install.ps1 C:\Tsuki                              # everything
-.\install.ps1 C:\Tsuki timestamp-pacing scaler      # only these
-.\install.ps1 C:\Tsuki -Launcher gamepad            # start Tsuki with the Gamepad UI. "tsuki" switches back
-.\install.ps1 C:\Tsuki -Remove                      # take everything out again
-```
-
-**Linux:**
-
-```bash
-cmake --install build --prefix ~/Tsuki                            # everything but the Gamepad UI
-cmake --install build --prefix ~/Tsuki --component scaler         # only this one
-cmake --install build --prefix ~/Tsuki --component gamepad-ui     # and start Tsuki with it
-```
-
-To leave the Gamepad UI, rename `core-plugins/launcher-ui.json.tsuki` back to `launcher-ui.json`. To remove the plugins, do that first, then delete the files with `xanderfrangos` in the name from `core-plugins`, and the `XanderFrangos` folder.
-
-`.\test.ps1 C:\Tsuki` checks on Windows that each plugin loads, in a copy of your Tsuki.
+On Windows, `test.ps1 C:\Tsuki` also checks that each plugin loads, in a copy of your Tsuki.
 
 ## License
 
