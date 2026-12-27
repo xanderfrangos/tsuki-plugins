@@ -1,5 +1,4 @@
-// The menu's pages as pictures, with the same text as tools/fork-painter draws,
-// so that tools/compare.py can put them side by side.
+// The menu's pages as pictures, in both styles
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <filesystem>
@@ -7,7 +6,7 @@
 #include "json.h"
 #include "menu_card.h"
 #include "save_png.h"
-#include "../../../tools/fork-painter/menus.h"
+#include "menus.h"
 
 int main() {
   std::filesystem::create_directories(PICTURES);

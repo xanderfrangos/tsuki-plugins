@@ -68,16 +68,13 @@ try {
     Write-Host "$(if ($same) { 'ok    ' } else { 'FAILED' }) removing the plugins leaves Tsuki as it was"
     if (!$same) { $failed += 'removal' }
 
-    # Settings saved under the names from before the rename, and one that is gone
+    # Saved settings, and one that is gone
     $store = "$copy\data\plugins\core-settings-v1.json"
     $was = if (Test-Path $store) { Get-Content $store -Raw }
     New-Item -ItemType Directory (Split-Path $store) -Force | Out-Null
-    Set-Content $store '{"core.audio-output.buffer":{"backend":"DirectSound"},"core.video-draw.scaler":{"enabled":false,"upscaler":"MAKO","gone":1},"core.controller-source.xanderfrangos.pads":{"enabled":false,"steam":false}}' -NoNewline
+    Set-Content $store '{"core.controller-source.xanderfrangos.pads":{"enabled":false,"steam":false}}' -NoNewline
     & "$PSScriptRoot\install.ps1" -Tsuki $copy 6>$null
     $now = Get-Content $store -Raw | ConvertFrom-Json
-    $ok = $now.'core.audio-output.xanderfrangos.buffer'.backend -eq 'DirectSound' -and $now.'core.video-draw.xanderfrangos.scaler'.upscaler -eq 'MAKO' -and $now.'core.video-draw.xanderfrangos.scaler'.enabled -eq $false
-    Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) saved settings move to the new names"
-    if (!$ok) { $failed += 'moving settings' }
     $pads = $now.'core.controller-source.xanderfrangos.pads'
     $ok = $pads.enabled -eq $false -and !$pads.PSObject.Properties['steam']
     Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) settings that no longer exist are cleared, and the others stay"

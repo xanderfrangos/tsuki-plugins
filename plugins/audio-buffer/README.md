@@ -11,7 +11,7 @@ An adjustable sound buffer with the `moonlight-qt-cui` fork's fades, in place of
 
 ## Linux and SteamOS
 
-The same buffer, in place of Tsuki's sound output. The sound systems there are PipeWire, PulseAudio and ALSA. The settings are in the Gamepad UI. It has no off switch, because Tsuki would be silent without it. To keep Tsuki's sound, install with `--without-audio`. See [linux/README.md](../../linux/README.md).
+The same buffer, in place of Tsuki's sound output. The sound systems there are PipeWire, PulseAudio and ALSA. The settings are in the Gamepad UI. It has no off switch, because Tsuki would be silent without it. See [linux/README.md](../../linux/README.md).
 
 ## Results
 

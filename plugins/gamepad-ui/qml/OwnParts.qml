@@ -1,10 +1,10 @@
 import QtQuick
 
 // Settings pages for our plugins that take the place of a part of Tsuki, which is
-// how they get into the AppImage. Tsuki has no page for those, so these have the
+// how they run on Linux. Tsuki has no page for those, so these have the
 // same form as the ones it gives, and PluginStore keeps the values. IDs and keys
 // are those of the Windows plugins. common/file_settings.h reads them. The sound
-// has no switch: Tsuki would be silent without this part. install.sh can leave it out.
+// has no switch: Tsuki would be silent without this part.
 QtObject {
     readonly property var pages: [
         {id: "core.vrr.xanderfrangos.timestamp", takes: "core.vrr", name: "Timestamp Pacing (xanderfrangos)", contract: "video-pacing/1", settings: [

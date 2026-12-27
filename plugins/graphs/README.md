@@ -34,11 +34,10 @@ Which graphs, position, size, graph height, history, background opacity, and the
 
 Tsuki reports frames, totals and the audio clock on a worker thread. The card is painted on a separate thread, about 2 ms each at 1440p, so a picture never waits for it.
 
-The host pacing score is Tsuki's code, from the Tsuki source that the plugins are built against. `tools/fork-painter` builds the fork's overlay painter, unchanged, and `tools/compare.py` compares its pictures to ours: same size to the pixel in both styles, with slightly smoother lines and some other names here.
+The host pacing score is Tsuki's code, from the Tsuki source that the plugins are built against.
 
 ## Known gaps
 
-- On Linux they need [an AppImage with them in it](../../linux/README.md#graphs-in-stream-menu-and-scaler).
 - The summary names the graphics API, such as *D3D11*, where the fork names the decoder. Tsuki doesn't tell plugins which one is running.
 - Tsuki's text stats can't be restyled or moved.
 

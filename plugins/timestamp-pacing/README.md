@@ -37,7 +37,7 @@ Replays of two of the fork's recorded sessions give the same picture for VRR: 12
 
 ## Linux and SteamOS
 
-On Linux it takes the place of Tsuki's pacing (`core.vrr`) and runs that behind it, like on Windows. It is made for X11, which Steam's Game Mode uses for games, but hasn't been tried on a real device yet. Turn it on in the Gamepad UI. See [linux/README.md](../../linux/README.md) for installing.
+On Linux it takes the place of Tsuki's pacing (`core.vrr`) and runs that behind it, like on Windows. It is made for X11, which Steam's Game Mode uses for games, but hasn't been tried on a real device yet. Turn it on in the Gamepad UI. See [linux/README.md](../../linux/README.md).
 
 Tsuki only asks for a time with VRR, or with V-Sync and frame pacing. The Gamepad UI turns on frame pacing for you. With VRR and V-Sync both off, or with Ultra Low Latency and no VRR, this does nothing. FSR Frame Smoothing can be on at the same time.
 
@@ -77,7 +77,6 @@ What the fork does on Gamescope and this can't: move the picture by one refresh 
 
 - `ctest --test-dir build\cmake` runs the fork's tests of the timing rules.
 - `test\demo.ps1` plays the built-in clip in the test copy with and without the plugin, then `python test\compare.py` prints the table above.
-- `test\replay.ps1` feeds two recorded sessions through both plugins.
-- On Linux, `timestamp-linux-test` makes the table above, and `timestamp-linux-test <FPS> <recording.csv>` scores a recording. `display-probe` only prints what it can read about the screen on a device.
+- On Linux, `timestamp-linux-test` makes the table above, and `timestamp-linux-test <FPS> <recording.csv>` scores a recording.
 
 `fork/` holds the fork's timing rules, unchanged. See [fork/README.md](fork/README.md).

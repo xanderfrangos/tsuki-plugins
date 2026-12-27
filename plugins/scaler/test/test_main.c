@@ -70,14 +70,14 @@ static void part_up(int from) {
   static const struct { const char *name; double large, small; } up[] = {{"FSR1", 10.6, 3.2}, {"MAKO", 13.8, 4.5}, {"LS1", 8.9, 3.0}};
   const Stream all[] = {PYRO, H264, HEVC10_444};
   for (int i = from, u = 0; u < 3; ++u) {
-    // The proof was measured with these sharpness settings.
+    // The limits above are for these sharpness settings.
     const M7SettingV1 *set = SET({"upscaler", up[u].name}, {"fsr1_sharpness", "90"}, {"mako_sharpness", "50"}, {"ls1_sharpness", "50"});
     size_t n;
     printf("%s, %s\n", up[u].name, all[i].name);
     start(all[i], 640, 360, 1920, 1080, set);
     uint8_t *p = encode(art, 8, &n), *A = encode(split, 1, &n), *B = encode(flat, 1, &n);
     stock(p); printf("  Tsuki alone, 360p to 1080p, over all pixels: %.3f\n", error(art));
-    assert(plugin(p, n) == 1); within(error_as_proof(art), up[u].large, "360p to 1080p, error as in the notes", "of 255");
+    assert(plugin(p, n) == 1); within(error_every_third(art), up[u].large, "360p to 1080p, error at every third pixel", "of 255");
     printf("  360p to 1080p, error over all pixels: %.3f\n", error(art));
     // Two frames decoded before either is drawn
     keep(id + 1, A, n); keep(id + 2, B, n);
@@ -92,7 +92,7 @@ static void part_up(int from) {
     start(all[i], 1280, 720, 1920, 1080, set);
     p = encode(art, 8, &n);
     stock(p); const double was = error(art); printf("  Tsuki alone, 720p to 1080p, over all pixels: %.3f\n", was);
-    assert(plugin(p, n) == 1); within(error_as_proof(art), up[u].small, "720p to 1080p, error as in the notes", "of 255");
+    assert(plugin(p, n) == 1); within(error_every_third(art), up[u].small, "720p to 1080p, error at every third pixel", "of 255");
     within(error(art), was, "720p to 1080p, error over all pixels", "of 255");
     free(p); stop();
   }

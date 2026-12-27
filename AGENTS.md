@@ -1,0 +1,33 @@
+# Notes for changing these plugins
+
+What you can't easily see from the code. The READMEs cover building and testing.
+
+## Tsuki
+
+- **Removing or renaming a setting can stop Tsuki from starting.** It refuses to start while a value is saved that the plugin no longer declares. `install.ps1` clears those, but copying files by hand doesn't.
+- **Only one plugin can run** for pacing, filters, controllers and audio output, and for the picture effect. That is why scaling, debanding and dithering are one plugin.
+- **Timestamp Pacing runs together with `core.vrr`** by declaring that it supports it. Check the version range in its JSON file when Tsuki updates `core.vrr`.
+- **Holding a frame delays decoding the next one.** Tsuki does both on one thread, so pacing has to subtract that wait.
+- **Tsuki's plugin repositories can't hold these plugins.** They only take small data files, not native code or launchers.
+
+## Controllers and menu
+
+- They share one library, because only the controller half can keep button presses from the game while the menu is open.
+- A controller plugin loses DualSense adaptive triggers, light bar, speaker and detailed haptics. Tsuki sends those straight to its built-in input.
+- Tsuki only passes rumble, touch and gyro for player one.
+
+## Audio Buffer
+
+- It runs in Tsuki's audio worker, which uses stdout to talk to Tsuki. Never print to stdout.
+- The worker is a separate process, so audio settings can't change during a stream.
+
+## Gamepad UI
+
+- The helper has to be built with the Qt version Tsuki uses, and on Windows with Visual Studio's compiler. The other plugins use GCC.
+- The launcher has to keep working without the helper.
+- Tsuki's launcher files are packed in at build time, so both launchers start streams with the same options. Changes to Tsuki's settings can break this.
+
+## Code from elsewhere
+
+- Keep the `fork` folders as they are, so they can be compared with the source. Each has a README that says where it came from and what was changed.
+- Never add Lossless Scaling's shaders to this repository, or write them to disk. They are read from the user's copy when a stream starts.

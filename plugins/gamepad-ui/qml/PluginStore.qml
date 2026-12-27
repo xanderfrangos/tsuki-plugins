@@ -25,7 +25,7 @@ QtObject {
         return Object.assign({config: config, overridden: Object.keys(kept[p.id] || {}), revision: "", invalid: false}, p);
     })
     function page(id) { return own.find(page => page.id === id) || manager.settingsPages.find(page => page.id === id) || null; }
-    function ours(id) { return (manager.providers || []).some(p => p.id === id && parseInt(p.version) >= 100); } // package-linux.ps1 numbers them that way
+    function ours(id) { return (manager.providers || []).some(p => p.id === id && parseInt(p.version) >= 100); } // the version number of ours when they take the place of a part
     function keep(id, key, to) {
         refresh();
         const all = JSON.parse(JSON.stringify(kept)), one = all[id] || {};

@@ -1,6 +1,5 @@
 #!/bin/bash
-# Builds and tests the Gamepad UI for Linux, on the distribution that Tsuki's
-# AppImage is built on. package-linux.ps1 calls this.
+# Builds and tests the plugins for Linux. Use the Qt version that Tsuki uses.
 #   linux/build.sh <Tsuki's source> <build folder>
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)

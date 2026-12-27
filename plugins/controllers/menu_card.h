@@ -1,7 +1,6 @@
 #pragma once
 // Draws the in-stream menu as the fork does (paintGamepadMenu in its
 // overlaypainter.cpp), in the Desktop and the Gamepad UI style.
-// tools/compare.py puts both next to each other.
 #include <cwctype>
 #include "canvas.h"
 

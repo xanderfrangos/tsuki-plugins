@@ -62,5 +62,5 @@ If it doesn't load, the launcher still works with a simpler backdrop, but withou
 
 ## Sources
 
-- Look, sizes and icons: the fork at `3d9f1f65`, `app/gui` and `app/res`. `helper/fork` is the fork's code for blur, gradients and dithering
-- Fonts: Sora and Figtree, under the Open Font License in `qml/fonts`
+- Look, sizes and icons: the fork at `3d9f1f65`, `app/gui` and `app/res`. [helper/fork](helper/fork/README.md) is the fork's code for blur, gradients and dithering
+- Fonts: Sora and Figtree, under the Open Font License in `common/fonts`

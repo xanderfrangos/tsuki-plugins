@@ -1,5 +1,5 @@
 #pragma once
-// The menu pages that are drawn by both, with the fork's labels
+// The menu pages that test_card.cpp draws, with the fork's labels
 struct SceneRow { const char *label, *value; bool submenu, checked; };
 struct SceneHint { const char *glyph; unsigned color; const char *text; };
 struct SceneMenu {

@@ -11,7 +11,7 @@ Several controllers at once in Tsuki, in an order you choose, and a menu over th
 - **New controllers** join after the ones on that page, PlayStation and Nintendo first. A player keeps the same place when a controller is unplugged and comes back.
 - Rumble, trigger rumble, touchpad, gyro, battery and paddles, as Tsuki has without the plugin. The Guide button isn't sent, also as in Tsuki, but the menu can press it.
 
-**On Linux** only this half is used, without settings, as part of the [package for SteamOS](../../linux/README.md). The menu needs [an AppImage with it in it](../../linux/README.md#graphs-in-stream-menu-and-scaler).
+**On Linux** there are two builds: this half alone, without settings, and both halves together. See [linux/README.md](../../linux/README.md).
 
 ## In-Stream Menu
 
@@ -54,6 +54,6 @@ With the menu turned off, Start+Select+L1+R1 disconnects, as in Tsuki.
 
 ## Tests
 
-`players` checks who is which player. `controllers` runs the finished plugin with SDL's virtual controllers, and checks that it follows the Controllers page. `menu-pages` goes through every page, shortcut and setting with stand-ins for the other plugins and `moonlight-7.exe`. `menu-card` draws every page in both styles. `menu` runs the finished plugin with virtual controllers and keys, and checks that nothing reaches the game. Pictures go to `build/pictures`, and `tools/compare.py menu` compares them to the fork's.
+`players` checks who is which player. `controllers` runs the finished plugin with SDL's virtual controllers, and checks that it follows the Controllers page. `menu-pages` goes through every page, shortcut and setting with stand-ins for the other plugins and `moonlight-7.exe`. `menu-card` draws every page in both styles. `menu` runs the finished plugin with virtual controllers and keys, and checks that nothing reaches the game. Pictures go to `build/pictures`.
 
 **Not tested:** a real DualSense's touchpad and gyro, and a stream.

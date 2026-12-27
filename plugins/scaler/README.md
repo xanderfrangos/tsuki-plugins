@@ -34,16 +34,14 @@ Error against a true 1080p picture of rings and thin lines. Lower is better.
 | FSR1 | 10.2 | 3.8 |
 | LS1 | 8.7 | 3.1 |
 
-At the spots the proof measured, the scores are the same as the proof's. These are higher at 720p because the proof only looked at every third pixel, which are the easiest ones at that size.
-
 Time per frame on an RTX 5080, with a 10-bit 4:2:0 stream:
 
-| | CPU, plugin | CPU, proof | GPU |
-|---|---|---|---|
-| FSR1, 1440p to 4K | 0.65 ms | 1.5 ms | 0.2 ms |
-| MAKO, 1440p to 4K | 0.7 ms | 1.4 ms | 0.1 ms |
-| LS1, 1440p to 4K | 0.7 ms | 1.4 ms | 0.3 ms |
-| Debanding, 4K | 1.7 ms | 3.2 ms | 0.2 ms |
+| | CPU | GPU |
+|---|---|---|
+| FSR1, 1440p to 4K | 0.65 ms | 0.2 ms |
+| MAKO, 1440p to 4K | 0.7 ms | 0.1 ms |
+| LS1, 1440p to 4K | 0.7 ms | 0.3 ms |
+| Debanding, 4K | 1.7 ms | 0.2 ms |
 
 Color edges in H.264 and HEVC streams are closer to the source than Tsuki's, because the plugin accounts for where those codecs place color samples.
 
@@ -54,7 +52,7 @@ Color edges in H.264 and HEVC streams are closer to the source than Tsuki's, bec
 - Tsuki still scales and draws its own picture first, so that time isn't saved.
 - HDR was only tested by telling Tsuki's display code that the screen is HDR. It has not been looked at on a real one.
 - Settings apply when a stream starts.
-- On Linux it needs [an AppImage with it in it](../../linux/README.md#graphs-in-stream-menu-and-scaler). There it can't tell how many colors the screen shows or how bright it gets.
+- On Linux it can't tell how many colors the screen shows or how bright it gets.
 
 ## Test it
 

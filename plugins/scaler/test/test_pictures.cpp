@@ -113,7 +113,7 @@ static void enlarge() {
     std::printf("%s, %s\n", u.name, one.name);
     {
       Session on(one, 640, 360, 1920, 1080, set);
-      check(on.play(coded(art, 8)) == 1, "draws"); within(error_as_proof(art), u.large, "360p to 1080p, error of 255");
+      check(on.play(coded(art, 8)) == 1, "draws"); within(error_every_third(art), u.large, "360p to 1080p, error of 255");
       compare(on, std::string(u.name) + std::to_string(one.fmt));
       check((stateOf() & 7) == 1, "says that the picture is enlarged");
       // Two frames decoded before either is drawn
@@ -135,7 +135,7 @@ static void enlarge() {
       }
     }
     Session on(one, 1280, 720, 1920, 1080, set);
-    check(on.play(coded(art, 8)) == 1, "draws"); within(error_as_proof(art), u.small, "720p to 1080p, error of 255");
+    check(on.play(coded(art, 8)) == 1, "draws"); within(error_every_third(art), u.small, "720p to 1080p, error of 255");
   }
 }
 // The top left of the stream is the top left of the window

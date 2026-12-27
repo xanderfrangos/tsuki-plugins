@@ -57,8 +57,8 @@ static uint8_t *encode(Scene scene, int grid, size_t *bytes) {
 
 static float g(int x, int y) { return seen[(size_t)y * shown_w + x][1]; }
 // Average difference from the scene, in steps of 255. Every fifth pixel falls on
-// all positions between the stream's pixels. The proof looked at every third one,
-// which at 1.5x only ever sees the pixels that are easiest to get right.
+// all positions between the stream's pixels. Every third one,
+// which the limits in the tests are for, at 1.5x only ever sees the pixels that are easiest to get right.
 static double error_at(Scene scene, int first, int step) {
   double q = 0, c[3]; size_t n = 0;
   for (int y = first; y < (int)shown_h; y += step) for (int x = first; x < (int)shown_w; x += step) {
@@ -69,7 +69,7 @@ static double error_at(Scene scene, int first, int step) {
   return sqrt(q / n) * 255;
 }
 static double error(Scene scene) { return error_at(scene, 2, 5); }
-static double error_as_proof(Scene scene) { return error_at(scene, 0, 3); }
+static double error_every_third(Scene scene) { return error_at(scene, 0, 3); }
 static void grey(double *c, double v) { c[0] = c[1] = c[2] = v; }
 static void art(double u, double v, double *c) { // rings and thin slanted lines
   const double x = u * 640, y = v * 360, r = hypot(x - 200, y - 180);

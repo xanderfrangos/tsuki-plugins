@@ -1,5 +1,5 @@
 # The Gamepad UI for Linux, and the plugins that take the place of a part of Tsuki.
-# build.sh calls this. It has to be built with the Qt that is in Tsuki's AppImage.
+# build.sh calls this. It has to be built with the Qt version that Tsuki uses.
 cmake_minimum_required(VERSION 3.20)
 project(tsuki_plugins_linux LANGUAGES CXX ASM)
 set(CMAKE_CXX_STANDARD 17)
@@ -27,6 +27,12 @@ file(REMOVE_RECURSE "${scene}")
 foreach(file ${ours})
   configure_file("${ui}/qml/${file}" "${scene}/${file}" COPYONLY)
   string(APPEND entries "    <file>${file}</file>\n")
+endforeach()
+file(GLOB shared_fonts "${root}/common/fonts/*")
+foreach(file ${shared_fonts})
+  get_filename_component(name "${file}" NAME)
+  configure_file("${file}" "${scene}/fonts/${name}" COPYONLY)
+  string(APPEND entries "    <file>fonts/${name}</file>\n")
 endforeach()
 foreach(line ${listed})
   string(REGEX REPLACE ".*<file>(.*)</file>.*" "\\1" file "${line}")
@@ -79,7 +85,7 @@ endforeach()
 target_link_options(timestamp PRIVATE -Wl,-soname,core.vrr.xanderfrangos.timestamp.so)
 
 # The graphs and the in-stream menu. They add something to Tsuki instead of taking the
-# place of a part, so they only work from inside an AppImage. See appimage.sh.
+# place of a part, so they go into its core-plugins folder.
 pkg_check_modules(FREETYPE REQUIRED IMPORTED_TARGET freetype2)
 set(graphs "${root}/plugins/graphs")
 set(drawing "${CMAKE_BINARY_DIR}/drawing")
@@ -106,7 +112,7 @@ foreach(part graphs menu)
   set_target_properties(${part} PROPERTIES PREFIX "" AUTOMOC OFF OUTPUT_NAME ${id} LIBRARY_OUTPUT_DIRECTORY "${drawing}" SKIP_BUILD_RPATH ON)
 endforeach()
 
-# The scaler, which also only works from inside an AppImage. Its shaders are compiled
+# The scaler, which also goes into core-plugins. Its shaders are compiled
 # for Vulkan, and what comes out is translated for OpenGL. Textures are at bindings
 # 0 to 3, the sampler at 8 and the constants at 16 to 19.
 find_program(GLSLANG glslangValidator REQUIRED)
@@ -187,10 +193,6 @@ add_dependencies(timestamp-linux-test fake-vrr)
 target_link_libraries(timestamp-linux-test PRIVATE ${CMAKE_DL_LIBS})
 add_executable(audio-buffer-test "${sound}/test/test_buffer.cpp")
 target_include_directories(audio-buffer-test PRIVATE "${sound}")
-add_executable(display-probe "${timing}/test/display_probe.cpp") # run by hand on a device
-target_include_directories(display-probe PRIVATE "${timing}")
-target_link_libraries(display-probe PRIVATE ${CMAKE_DL_LIBS})
-set_target_properties(display-probe PROPERTIES AUTOMOC OFF)
 add_executable(players-test "${pads}/test/test_players.cpp")
 add_executable(controllers-test "${pads}/test/test_controllers.cpp")
 target_include_directories(controllers-test PRIVATE ${SDL2_INCLUDE_DIRS})

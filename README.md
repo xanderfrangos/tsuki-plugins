@@ -1,6 +1,6 @@
 # Tsuki plugins
 
-Features from the `moonlight-qt-cui` fork, as plugins for [Tsuki](https://github.com/Nonary/Tsuki) on Windows. The Gamepad UI, controllers, Timestamp Pacing and the Audio Buffer also run on [Linux and SteamOS](linux/README.md). They are proofs of concept: they load in Tsuki, have settings there, and pass tests on one PC. None has been used in a live stream yet.
+Features from the `moonlight-qt-cui` fork, as plugins for [Tsuki](https://github.com/Nonary/Tsuki) on Windows. They also build for [Linux](linux/README.md), but can't all be installed there yet. They are proofs of concept: they load in Tsuki, have settings there, and pass tests on one PC. None has been used in a live stream yet.
 
 | Plugin | Adds |
 | --- | --- |
@@ -40,26 +40,16 @@ You need:
 - MSYS2 in `C:\msys64` with the UCRT64 versions of gcc, cmake, ninja, python, pkgconf and SDL2
 - Qt 6 (the version Tsuki uses) and Visual Studio's C++ tools for `gamepad-ui`, which is skipped without Qt. Pass `-Qt <folder>` to both scripts if it isn't found
 - Lossless Scaling in the default Steam folder, for LS1
-- For Linux, the packages in [linux/README.md](linux/README.md#build)
+- For Linux, the packages in [linux/README.md](linux/README.md#you-need)
 
 Last tested with Tsuki `81bab9d`, Streaming SDK `14ae1e0` and the fork at `3d9f1f65`. Tsuki's plugin rules are new and may change.
 
-## Linux
+## Layout
 
-```powershell
-.\new-signing-key.ps1     # once
-.\package-linux.ps1       # builds, tests and signs in WSL, into build\linux
-```
-
-[linux/README.md](linux/README.md) has the rest.
-
-## Other files
-
-- [notes/tsuki-port-options.md](notes/tsuki-port-options.md): what can be ported, on Windows and Linux, and how
-- [notes/fork-features.md](notes/fork-features.md): what the fork adds
-- [notes/images](notes/images): test pictures from the scaler proof. Left is Tsuki alone, right is the plugin
-- [scaler-proof](scaler-proof): the first test that scaling works as a plugin. `plugins/scaler` replaces it. Run it with `scaler-proof\run.cmd`
+- `plugins`: one folder per plugin, with its code, settings and tests
 - `common`: code shared by the plugins
-- `tools`: draws the fork's graphs and menu with the fork's code, to compare ours against
+- `linux`: the Linux build
+- `fork` folders: code from [moonlight-qt-cui](https://github.com/xanderfrangos/moonlight-qt-cui) that the plugins are built from
+- [AGENTS.md](AGENTS.md): what to know about Tsuki before changing a plugin
 
 The code uses GPLv3 code and shaders from the fork, so it is under the same license.
