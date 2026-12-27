@@ -42,8 +42,8 @@ Tsuki reports frames, totals and the audio clock on a worker thread. The card is
 
 ## Known gaps
 
-- Windows with Tsuki's D3D11 renderer only. A Linux version is [ready but can't be shown yet](../../linux/README.md#what-is-prepared).
-- The summary says *D3D11* where the fork names the decoder. Tsuki doesn't tell plugins which one is running.
+- On Linux they need [an AppImage with them in it](../../linux/README.md#graphs-in-stream-menu-and-scaler).
+- The summary names the graphics API, such as *D3D11*, where the fork names the decoder. Tsuki doesn't tell plugins which one is running.
 - Tsuki's text stats can't be restyled or moved.
 
 ## Tests

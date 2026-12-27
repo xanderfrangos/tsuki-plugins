@@ -1,7 +1,7 @@
 // The menu in the finished plugin: opened with virtual controllers and keys,
 // painted on a real device, while watching what would reach the game. The rules
 // are in test_pages.cpp. PLUGIN is the DLL,
-// or on Linux the library with the guess in draw_linux.h turned on.
+// or the same library on Linux.
 #define SDL_MAIN_HANDLED
 #include "canvas.h"
 #include <SDL.h>
@@ -24,7 +24,7 @@ struct Screen { // the drawing half
     const M7SettingV1 settings[] = {{"look", look}, {"shortcut", keys}, {nullptr, nullptr}};
     M7DrawOpenV1 info{}; at.lend(info); info.base.settings = settings; p = t->base.open(&info.base); return p;
   }
-  void close() { t->base.close(p); p = nullptr; out = {}; }
+  void close() { at.finish(); t->base.close(p); p = nullptr; out = {}; }
   int draw() {
     M7DrawFrameV1 f{};
     at.lend(f);
@@ -66,22 +66,6 @@ struct Window { // the input half, with Tsuki's rule for who gets an event
   }
   int action() { const int n = send(M7_FOCUSED_POLL, 0); return n == 1 && out[0].base.kind == M7_LOCAL_ACTION ? out[0].base.x : -n; }
 };
-
-#ifdef REAL
-// The build without the guess, which must not take anything it is lent
-static void refuses() {
-  void *lib = SDL_LoadObject(REAL);
-  auto get = lib ? reinterpret_cast<M7GetProviderV1>(SDL_LoadFunction(lib, "m7_get_provider_v1")) : nullptr;
-  const M7MediaV1 *draw = get ? get("video-draw/1") : nullptr;
-  check(draw, "the normal build loads");
-  TestScreen at(64, 64);
-  M7DrawOpenV1 info{}; at.lend(info);
-  for (uint32_t backend = 0; draw && backend < 8; ++backend) { info.backend = backend; check(!draw->open(&info.base), "and refuses what it can't know"); }
-  at.lend(info);
-  check(draw && !draw->open(&info.base), "even the guess");
-  if (lib) SDL_UnloadObject(lib);
-}
-#endif
 
 int main() {
   SDL_SetMainReady();
@@ -146,9 +130,6 @@ int main() {
     check(window.key(18, 7) == M7_DESKTOP_DEFAULT, "without a picture there is no menu");
     for (int i = 0; i < 10; ++i) { check(screen.open(look), "opens again"); if (i % 2) screen.draw(); screen.close(); }
   }
-#ifdef REAL
-  refuses();
-#endif
   SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
   return finish("menu");
 }

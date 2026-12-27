@@ -67,7 +67,7 @@ struct StreamInfo {
   int width = 0, height = 0, fps = 0;
   uint32_t format = 0; // Moonlight's VIDEO_FORMAT_*
   bool hdr = false, vsync = false, vrr = false, timestamp = false;
-  const wchar_t *upscaler = nullptr;
+  const wchar_t *upscaler = nullptr, *graphics = nullptr; // the API that Tsuki draws with
 };
 struct Cost { // of the card itself, over the plotted time, in milliseconds
   std::deque<float> values;
@@ -91,11 +91,7 @@ inline std::vector<std::wstring> streamChips(const StreamInfo &i) {
     c.push_back(i.hdr ? L"HDR" : L"SDR");
     c.push_back(i.format & M7_FORMAT_444 ? L"4:4:4" : L"4:2:0");
   }
-#ifdef _WIN32
-  c.push_back(L"D3D11");
-#else
-  c.push_back(L"OpenGL"); // what Tsuki draws with there, except for PyroWave
-#endif
+  if (i.graphics) c.push_back(i.graphics);
   if (i.upscaler) c.push_back(i.upscaler);
   return c;
 }

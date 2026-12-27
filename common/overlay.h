@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 typedef struct Overlay Overlay;
-Overlay *overlay_open(const M7OpenV1 *info); // NULL if Tsuki isn't drawing with D3D11
+Overlay *overlay_open(const M7OpenV1 *info); // NULL if Tsuki draws with something else than D3D11, or on Linux OpenGL or Vulkan
 void overlay_close(Overlay *);
 // Premultiplied BGRA, top row first. Returns 0 on failure.
 int overlay_upload(Overlay *, const M7DrawFrameV1 *, const uint32_t *pixels, int width, int height);

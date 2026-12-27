@@ -153,12 +153,7 @@ const M7DrawMediaV1 *picture() {
 }
 
 extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_provider_v1(const char *contract) {
-#ifdef _WIN32
-  constexpr const char *PADS = "core.controller-source.xanderfrangos.pads";
-#else
-  constexpr const char *PADS = "core.sdl-gamepad"; // the part of Tsuki it takes the place of, see linux.cpp
-#endif
-  if (!std::strcmp(contract, "controller-source/1")) return &source(PADS)->controller.base;
+  if (!std::strcmp(contract, "controller-source/1")) return &source("core.controller-source.xanderfrangos.pads")->controller.base;
   if (!std::strcmp(contract, "desktop-input/1")) return &keys()->base;
   if (!std::strcmp(contract, "video-draw/1")) return &picture()->base;
   return nullptr;

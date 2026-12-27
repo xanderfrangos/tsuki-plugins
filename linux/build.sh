@@ -32,7 +32,7 @@ qml launcher-alone & without=$!
 wait $programs || status=1
 wait $with || status=1
 wait $without || status=1
-grep -E "Passed|Failed|FAILED" "$build/ctest.log" || true
+grep -E "Passed|Failed|FAILED|Skipped" "$build/ctest.log" || true
 for log in launcher launcher-alone; do grep -E "^FAIL|^Totals" -A3 "$build/$log.log" | grep -vE "^--|Finished" || true; done
 [ $status = 0 ] || fail "tests, see $build"
 echo "Built into $build/out"

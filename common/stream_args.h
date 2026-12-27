@@ -16,6 +16,7 @@ struct StreamArgs {
   std::string address, app; // empty for the test clip
   std::string name;         // the game's, if the launcher said
   bool stats = false, vsync = true, vrr = false;
+  bool vulkan = false;      // on Linux: Tsuki shows PyroWave, 10-bit and 4:4:4 with Vulkan, and the rest with OpenGL
   int vrrHistory = 0, vrrTolerance = 0; // in seconds and microseconds, 0 without VRR
   bool swapFaces = false, background = false, padMouse = false; // Tsuki's controller options
   // From the Gamepad UI. Changing one of these means connecting again, which
@@ -60,11 +61,12 @@ struct StreamArgs {
     for (const std::string &s : v) {
       auto value = [&](const char *flag) { const std::string f = flag; return s.compare(0, f.size(), f) == 0 ? s.substr(f.size()) : std::string(); };
       if (s == "--stats") stats = true;
-      const std::string mode = value("--presentation="), pad = value("--pad="), adaptive = value("--vrr="), rate = value("--bitrate=");
+      const std::string mode = value("--presentation="), pad = value("--pad="), adaptive = value("--vrr="), rate = value("--bitrate="), profile = value("--profile=");
       const size_t comma = mode.find(',');
       if (comma != std::string::npos) vsync = mode[comma + 1] != '0';
       if (!adaptive.empty()) { vrr = adaptive[0] == '1'; if (vrr) std::sscanf(adaptive.c_str(), "1,%*d,%*d,%d,%d", &vrrHistory, &vrrTolerance); }
       if (pad.size() == 7) { swapFaces = pad[0] == '1'; background = pad[4] == '1'; padMouse = pad[6] == '1'; }
+      if (!profile.empty()) vulkan = profile.compare(0, 8, "pyrowave") == 0 || profile.find("10") != std::string::npos || profile.find("-444") != std::string::npos;
       if (!rate.empty()) bitrate = std::atoi(rate.c_str());
     }
   }

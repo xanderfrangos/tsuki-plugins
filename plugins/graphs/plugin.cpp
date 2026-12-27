@@ -100,6 +100,7 @@ public:
     pacing = reinterpret_cast<TsukiTimestampStatsV2>(pluginExport(PLUGIN_FILE("core.vrr.xanderfrangos.timestamp"), "tsuki_timestamp_stats_v2"));
     upscaler = reinterpret_cast<const char *(*)()>(pluginExport(PLUGIN_FILE("core.video-draw.xanderfrangos.scaler"), "tsuki_scaler_active_v1"));
     stream.width = int(info.base.width); stream.height = int(info.base.height); stream.fps = int(info.base.fps); stream.format = info.base.format;
+    stream.graphics = info.backend == M7_DRAW_D3D11 ? L"D3D11" : info.backend == M7_DRAW_VULKAN ? L"Vulkan" : L"OpenGL";
     const StreamArgs started = StreamArgs::read();
     stream.vsync = started.vsync; stream.vrr = started.vrr;
     chosen.historySeconds = started.vrrHistory; chosen.toleranceUs = started.vrrTolerance;

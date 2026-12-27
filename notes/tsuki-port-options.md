@@ -34,14 +34,12 @@ Tsuki has two separate display paths on Linux, so they get a column each:
 | LS1 | `video-filter` + `video-draw` | Built | Hard, its shaders must be translated first | No |
 | Bicubic, Mitchell | `video-filter` + `video-draw` | Built | Likely, needs OpenGL versions | No |
 | Debanding, dithering, blue noise grain | `video-filter` + `video-draw` | Built | Likely, needs OpenGL versions | No |
-| Performance graphs and stream info | `video-draw` + `session-hooks` + `client-protocol` | Built | Ready, once Tsuki lets plugins draw there | The same |
-| In-stream Moonlight menu | `video-draw` + `desktop-input` | Built | Ready, once Tsuki lets plugins draw there | The same |
+| Performance graphs and stream info | `video-draw` + `session-hooks` + `client-protocol` | Built | Prepared, not connected yet | The same |
+| In-stream Moonlight menu | `video-draw` + `desktop-input` | Built | Prepared, not connected yet | The same |
 | Gamepad UI | `launcher-ui` | Built | Built | Built |
 | Per-app stream settings | `launcher-ui` | Built | Built | Built |
 | Intra Refresh | None suitable | No | No | No |
 | Live setting changes, command-line options | None suitable | No | No | No |
-
-On Linux 8-bit, the `video-repair` plugin type takes the place of `video-draw`.
 
 ## Good candidates
 
@@ -127,11 +125,9 @@ Grain kept the average brightness and left pure black and pure white untouched. 
   - PyroWave loses a shortcut that decodes straight into GPU memory.
   - Only one filter and one picture effect can run, so all of these belong in one plugin.
 - Linux 8-bit:
-  - Drawing plugins do not run there, but the `video-repair` plugin type gets the OpenGL renderer. It can draw the final picture from the frame kept by the filter half, and Tsuki keeps pacing on Wayland.
-  - It takes the place of FSR Frame Smoothing.
-  - The shaders need OpenGL versions.
+  - Drawing plugins run there now, with OpenGL. The AppImage only takes replacements for parts it already has, so ours have to be [put into it](../linux/README.md#graphs-in-stream-menu-and-scaler).
 - Linux PyroWave:
-  - This path refuses filter and renderer plugins, and gives repair plugins no GPU access. It needs a modified `client.render` module, which is a custom build of that part of Tsuki.
+  - The same, with Vulkan.
 
 ## Possible with real compromises
 
@@ -149,9 +145,10 @@ Grain kept the average brightness and left pure black and pure white untouched. 
 - Native code can't be included, so the fork's banding-free gradients and controller status don't carry over. Holding a direction doesn't repeat, because Tsuki only reports button presses.
 - Per-app settings fit here, since the launcher chooses the options for each stream. Tsuki's saved video settings are per PC.
 
+- **Anything drawn on the picture on Linux.** This covers scaling, effects, graphs and the menu. Tsuki now has the `video-draw` type there, with Vulkan for PyroWave, 10-bit and 4:4:4 and with OpenGL for the rest. The graphs and the menu [use it](../linux/README.md#graphs-in-stream-menu-and-scaler). So does the scaler.
+
 ## Needs a change in Tsuki or the SDK first
 
-- **Anything drawn on the picture on Linux.** This covers scaling, effects, graphs and the menu. Ours are [prepared](../linux/README.md#what-is-prepared) for a `video-draw` type there. PyroWave streams use Vulkan and the others OpenGL, so it may lend two different things.
 - **Intra Refresh.** Tsuki always tells the host it is off. Plugins may only send settings under a different name prefix. This is a small change in Tsuki itself.
 - **Force Vulkan and command-line options.** These belong to the app, not a plugin.
 
@@ -168,9 +165,8 @@ No port is needed for:
 ## What's left
 
 1. **Try the plugins in live streams.** That is the one thing the tests can't do. HDR screens, long sessions, and a real Steam Controller and DualSense matter most.
-2. **The scaler on Linux,** once Tsuki lets plugins draw there.
-3. **Try Timestamp Pacing and the Audio Buffer on SteamOS,** in a stream in Game Mode, with VRR and without.
-4. **Ask Nonary** about Intra Refresh, drawing plugins on Linux, ending the game from a menu, and passing DualSense features to controller plugins.
+2. **Try Timestamp Pacing and the Audio Buffer on SteamOS,** in a stream in Game Mode, with VRR and without.
+3. **Ask Nonary** about Intra Refresh, adding drawing plugins to the AppImage, ending the game from a menu, and passing DualSense features to controller plugins.
 
 ## Before sharing
 

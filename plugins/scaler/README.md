@@ -58,9 +58,10 @@ Color edges in H.264 and HEVC streams are closer to the source than Tsuki's, bec
 - Tsuki still scales and draws its own picture first, so that time isn't saved.
 - HDR was only tested by telling Tsuki's display code that the screen is HDR. It has not been looked at on a real one.
 - Settings apply when a stream starts.
-- Windows only. For Linux the math is shared (`recipe.h`) and the shaders compile for Vulkan, but [the part that runs them is missing](../../linux/README.md#what-is-prepared).
+- On Linux it needs [an AppImage with it in it](../../linux/README.md#graphs-in-stream-menu-and-scaler). There it can't tell how many colors the screen shows or how bright it gets.
 
 ## Test it
 
 - `ctest --test-dir build\cmake -R scaler -j 6` checks colors, scaling, effects, HDR, resizing and leaks in Tsuki's real display code.
+- `test/test_pictures.cpp` checks the same on a made-up screen, on Windows and Linux. `TSUKI_TEST_SAVE` and `TSUKI_TEST_COMPARE` compare the pictures of two systems.
 - `test\demo.ps1` plays Tsuki's demo clips in the test copy with each scaler and saves pictures to `build\pictures`. `-Clip 720p` is the one for upscaling.

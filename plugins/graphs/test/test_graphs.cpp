@@ -174,7 +174,7 @@ static const uint32_t FORKS = 1u << IncomingFrametime | 1u << Bandwidth | 1u << 
 
 static void pictures() {
   const auto points = history();
-  StreamInfo info; info.width = 2560; info.height = 1440; info.fps = 120; info.format = 0x0200; info.hdr = true; info.vrr = true; info.timestamp = false; info.upscaler = L"FSR";
+  StreamInfo info; info.width = 2560; info.height = 1440; info.fps = 120; info.format = 0x0200; info.hdr = true; info.vrr = true; info.timestamp = false; info.upscaler = L"FSR"; info.graphics = L"Vulkan";
   Cost cost; cost.add(2.31f, 50); cost.add(3.9f, 50);
   for (bool tv : {false, true}) {
     Ink ink(tv);
@@ -323,6 +323,7 @@ static void plugin(bool shownAtFirst) {
   check(rig.run(300) && asked(), "and shows them again");
   check(toggle() == 0 && !rig.run(300) && !asked() && toggle() == 0 && rig.run(300), "the menu switches the graphs without the text");
   std::printf("the slowest call took %.2f ms\n", rig.worst);
+  rig.at.finish();
   input->base.close(mapper);
   hooks->hooks.base.close(hook);
   rig.draw->base.close(rig.card);
@@ -330,31 +331,12 @@ static void plugin(bool shownAtFirst) {
   for (int i = 0; i < 10; ++i) { void *again = rig.draw->base.open(&info.base); check(again != nullptr, "opens again"); rig.draw->base.close(again); }
 }
 
-#ifdef REAL
-// The build without the guess, which must not take anything it is lent
-static void refuses() {
-  void *lib = SDL_LoadObject(REAL);
-  auto get = lib ? reinterpret_cast<M7GetProviderV1>(SDL_LoadFunction(lib, "m7_get_provider_v1")) : nullptr;
-  const M7MediaV1 *draw = get ? get("video-draw/1") : nullptr;
-  check(draw, "the normal build loads");
-  TestScreen at(64, 64);
-  M7DrawOpenV1 info{}; at.lend(info);
-  for (uint32_t backend = 0; draw && backend < 8; ++backend) { info.backend = backend; check(!draw->open(&info.base), "and refuses what it can't know"); }
-  at.lend(info);
-  check(draw && !draw->open(&info.base), "even the guess");
-  if (lib) SDL_UnloadObject(lib);
-}
-#endif
-
 int main(int count, char **) {
   SDL_SetMainReady();
   SDL_Init(SDL_INIT_EVENTS);
   std::filesystem::create_directories(PICTURES);
   if (count == 1) { numbers(); pictures(); }
   plugin(count > 1); // the second run is started with --stats
-#ifdef REAL
-  if (count == 1) refuses();
-#endif
   SDL_Quit();
   return finish("graphs");
 }
