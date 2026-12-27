@@ -18,7 +18,7 @@ Window {
     property var trail: ["pcs"] // the page on screen, after the ones that back goes to
     readonly property string route: trail[trail.length - 1] // pcs, games, settings, controllers, plugins or plugin
     readonly property string pads: "core.controller-source.xanderfrangos.pads"
-    // On Linux our controller code takes the place of Tsuki's, under Tsuki's name
+    // On Linux our controller code can take the place of Tsuki's, under Tsuki's name
     readonly property bool hasControllersPage: !!helper && (store.runs(pads) || store.replaced("core.sdl-gamepad"))
     property string task: "" // what the backend is working on
     property string note: ""

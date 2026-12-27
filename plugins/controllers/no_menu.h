@@ -1,4 +1,4 @@
-// Stands in for menu.h on Linux, where Tsuki can't show anything of ours over a
+// Stands in for menu.h in replacement.cpp, which can't show anything over a
 // stream. Without a menu, the buttons that open it disconnect, as they do in Tsuki.
 #pragma once
 #include <cstdint>

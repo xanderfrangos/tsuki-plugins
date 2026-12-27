@@ -1,7 +1,7 @@
 import QtQuick
 import QtTest
-import "../../../build/cmake/plugins/gamepad-ui/scene" as Gamepad
-import "../../../build/cmake/plugins/gamepad-ui/scene/tsuki" as Shared
+import "../scene" as Gamepad
+import "../scene/tsuki" as Shared
 
 // Saves a picture of each page, drawn by the real graphics card.
 TestCase {
@@ -42,7 +42,7 @@ TestCase {
         win.requestActivate();
         tryCompare(win, "active", true);
         Gamepad.Theme.still = true;
-        const backend = mocks.backend, covers = "../../../../Tsuki/ui/windows/tests/covers/";
+        const backend = mocks.backend, covers = "@TSUKI_URL@/ui/windows/tests/covers/";
         shot("checking");
         for (const ep in backend.pcs) backend.availability(ep, ep === "192.0.2.12" ? "unavailable" : ep === "192.0.2.13" ? "candidate" : "paired", "abcd");
         key("left");

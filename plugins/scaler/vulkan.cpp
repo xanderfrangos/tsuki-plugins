@@ -91,7 +91,7 @@ struct Vulkan final : Gpu {
     VkSamplerCreateInfo s{}; s.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO; s.magFilter = s.minFilter = VK_FILTER_LINEAR;
     s.addressModeU = s.addressModeV = s.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     if (vkCreateSampler(device, &s, nullptr, &sampler)) return false;
-    // As the shaders are compiled, see linux/CMakeLists.txt
+    // As the shaders are compiled, see linux.cmake
     std::vector<VkDescriptorSetLayoutBinding> b;
     for (uint32_t i = 0; i < 4; ++i) b.push_back({i, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
     b.push_back({8, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, &sampler});

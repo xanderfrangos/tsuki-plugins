@@ -31,7 +31,7 @@ QtObject {
     function cancel() {}
     function read(file) {
         const r = new XMLHttpRequest();
-        r.open("GET", Qt.resolvedUrl("../../" + file + ".json"), false);
+        r.open("GET", (file.startsWith("file:") ? "" : "@PLUGINS_URL@/") + file + ".json", false);
         r.send();
         return JSON.parse(r.responseText);
     }
@@ -50,6 +50,8 @@ QtObject {
         return files.map(file => {
             const from = read(file), config = {};
             for (const s of from.settings) { config[s.key] = s.default; s.help = s.help || ""; s.choices = s.choices || []; }
+            // On Linux the launcher asks for frame pacing with it, which test_pacing_is_asked_for looks at. Off, all options are the same as Tsuki's
+            if (Qt.platform.os === "linux" && "pacing" in config) config.pacing = false;
             return {id: from.id, name: from.name, contract: from.contract, settings: from.settings, config: config, overridden: [], revision: "0".repeat(64), invalid: false};
         });
     }

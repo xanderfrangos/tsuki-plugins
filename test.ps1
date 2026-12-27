@@ -1,31 +1,33 @@
-# Runs every check that needs no host PC, in about a minute.
-#   .\test.ps1          the test programs, then loads each plugin in the test copy
-#   .\test.ps1 -Play    also plays Tsuki's demo clip with every plugin installed
-# Run build.ps1 first. It makes the test copy of Tsuki if there is none.
-param([switch]$Play, [string]$Msys2 = 'C:\msys64', [string]$Tsuki = "$PSScriptRoot\..\Tsuki", [string]$Qt = "$HOME\sources\.tools\Qt\6.11.1\msvc2022_64")
+#Requires -Version 7
+# Loads each built plugin in a copy of your Tsuki on Windows. ctest has the tests that don't need Tsuki.
+#   .\test.ps1 C:\Tsuki          loads and removes each plugin
+#   .\test.ps1 C:\Tsuki -Play    also plays Tsuki's demo clip, with every plugin installed
+# The copy is build\tsuki. It keeps its settings in that folder, so your Tsuki isn't touched.
+# Afterwards it has every plugin installed, for the demo.ps1 scripts and for trying things.
+param([Parameter(Mandatory, Position = 0)][string]$Tsuki, [switch]$Play, [string]$Build = "$PSScriptRoot\build")
 $ErrorActionPreference = 'Stop'
 $failed = @()
 $copy = "$PSScriptRoot\build\tsuki"
-$plugins = (Get-ChildItem "$PSScriptRoot\build\plugins" -Directory).Name
-if (!(Test-Path "$copy\moonlight-7.exe")) { & "$PSScriptRoot\test-copy.ps1" | Out-Null }
+if (!(Test-Path "$Tsuki\moonlight-7.exe")) { throw "There is no Tsuki in $Tsuki" }
+if (!(Test-Path "$Build\out")) { throw "There are no built plugins in $Build" }
+$Build = (Resolve-Path $Build).Path; $built = "$Build\out"
+$plugins = (Get-ChildItem $built -Directory).Name
+$python = (Get-Command python -ErrorAction SilentlyContinue).Source
+if (Test-Path "$copy\data") { Remove-Item -LiteralPath "$copy\data" -Recurse }
+& robocopy (Resolve-Path $Tsuki).Path $copy /MIR /XF portable.dat /XD (Join-Path (Resolve-Path $Tsuki).Path data) /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw 'Could not copy Tsuki' }
+New-Item -ItemType File -Path "$copy\portable.dat" -Force | Out-Null
+$to = @{Tsuki = $copy; Build = $Build}
 
-# The one that measures the graphics card runs alone. The rest don't use the
-# test copy, so they run while the plugins are loaded there.
-$ctest = "$Msys2\ucrt64\bin\ctest.exe"
-$programs = { param($ctest, $folder, $pick) & $ctest --test-dir $folder -j 8 --output-on-failure @pick 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match 'Passed|Failed|FAILED|tests passed' }; "exit $LASTEXITCODE" }
-$first = & $programs $ctest "$PSScriptRoot\build\cmake" @('-R', '^scaler-cost$')
-$rest = Start-ThreadJob $programs -ArgumentList $ctest, "$PSScriptRoot\build\cmake", @('-E', '^scaler-cost$')
-
-Write-Host "`n== Loading in Tsuki"
-& "$PSScriptRoot\install.ps1" -Tsuki $copy -Remove 6>$null
+& "$PSScriptRoot\install.ps1" @to -Remove 6>$null
 function Get-Listing { Get-ChildItem "$copy\core-plugins", "$copy\UI\core-plugins" -File -ErrorAction SilentlyContinue | Get-FileHash | ForEach-Object { "$($_.Path) $($_.Hash)" } }
 $before = Get-Listing
 Push-Location $copy
 try {
     foreach ($name in $plugins) {
         $launcher = if ($name -eq 'gamepad-ui') { @{Launcher = 'gamepad'} } else { @{} }
-        & "$PSScriptRoot\install.ps1" $name -Tsuki $copy @launcher 6>$null
-        $ids = Get-ChildItem "$PSScriptRoot\build\plugins\$name\*.json" | ForEach-Object { Get-Content $_ -Raw | ConvertFrom-Json } | Where-Object id
+        & "$PSScriptRoot\install.ps1" -Plugin $name @to @launcher 6>$null
+        $ids = Get-ChildItem "$built\$name\*.json" -Recurse | ForEach-Object { Get-Content $_ -Raw | ConvertFrom-Json } | Where-Object id
         $said = 'check-pacing', 'check-media' | ForEach-Object { & .\moonlight-7.exe plugins $_ 2>&1 } | Out-String
         foreach ($id in $ids | Where-Object contract -ne 'launcher-ui/1') {
             # A client-protocol plugin has no DLL to load. Tsuki lists it if it accepts the file.
@@ -43,26 +45,15 @@ try {
             $env:QT_QPA_PLATFORM, $env:QT_QUICK_BACKEND, $env:QT_FORCE_STDERR_LOGGING = $saved
             Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) $($ids.id)"
             if (!$ok) { $failed += $ids.id }
-            # Its tests, with and without the helper at the same time
-            $runs = @{}, @{NoHelper = $true} | ForEach-Object { Start-ThreadJob { param($run, $qt, $tsuki, $how) & pwsh -NoProfile -File $run -Qt $qt -Tsuki $tsuki $(if ($how.NoHelper) { '-NoHelper' }) | Where-Object { $_ -match 'FAIL|Totals' }; "exit $LASTEXITCODE" } -ArgumentList "$PSScriptRoot\plugins\$name\test\run.ps1", $Qt, (Resolve-Path $Tsuki).Path, $_ }
-            $told = @($runs | Receive-Job -Wait -AutoRemoveJob)
-            $told | Where-Object { $_ -notmatch '^exit' } | Write-Host
-            if (@($told -match '^exit 0$').Count -ne 2) { $failed += "$name tests" }
-            $helper = "$PSScriptRoot\build\cmake\plugins\$name\helper\helper-test.exe"
-            if (Test-Path $helper) {
-                $path = $env:PATH; $env:PATH = "$Qt\bin;$path"
-                & $helper "$PSScriptRoot\build\plugins\$name\qml" $copy | Where-Object { $_ -match 'FAILED|checks' }
-                if ($LASTEXITCODE) { $failed += "$name helper" }
-                $env:PATH = $path
-            }
         }
         # Checks that need the plugin inside a running Tsuki
         foreach ($script in Get-ChildItem "$PSScriptRoot\plugins\$name\test\worker.py" -ErrorAction SilentlyContinue) {
-            & "$Msys2\ucrt64\bin\python.exe" $script $copy | Out-Null
+            if (!$python) { Write-Host "SKIPPED $name in Tsuki's worker, since there is no Python"; continue }
+            & $python $script $copy | Out-Null
             Write-Host "$(if ($LASTEXITCODE) { 'FAILED' } else { 'ok    ' }) $name in Tsuki's worker"
             if ($LASTEXITCODE) { $failed += "$name worker" }
         }
-        & "$PSScriptRoot\install.ps1" $name -Tsuki $copy -Remove 6>$null
+        & "$PSScriptRoot\install.ps1" -Plugin $name @to -Remove 6>$null
     }
     $same = !(Compare-Object @($before) @(Get-Listing))
     Write-Host "$(if ($same) { 'ok    ' } else { 'FAILED' }) removing the plugins leaves Tsuki as it was"
@@ -73,29 +64,23 @@ try {
     $was = if (Test-Path $store) { Get-Content $store -Raw }
     New-Item -ItemType Directory (Split-Path $store) -Force | Out-Null
     Set-Content $store '{"core.controller-source.xanderfrangos.pads":{"enabled":false,"steam":false}}' -NoNewline
-    & "$PSScriptRoot\install.ps1" -Tsuki $copy 6>$null
+    & "$PSScriptRoot\install.ps1" @to 6>$null
     $now = Get-Content $store -Raw | ConvertFrom-Json
     $pads = $now.'core.controller-source.xanderfrangos.pads'
     $ok = $pads.enabled -eq $false -and !$pads.PSObject.Properties['steam']
     Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) settings that no longer exist are cleared, and the others stay"
     if (!$ok) { $failed += 'clearing settings' }
-    & "$PSScriptRoot\install.ps1" -Tsuki $copy -Remove 6>$null
+    & "$PSScriptRoot\install.ps1" @to -Remove 6>$null
     if ($was) { Set-Content $store $was -NoNewline } else { Remove-Item $store }
 
-    $said = @($first) + @($rest | Receive-Job -Wait)
-    Write-Host "`n== Results of the test programs"
-    $said | Where-Object { $_ -notmatch '^exit' } | Write-Host
-    if (@($said) -match '^exit [^0]') { $failed += 'test programs' }
-
     if ($Play) {
-        Write-Host "`n== Playing with everything installed"
-        & "$PSScriptRoot\install.ps1" -Tsuki $copy 6>$null
-        $log = "$PSScriptRoot\build\play.log"
+        & "$PSScriptRoot\install.ps1" @to 6>$null
+        $log = "$Build\play.log"
         & .\moonlight-7.exe demo-video --presentation=borderless,1,1 --vrr=0,1000,9950,120,500,1 --stats *> $log
         $ok = !$LASTEXITCODE
         Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) demo clip, see $log"
         if (!$ok) { $failed += 'demo clip' }
     }
-} finally { Pop-Location; $rest | Remove-Job -Force; & "$PSScriptRoot\install.ps1" -Tsuki $copy 6>$null }
+} finally { Pop-Location; & "$PSScriptRoot\install.ps1" @to 6>$null }
 if ($failed) { Write-Host "`nFAILED: $($failed -join ', ')"; exit 1 }
 Write-Host "`nEverything passed."

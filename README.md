@@ -1,6 +1,6 @@
 # Tsuki plugins
 
-Features from the `moonlight-qt-cui` fork, as plugins for [Tsuki](https://github.com/Nonary/Tsuki) on Windows. They also build for [Linux](linux/README.md), but can't all be installed there yet. They are proofs of concept: they load in Tsuki, have settings there, and pass tests on one PC. None has been used in a live stream yet.
+Features from the `moonlight-qt-cui` fork, as plugins for [Tsuki](https://github.com/Nonary/Tsuki) on Windows and Linux. They are proofs of concept, mainly to look at when writing other plugins. They load in Tsuki, have settings there, and pass tests on a few PCs. None has been used in a live stream yet.
 
 | Plugin | Adds |
 | --- | --- |
@@ -9,46 +9,77 @@ Features from the `moonlight-qt-cui` fork, as plugins for [Tsuki](https://github
 | [audio-buffer](plugins/audio-buffer/README.md) | Adjustable sound buffer with fades instead of clicks |
 | [controllers](plugins/controllers/README.md) | Several controllers, in the order of the Controllers page, and an in-stream menu |
 | [graphs](plugins/graphs/README.md) | Performance graphs over the stream, after the fork's |
-| [gamepad-ui](plugins/gamepad-ui/README.md) | A launcher for controllers and TVs. `install.ps1 -Launcher gamepad` switches to it |
+| [gamepad-ui](plugins/gamepad-ui/README.md) | A launcher for controllers and TVs |
 
 Each page lists the settings, results and known gaps.
 
+## Build
+
+Get the plugins with Tsuki's source, which they are built against:
+
+```bash
+git clone --recurse-submodules https://github.com/xanderfrangos/tsuki-plugins.git
+cd tsuki-plugins
+```
+
+Then build and test:
+
+```bash
+cmake -S . -B build
+cmake --build build -j
+ctest --test-dir build -j4
+```
+
+Each plugin ends up in `build/out`, laid out like the Tsuki folder it goes into.
+
+**On Windows,** use the UCRT64 terminal of [MSYS2](https://www.msys2.org) with these packages:
+
+```bash
+pacman -S --needed mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,python,pkgconf,SDL2,ffmpeg}
+```
+
+The Gamepad UI also needs Visual Studio 2022 or newer with the C++ tools, and Qt 6 for MSVC. Say where Qt is before the first `cmake`, or the Gamepad UI is left out: `export QTDIR=C:/Qt/6.11.1/msvc2022_64`
+
+**On Linux,** these are the packages on Debian and Ubuntu:
+
+```bash
+sudo apt install g++ cmake pkg-config python3 libsdl2-dev libfreetype-dev libvulkan-dev libegl-dev libgl-dev glslang-tools spirv-tools spirv-cross
+```
+
+The Gamepad UI also needs Qt 6 with Qt Quick (`qt6-base-dev`, `qt6-declarative-dev`), and is left out without it. The tests that end in `-vulkan` need a Vulkan driver and `vulkan-validationlayers`, and are skipped without them.
+
+On both, use the same Qt version as your Tsuki. To build against another Tsuki, add `-DTSUKI=<source folder>`.
+
 ## Install
 
-Close Tsuki, then run one of these in PowerShell:
+Close Tsuki first. Its folder is the one with `moonlight-7` in it. Settings are on Tsuki's plugin page, and apply to the next stream.
+
+**Windows,** in PowerShell 7:
 
 ```powershell
-.\install.ps1                              # everything, into ..\Tsuki\target\Tsuki
-.\install.ps1 timestamp-pacing scaler      # only these
-.\install.ps1 -Remove                      # take everything out again
-.\install.ps1 -Launcher gamepad            # start Tsuki with the Gamepad UI. "tsuki" switches back
+.\install.ps1 C:\Tsuki                              # everything
+.\install.ps1 C:\Tsuki timestamp-pacing scaler      # only these
+.\install.ps1 C:\Tsuki -Launcher gamepad            # start Tsuki with the Gamepad UI. "tsuki" switches back
+.\install.ps1 C:\Tsuki -Remove                      # take everything out again
 ```
 
-Settings are on Tsuki's plugin page and in the Gamepad UI, and apply to the next stream. Some can also change during a stream, from the in-stream menu. Rebuilding Tsuki replaces its folder, so install again after that. Use `-Tsuki <folder>` for a copy somewhere else.
+**Linux:**
 
-## Build and test
-
-```powershell
-.\build.ps1          # into build\plugins
-.\test.ps1 -Play     # every check, in about a minute. Shows a fullscreen clip for a few seconds
+```bash
+cmake --install build --prefix ~/Tsuki                            # everything but the Gamepad UI
+cmake --install build --prefix ~/Tsuki --component scaler         # only this one
+cmake --install build --prefix ~/Tsuki --component gamepad-ui     # and start Tsuki with it
 ```
 
-Tests use a separate copy of Tsuki in `build\tsuki`, so your Tsuki isn't touched.
+To leave the Gamepad UI, rename `core-plugins/launcher-ui.json.tsuki` back to `launcher-ui.json`. To remove the plugins, do that first, then delete the files with `xanderfrangos` in the name from `core-plugins`, and the `XanderFrangos` folder.
 
-You need:
-- `Tsuki` (built, with the `sdk` submodule) beside this folder
-- MSYS2 in `C:\msys64` with the UCRT64 versions of gcc, cmake, ninja, python, pkgconf and SDL2
-- Qt 6 (the version Tsuki uses) and Visual Studio's C++ tools for `gamepad-ui`, which is skipped without Qt. Pass `-Qt <folder>` to both scripts if it isn't found
-- Lossless Scaling in the default Steam folder, for LS1
-- For Linux, the packages in [linux/README.md](linux/README.md#you-need)
-
-Last tested with Tsuki `81bab9d`, Streaming SDK `14ae1e0` and the fork at `3d9f1f65`. Tsuki's plugin rules are new and may change.
+`.\test.ps1 C:\Tsuki` checks on Windows that each plugin loads, in a copy of your Tsuki.
 
 ## Layout
 
 - `plugins`: one folder per plugin, with its code, settings and tests
 - `common`: code shared by the plugins
-- `linux`: the Linux build
+- `external/Tsuki`: Tsuki's source, at the version the plugins were last tested with
 - `fork` folders: code from [moonlight-qt-cui](https://github.com/xanderfrangos/moonlight-qt-cui) that the plugins are built from
 - [AGENTS.md](AGENTS.md): what to know about Tsuki before changing a plugin
 

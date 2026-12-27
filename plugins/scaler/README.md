@@ -43,7 +43,25 @@ Time per frame on an RTX 5080, with a 10-bit 4:2:0 stream:
 | LS1, 1440p to 4K | 0.7 ms | 0.3 ms |
 | Debanding, 4K | 1.7 ms | 0.2 ms |
 
+The same on a Steam Deck:
+
+| | CPU | GPU |
+|---|---|---|
+| FSR1, 540p to 800p | 0.2 ms | 1.4 ms |
+| FSR1, 1080p to 1440p | 0.8 ms | 4.3 ms |
+| FSR1, 1440p to 4K | 1.3 ms | 9.5 ms |
+| MAKO, 1440p to 4K | 1.2 ms | 5.8 ms |
+| LS1, 540p to 800p | 0.2 ms | 2.2 ms |
+| LS1, 1080p to 1440p | 0.8 ms | 7.9 ms |
+| LS1, 1440p to 4K | 1.2 ms | 14.1 ms |
+
 Color edges in H.264 and HEVC streams are closer to the source than Tsuki's, because the plugin accounts for where those codecs place color samples.
+
+## Linux and SteamOS
+
+It draws with OpenGL for 8-bit streams, and Vulkan for PyroWave, 10-bit and 4:4:4.
+
+LS1 needs Lossless Scaling from Steam, and `vkd3d-shader`, which comes with Proton. `MOONLIGHT_LOSSLESS_SCALING_DLL` and `MOONLIGHT_VKD3D_SHADER_PATH` say where they are, if they aren't in Steam's folders.
 
 ## Known gaps
 
@@ -56,6 +74,6 @@ Color edges in H.264 and HEVC streams are closer to the source than Tsuki's, bec
 
 ## Test it
 
-- `ctest --test-dir build\cmake -R scaler -j 6` checks colors, scaling, effects, HDR, resizing and leaks in Tsuki's real display code.
+- `ctest --test-dir build -R scaler -j 6` checks colors, scaling, effects, HDR, resizing and leaks in Tsuki's real display code on Windows.
 - `test/test_pictures.cpp` checks the same on a made-up screen, on Windows and Linux. `TSUKI_TEST_SAVE` and `TSUKI_TEST_COMPARE` compare the pictures of two systems.
-- `test\demo.ps1` plays Tsuki's demo clips in the test copy with each scaler and saves pictures to `build\pictures`. `-Clip 720p` is the one for upscaling.
+- `test\demo.ps1` plays Tsuki's demo clips with each scaler in the copy that `test.ps1` makes, and saves pictures to `build\pictures`. `-Clip 720p` is the one for upscaling.

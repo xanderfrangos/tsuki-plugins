@@ -1,6 +1,6 @@
 #pragma once
-// Settings on Linux. There our plugins take the place of parts that Tsuki has no
-// settings page for, so the Gamepad UI keeps theirs in settings.json, in the
+// Settings for plugins built with TSUKI_REPLACES. They take the place of parts that
+// Tsuki has no settings page for, so the Gamepad UI keeps theirs in settings.json, in the
 // shared folder: {"<id of the Windows plugin>": {"<key>": value}}. This hands
 // them over the way Tsuki does.
 #include <map>

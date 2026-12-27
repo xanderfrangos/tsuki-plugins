@@ -3,6 +3,7 @@
 // Windows presenter.
 //   TSUKI_TEST_SAVE=folder     also writes what was shown
 //   TSUKI_TEST_COMPARE=folder  and compares it to what another system wrote
+#define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <algorithm>
 #include <cstdio>

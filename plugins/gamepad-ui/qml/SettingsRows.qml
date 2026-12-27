@@ -34,8 +34,8 @@ QtObject {
     readonly property string graphs: "core.video-draw.xanderfrangos.graphs"
     readonly property string menu: "core.video-draw.xanderfrangos.moonlight-menu"
     readonly property string repair: "core.video-repair.fsr3"
-    // Timestamp Pacing in the place of a part of Tsuki. StreamOptions then turns on frame pacing for it
-    readonly property bool paces: store.own.some(p => p.id === timestamp) && store.value(timestamp, "pacing") === true
+    // Tsuki on Linux only asks Timestamp Pacing for times with frame pacing on, so StreamOptions turns that on for it
+    readonly property bool paces: store.linux && !!store.page(timestamp) && store.value(timestamp, "pacing") === true
 
     function open(to) {
         scope = to; note = "";

@@ -6,8 +6,10 @@ What you can't easily see from the code. The READMEs cover building and testing.
 
 - **Removing or renaming a setting can stop Tsuki from starting.** It refuses to start while a value is saved that the plugin no longer declares. `install.ps1` clears those, but copying files by hand doesn't.
 - **Only one plugin can run** for pacing, filters, controllers and audio output, and for the picture effect. That is why scaling, debanding and dithering are one plugin.
-- **Timestamp Pacing runs together with `core.vrr`** by declaring that it supports it. Check the version range in its JSON file when Tsuki updates `core.vrr`.
+- **Timestamp Pacing runs together with `core.vrr`** by declaring that it supports it. Check the version range in both of its JSON files when Tsuki updates `core.vrr`.
+- **Under Wayland, Timestamp Pacing has to step aside.** Tsuki looks up more functions there in the library that times the frames, and only `core.vrr` has them.
 - **Holding a frame delays decoding the next one.** Tsuki does both on one thread, so pacing has to subtract that wait.
+- **`TSUKI_REPLACEMENTS` is for signed module updates.** They reach a packaged Tsuki that can't be changed, but only as parts that go by the IDs of Tsuki's. The build then makes such versions of three plugins, with settings from `common/file_settings.h`.
 - **Tsuki's plugin repositories can't hold these plugins.** They only take small data files, not native code or launchers.
 
 ## Controllers and menu
@@ -23,9 +25,9 @@ What you can't easily see from the code. The READMEs cover building and testing.
 
 ## Gamepad UI
 
-- The helper has to be built with the Qt version Tsuki uses, and on Windows with Visual Studio's compiler. The other plugins use GCC.
+- The helper has to be built with the Qt version Tsuki uses, and on Windows with Visual Studio's compiler. The other plugins use GCC, so CMake builds the helper as a separate project there.
 - The launcher has to keep working without the helper.
-- Tsuki's launcher files are packed in at build time, so both launchers start streams with the same options. Changes to Tsuki's settings can break this.
+- Tsuki's launcher files are packed in at build time, so both launchers start streams with the same options. Build against the version of Tsuki you install into. Changes to Tsuki's settings can break this.
 
 ## Code from elsewhere
 

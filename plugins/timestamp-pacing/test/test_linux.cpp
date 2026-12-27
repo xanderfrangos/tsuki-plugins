@@ -3,6 +3,7 @@
 // wayland_pacing.rs, in front of a simple Gamescope. It compares Timestamp Pacing
 // with handing over every frame at once, which is what Tsuki does under X11
 // without VRR and frame pacing. fake_vrr.cpp is Tsuki's own pacing behind it.
+// test_stack.cpp checks the finished plugin in Tsuki's loader.
 //   timestamp-linux-test                    the checks
 //   timestamp-linux-test FPS capture.csv    scores for a recorded session
 #define TEST_DISPLAY "test/fake_display.h"
@@ -23,11 +24,33 @@ struct Result { double uneven = 0, wrong = 0, delayMs = 0, bufferMs = 0; uint64_
 constexpr uint64_t LatchUs = 4000, DrawUs = 900; // Gamescope starts its picture this long before a refresh
 
 static int32_t always[6] = {1, 1000, 9950, 120, 500, 1}, never[6] = {}; // Tsuki's VRR settings
+
+// Tsuki opens its own pacing first and hands it over. It isn't there to hand over when ours has its place.
+static const M7PacingV1 *core;
+#ifndef TSUKI_REPLACES
+static Policy *session;
+#endif
+static Policy *openBoth(const M7PacingV1 *part, int fps, int hz, int adaptive, int vsync, int fixed, const int32_t *vrrSettings) {
+#ifndef TSUKI_REPLACES
+  static const M7SettingV1 chosen[] = {{"pacing", "true"}, {"smoothing", "Light"}, {nullptr, nullptr}};
+  CHECK(m7_configure_pacing_v1(chosen) == 0);
+  session = core->open(fps, hz, adaptive, 0, vsync, fixed, vrrSettings);
+  const M7SupportedV1 next{sizeof next, "core.vrr", "video-pacing/1", "1.9.7", core, session};
+  CHECK(m7_support_v1(next.contract, &next, 1) == 0);
+#endif
+  return part->open(fps, hz, adaptive, 0, vsync, fixed, vrrSettings);
+}
+static void closeBoth(const M7PacingV1 *part, Policy *p) {
+  part->close(p);
+#ifndef TSUKI_REPLACES
+  core->close(session);
+#endif
+}
 static Policy *begin(const M7PacingV1 *part, int fps) {
   // As Tsuki does it: VRR when it is on there, and otherwise V-Sync with frame pacing. The rate is in whole hertz.
   const int hz = int(std::lround(1e6 / display.periodUs));
   const bool vrr = display.vrr || replaces;
-  return part->open(fps, hz, vrr && fps < hz, 0, !replaces, vrr ? 0 : M7_FIXED_PACING, vrr ? always : never);
+  return openBoth(part, fps, hz, vrr && fps < hz, !replaces, vrr ? 0 : M7_FIXED_PACING, vrr ? always : never);
 }
 
 static Result play(const std::vector<Frame> &frames, int fps, bool ours, void (*during)(size_t) = nullptr) {
@@ -89,7 +112,7 @@ static Result play(const std::vector<Frame> &frames, int fps, bool ours, void (*
   if (ours) {
     for (const auto &f : published.recent) if (f.flags & TS_PACED) { out.bufferMs += f.buffer_us / 1000.; ++out.buffers; }
     CHECK(published.count == frames.size());
-    part->close(stream);
+    closeBoth(part, stream);
   }
   out.frames = int(frames.size());
   out.uneven *= 100. / std::max(1, pairs); out.wrong *= 100. / std::max(1, pairs); out.delayMs /= std::max(1, scored); out.bufferMs /= std::max(1, out.buffers);
@@ -110,6 +133,7 @@ static std::vector<Frame> steady(int fps, int seconds, double jitterUs, double s
   }
   return out;
 }
+#ifdef TSUKI_REPLACES
 static void settings(const char *text) {
   mkdir("data", 0700); mkdir("data/moonlight-7", 0700); mkdir("data/moonlight-7/xanderfrangos", 0700);
   std::FILE *f = std::fopen("data/moonlight-7/xanderfrangos/settings.json", "wb");
@@ -117,16 +141,25 @@ static void settings(const char *text) {
   std::fputs(text, f);
   std::fclose(f);
 }
+#endif
 
 int main(int argc, char **argv) {
   char here[2048];
   CHECK(getcwd(here, sizeof here) != nullptr);
   setenv("XDG_DATA_HOME", (std::string(here) + "/data").c_str(), 1);
+#ifdef TSUKI_REPLACES
   settings(R"({"core.vrr.xanderfrangos.timestamp": {"pacing": true, "smoothing": "Light"}})");
   const M7PacingV1 *part = m7_get_pacing_v1();
   CHECK(part && m7_pacing_compatible(part) && part != vrr);
   if (!part) return finish("Timestamp Pacing on Linux");
   void *lib = dlopen("core.vrr.so", RTLD_NOW | RTLD_NOLOAD);
+  core = vrr;
+#else
+  const M7PacingV1 *part = m7_get_pacing_v1();
+  void *lib = dlopen((std::string(here) + "/core-plugins/core.vrr.so").c_str(), RTLD_NOW);
+  const auto get = lib ? reinterpret_cast<M7GetPacingV1>(dlsym(lib, "m7_get_pacing_v1")) : nullptr;
+  core = get ? get() : nullptr;
+#endif
   const auto theirs = lib ? reinterpret_cast<FakeVrr *(*)()>(dlsym(lib, "fake_vrr")) : nullptr;
   CHECK(theirs != nullptr);
   if (!theirs) return finish("Timestamp Pacing on Linux");
@@ -197,7 +230,9 @@ int main(int argc, char **argv) {
     // Tsuki's own pacing takes part in everything, and only its time is replaced
     screen(120, true);
     behind = {};
+#ifdef TSUKI_REPLACES
     CHECK(m7_configure_pacing_v1(nullptr) == 0 && behind.configured == 1);
+#endif
     Policy *p = begin(part, 60);
     CHECK(behind.open == 1 && published.open && published.possible);
     M7FrameMeta m{};
@@ -221,25 +256,31 @@ int main(int argc, char **argv) {
     M7PolicyStats stats{};
     char text[128] = "";
     part->snapshot(p, now, &stats, text, sizeof text);
-    CHECK(!std::strncmp(text, "Timestamp pacing:", 17) && part->points(p, now, nullptr, 0) == 7);
+    CHECK(!std::strncmp(text, "Timestamp pacing:", 17));
     part->reset(p);
-    CHECK(behind.reset == 1);
+#ifdef TSUKI_REPLACES
+    CHECK(part->points(p, now, nullptr, 0) == 7 && behind.reset == 1);
+#else
+    CHECK(!part->points && behind.reset == 0); // Tsuki goes straight there
+#endif
     // Turned off from the menu, Tsuki's own times count
     CHECK(tsuki_live_v1()->set(tsuki_live_v1()->self, "pacing", "false") == 1);
     CHECK(part->plan(p, &m, now, now, &latched) == now + 1000 && !published.active);
     part->snapshot(p, now, &stats, text, sizeof text);
     CHECK(!std::strcmp(text, "theirs"));
-    part->close(p);
+    closeBoth(part, p);
     CHECK(behind.open == 0 && !published.open && !ours);
     // With Ultra Low Latency alone it stays out of the way
-    p = part->open(60, 120, 0, 0, 1, 0, never);
+    p = openBoth(part, 60, 120, 0, 1, 0, never);
     CHECK(published.open && !published.possible && part->plan(p, &m, now, now, &latched) == now + 1000);
-    part->close(p);
+    closeBoth(part, p);
+#ifdef TSUKI_REPLACES
     // Tsuki finds these by name in this library
     const auto find = [](const char *name) { return dlsym(RTLD_DEFAULT, name); };
     const auto playout = reinterpret_cast<uint64_t (*)(uint64_t, uint64_t, uint64_t)>(find("m7_vrr_playout_v1"));
     const auto deadline = reinterpret_cast<uint64_t (*)(uint64_t)>(find("m7_vrr_deadline_v1")), missing = reinterpret_cast<uint64_t (*)(uint64_t)>(find("m7_vrr_playout_v4"));
     CHECK(playout && playout(1, 2, 3) == 123 && deadline && deadline(4) == 5 && missing && missing(9) == 0);
+#endif
   }
   return finish("Timestamp Pacing on Linux");
 }

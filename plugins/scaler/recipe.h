@@ -1,7 +1,7 @@
 #pragma once
 // What the scaler does to a picture, without a graphics API: which passes to run
 // and the numbers its shaders read. plugin.cpp runs it with D3D11, and linux.cpp
-// with OpenGL or Vulkan. linux/CMakeLists.txt compiles the shaders for those and
+// with OpenGL or Vulkan. linux.cmake compiles the shaders for those and
 // checks that these structs match them.
 #include <algorithm>
 #include <cmath>

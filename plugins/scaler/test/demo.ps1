@@ -1,6 +1,6 @@
 # Plays Tsuki's demo clips in the test copy, once with each scaler, and saves a
 # picture of the window for each. Opens a window about 7 seconds per scaler.
-# Run test-copy.ps1 and install.ps1 first.
+# Run test.ps1 first.
 #   -Clip 4k       the 4K 60 FPS clip, with debanding and dithering
 #   -Clip 720p     the 720p 120 FPS clip, scaled up. Needs a VRR screen
 param([ValidateSet('4k', '720p')][string]$Clip = '4k', [string[]]$Only, [int]$Seconds = 7,

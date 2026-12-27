@@ -43,6 +43,6 @@ The host pacing score is Tsuki's code, from the Tsuki source that the plugins ar
 
 ## Tests
 
-`graphs` and `graphs-stats` feed fixed numbers in for every graph, check what comes out, and run the finished plugin on a D3D11 device with each way to show the stats. Pictures go to `build/pictures`. `test/demo.ps1` plays Tsuki's demo clip with the graphs on.
+`graphs` and `graphs-stats` feed fixed numbers in for every graph, check what comes out, and run the finished plugin on a made-up screen with each way to show the stats. Pictures go to `build/pictures`. `test/demo.ps1` plays Tsuki's demo clip with the graphs on, in the copy that `test.ps1` makes.
 
 **Not tested:** a stream. The demo clip only has numbers for a few of the graphs.

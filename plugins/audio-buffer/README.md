@@ -7,11 +7,7 @@ An adjustable sound buffer with the `moonlight-qt-cui` fork's fades, in place of
 | Setting | Default | |
 |---|---|---|
 | Buffer | Automatic | Starts at 20 ms, grows by 10 ms after each gap (up to 80 ms), and shrinks by 5 ms after a minute without one. Or a fixed size from 10 to 80 ms |
-| Windows sound system | Automatic | WASAPI, DirectSound or WinMM |
-
-## Linux and SteamOS
-
-The same buffer, in place of Tsuki's sound output. The sound systems there are PipeWire, PulseAudio and ALSA. The settings are in the Gamepad UI. It has no off switch, because Tsuki would be silent without it. See [linux/README.md](../../linux/README.md).
+| Sound system | Automatic | Windows: WASAPI, DirectSound or WinMM. Linux: PipeWire, PulseAudio or ALSA |
 
 ## Results
 
@@ -35,5 +31,5 @@ A 440 Hz tone through a simulated network and sound card, with Tsuki's own rules
 
 ## Test it
 
-- `ctest --test-dir build\cmake -R audio` runs the simulation above.
-- `python plugins\audio-buffer\test\worker.py build\tsuki` runs it inside Tsuki's audio worker on your sound device. It only plays silence.
+- `ctest --test-dir build -R audio` runs the simulation above.
+- `python plugins\audio-buffer\test\worker.py build\tsuki` runs it inside Tsuki's audio worker on your sound device, in the copy that `test.ps1` makes. It only plays silence.

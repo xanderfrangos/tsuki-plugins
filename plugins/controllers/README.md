@@ -11,8 +11,6 @@ Several controllers at once in Tsuki, in an order you choose, and a menu over th
 - **New controllers** join after the ones on that page, PlayStation and Nintendo first. A player keeps the same place when a controller is unplugged and comes back.
 - Rumble, trigger rumble, touchpad, gyro, battery and paddles, as Tsuki has without the plugin. The Guide button isn't sent, also as in Tsuki, but the menu can press it.
 
-**On Linux** there are two builds: this half alone, without settings, and both halves together. See [linux/README.md](../../linux/README.md).
-
 ## In-Stream Menu
 
 `core.video-draw.xanderfrangos.moonlight-menu` and `core.desktop-input.xanderfrangos.moonlight-menu`
@@ -49,7 +47,7 @@ With the menu turned off, Start+Select+L1+R1 disconnects, as in Tsuki.
 - Tsuki's plugin settings can't show a list of controllers, so the order can only be changed in the Gamepad UI.
 - There is no driver for the Steam Controller (2026). It only works if Steam or SDL makes it an ordinary controller.
 - **Menu:** when the four buttons are pressed one by one, the first three reach the game before the fourth. The fork does the same.
-- **Menu:** audio settings can't change during a stream, because Tsuki plays sound in a separate program. Tsuki's text stats stay on top of the menu. Windows with Tsuki's D3D11 renderer only.
+- **Menu:** audio settings can't change during a stream, because Tsuki plays sound in a separate program. Tsuki's text stats stay on top of the menu. On Windows it needs Tsuki's D3D11 renderer.
 - **Menu:** gamepad mouse mode, stats, full screen and minimize need the stream window to have focus. Disconnect works without it.
 
 ## Tests

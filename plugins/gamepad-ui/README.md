@@ -2,7 +2,7 @@
 
 A launcher for controllers and TVs, with the look of the fork's Gamepad UI. `core.launcher-ui.xanderfrangos.gamepad`.
 
-`install.ps1 -Launcher gamepad` starts Tsuki with it, and `-Launcher tsuki` switches back. For Linux and SteamOS, see [linux/README.md](../../linux/README.md).
+The [main README](../../README.md#install) has the steps to start Tsuki with it, and to switch back.
 
 ## What is in it
 
@@ -41,22 +41,22 @@ Settings for one PC or one game are in the X menu.
 
 ## The helper
 
-`helper/` is a small DLL with the fork's blur and gradient code. It also reads controllers, so holding a direction repeats, B cancels while a game starts, and the Controllers page works. `install.ps1` puts it in `UI\qml\XanderFrangos\Gamepad`.
+`helper/` is a small library with the fork's blur and gradient code. It also reads controllers, so holding a direction repeats, B cancels while a game starts, and the Controllers page works.
 
 If it doesn't load, the launcher still works with a simpler backdrop, but without the Controllers page, repeating and settings per game. It has to be built with the Qt version Tsuki uses.
 
 ## How it is built
 
-`build.ps1` packs `qml/` into one file with Qt's `rcc`, together with Tsuki's launcher sources from `..\Tsuki\ui\windows`, and builds the helper with Visual Studio's compiler. It needs Qt 6, set with `build.ps1 -Qt <folder>`. Without Qt this plugin is skipped.
+CMake packs `qml/` into one file with Qt's `rcc`, together with Tsuki's launcher sources from `ui/windows`, and builds the helper. On Windows that takes Visual Studio's compiler, like Tsuki's launcher, and `QTDIR` has to name the Qt folder. Without Qt this plugin is skipped.
 
 ## Checks
 
-`test.ps1` runs all of these except the pictures.
+`ctest --test-dir build -R "launcher|helper"` runs the first two.
 
-- Tsuki's launcher program loads it with `--smoke-test`.
 - `test/tst_gamepad.qml` uses every page with a controller against a made-up backend, with and without the helper. It compares the stream options with Tsuki's launcher, and presses hundreds of random buttons to check that nothing gets stuck.
 - `helper-test` checks the pictures the helper makes, the controller list and the saved files.
-- `test/run.ps1 -Pictures` opens a window for about 15 seconds and saves pictures of the pages to `build/pictures`, some of them from 720p to 4K.
+- `test.ps1` loads it in Tsuki's launcher program with `--smoke-test`.
+- `cmake --build build --target launcher-pictures` opens a window for about 15 seconds and saves pictures of the pages to `build/pictures`, some of them from 720p to 4K.
 
 **Not tested:** a real game PC, installing plugins from a real repository, a real calibration, and pressing buttons on a real controller.
 

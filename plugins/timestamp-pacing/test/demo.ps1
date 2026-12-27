@@ -1,6 +1,6 @@
 # Plays Tsuki's demo clip in the test copy with and without Timestamp Pacing, in
 # four display modes. Opens a fullscreen window twice per mode, about 10 seconds
-# each. Run test-copy.ps1 and install.ps1 first, and compare.py afterwards.
+# each. Run test.ps1 first, and compare.py afterwards.
 param([string[]]$Mode = @('fixed', 'vsync', 'novsync', 'vrr'), [string]$Tsuki = "$PSScriptRoot\..\..\..\build\tsuki")
 $ErrorActionPreference = 'Stop'
 $Tsuki = (Resolve-Path $Tsuki).Path

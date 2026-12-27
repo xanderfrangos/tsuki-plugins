@@ -2,14 +2,16 @@
 // stream in a separate worker process and hands over 16-bit samples here.
 // Nothing may be written to stdout, which that worker uses to talk to Tsuki.
 //
-// On Linux it takes the place of Tsuki's own sound output, which goes by that ID
-// and has no settings page. The Gamepad UI keeps the settings, see file_settings.h.
+// Built with TSUKI_REPLACES, it takes the place of Tsuki's own sound output on Linux.
+// It then goes by that ID, and the Gamepad UI keeps the settings, see file_settings.h.
 #define SDL_MAIN_HANDLED
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
 #else
 #include <time.h>
+#endif
+#ifdef TSUKI_REPLACES
 #include "file_settings.h"
 #endif
 #include <SDL.h>
@@ -23,8 +25,12 @@
 #include "buffer.h"
 
 namespace {
-#ifdef _WIN32
+#ifdef TSUKI_REPLACES
+constexpr const char *Id = "core.opus-sdl";
+#else
 constexpr const char *Id = "core.audio-output.xanderfrangos.buffer";
+#endif
+#ifdef _WIN32
 constexpr const char *Backends[][2] = {{"WASAPI", "wasapi"}, {"DirectSound", "directsound"}, {"WinMM", "winmm"}};
 uint64_t nowUs() { // the clock Tsuki compares audio reports with
   LARGE_INTEGER t, hz;
@@ -33,7 +39,6 @@ uint64_t nowUs() { // the clock Tsuki compares audio reports with
   return uint64_t(t.QuadPart / hz.QuadPart) * 1000000 + uint64_t(t.QuadPart % hz.QuadPart) * 1000000 / hz.QuadPart;
 }
 #else
-constexpr const char *Id = "core.opus-sdl";
 constexpr const char *Backends[][2] = {{"PipeWire", "pipewire"}, {"PulseAudio", "pulseaudio"}, {"ALSA", "alsa"}};
 uint64_t nowUs() {
   timespec t;
@@ -50,11 +55,13 @@ public:
       std::fprintf(stderr, "[audio buffer] can't play %d channels at %d Hz\n", channels, rate);
       return false;
     }
-#ifdef _WIN32
-    const M7SettingV1 *settings = info.settings;
-#else
+#ifdef TSUKI_REPLACES
     const FileSettings file("core.audio-output.xanderfrangos.buffer");
     const M7SettingV1 *settings = file.get();
+#else
+    const M7SettingV1 *settings = info.settings;
+#endif
+#ifndef _WIN32
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_APP_NAME, "Tsuki"); // in the volume settings, as Tsuki does
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_NAME, "Tsuki");
 #endif

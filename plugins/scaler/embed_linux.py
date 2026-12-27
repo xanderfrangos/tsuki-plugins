@@ -1,5 +1,5 @@
 """embed_linux.py FOLDER OUTPUT NAME...: writes OUTPUT.h and OUTPUT.cpp with the shaders
-that linux/CMakeLists.txt compiled: NAME.spv for Vulkan and NAME.glsl for OpenGL."""
+that linux.cmake compiled: NAME.spv for Vulkan and NAME.glsl for OpenGL."""
 import sys
 from pathlib import Path
 

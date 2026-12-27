@@ -1,7 +1,7 @@
 import QtQuick
 
-// Settings pages for our plugins that take the place of a part of Tsuki, which is
-// how they run on Linux. Tsuki has no page for those, so these have the
+// Settings pages for our plugins that take the place of a part of Tsuki on Linux,
+// see TSUKI_REPLACEMENTS in the top CMakeLists.txt. Tsuki has no page for those, so these have the
 // same form as the ones it gives, and PluginStore keeps the values. IDs and keys
 // are those of the Windows plugins. common/file_settings.h reads them. The sound
 // has no switch: Tsuki would be silent without this part.

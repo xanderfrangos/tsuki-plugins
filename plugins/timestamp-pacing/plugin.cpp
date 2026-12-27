@@ -1,7 +1,7 @@
 // Timestamp Pacing as a Tsuki plugin: shows each frame at a smoothed version of
 // the time the host captured it. The timing rules are the fork's, unchanged, in
 // fork/, and pacer.h uses them. This file connects that to Tsuki's
-// video-pacing/1 contract. On Linux, linux.cpp does.
+// video-pacing/1 contract on Windows. On Linux, linux.cpp does.
 //
 // It runs in front of core.vrr (see support_provider.h). core.vrr still plans
 // every frame, so its stats, graph and latency numbers keep working. Only the

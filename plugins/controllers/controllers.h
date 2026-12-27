@@ -1,9 +1,9 @@
 // The controller half of the plugin: who plays, and what the game sends back.
 #pragma once
-#if defined(_WIN32) || defined(TSUKI_MENU) // see linux/CMakeLists.txt
-#include "menu.h"
-#else
+#ifdef TSUKI_REPLACES // see replacement.cpp
 #include "no_menu.h"
+#else
+#include "menu.h"
 #endif
 #include "players.h"
 #include "sdl_pads.h"

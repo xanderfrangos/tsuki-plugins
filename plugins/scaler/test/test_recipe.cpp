@@ -1,6 +1,6 @@
 // The scaler's numbers without a graphics card, and whether its constants are laid
 // out the way the shaders read them. The files are what glslangValidator says about
-// each compiled shader, see linux/CMakeLists.txt.
+// each compiled shader, see linux.cmake.
 //   scaler-recipe-test <shader>.txt...
 #include <cstddef>
 #include <fstream>

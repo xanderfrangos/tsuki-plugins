@@ -1,6 +1,5 @@
-// The controller half for Linux, in place of Tsuki's controller input. That is
-// the only way in there, and it means going by Tsuki's name and without settings:
-// one player each, in the order of the Gamepad UI's Controllers page.
+// The controller half alone, in place of Tsuki's controller input on Linux. It goes
+// by Tsuki's name and has no settings. See TSUKI_REPLACEMENTS in the top CMakeLists.txt.
 #define SDL_MAIN_HANDLED
 #include "source.h"
 

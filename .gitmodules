@@ -1,0 +1,3 @@
+[submodule "external/Tsuki"]
+	path = external/Tsuki
+	url = https://github.com/Nonary/Tsuki.git

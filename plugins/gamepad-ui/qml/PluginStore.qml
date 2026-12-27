@@ -11,8 +11,8 @@ QtObject {
     property var asking: null
     signal failed(string why)
 
-    // On Linux our plugins take the place of parts that Tsuki has no settings page
-    // for. Their settings are in a file of the native half.
+    // On Linux our plugins can take the place of parts that Tsuki has no settings page
+    // for. Those settings are in a file of the native half.
     property var helper: null
     property bool linux: Qt.platform.os === "linux"
     property var kept: ({}) // {id: {key: value}}

@@ -1,8 +1,8 @@
 import QtQuick
 import QtTest
-import "../../../build/cmake/plugins/gamepad-ui/scene" as Gamepad
-import "../../../build/cmake/plugins/gamepad-ui/scene/tsuki" as Shared
-import "../../../../Tsuki/ui/windows" as Stock
+import "../scene" as Gamepad
+import "../scene/tsuki" as Shared
+import "@TSUKI_URL@/ui/windows" as Stock
 
 // Uses the launcher with a controller, with made-up PCs instead of a backend.
 TestCase {
@@ -272,7 +272,7 @@ TestCase {
         verify(backend.calls.includes("setup guide"));
     }
     function test_backdrop() {
-        const backdrop = item("backdrop"), art = Qt.resolvedUrl("../../../../Tsuki/ui/windows/tests/covers/orbit-relay.svg").toString();
+        const backdrop = item("backdrop"), art = "@TSUKI_URL@/ui/windows/tests/covers/orbit-relay.svg";
         backdrop.art = art;
         tryVerify(() => backdrop.front?.art === art);
         tryVerify(() => backdrop.front.ready && backdrop.front.opacity > 0, 5000, "the picture shows");
@@ -509,7 +509,8 @@ TestCase {
     // Tsuki on Linux only asks for a time with VRR, or with V-Sync and frame pacing. On Windows that stays the user's choice
     function test_pacing_is_asked_for_data() {
         return [
-            {tag: "off", on: false, profile: {}, ends: ",1,0"}, {tag: "on", on: true, profile: {}, ends: Qt.platform.os === "linux" ? ",1,1" : ",1,0"},
+            {tag: "off", on: false, profile: {}, ends: ",1,0"}, {tag: "as a plugin, off", plugin: true, on: false, profile: {}, ends: ",1,0"},
+            {tag: "as a plugin, on", plugin: true, on: true, profile: {}, ends: Qt.platform.os === "linux" ? ",1,1" : ",1,0"}, {tag: "on", on: true, profile: {}, ends: Qt.platform.os === "linux" ? ",1,1" : ",1,0"},
             {tag: "without V-Sync", on: true, profile: {vsync: false}, ends: ",0,0"},
             {tag: "Ultra Low Latency", on: true, profile: {ultraLowLatency: true}, ends: ",1,0"},
             {tag: "VRR", on: true, profile: {}, vrr: "1,1000,9950,120,500,1", ends: ",1,0"}
@@ -519,8 +520,11 @@ TestCase {
         const time = "core.vrr.xanderfrangos.timestamp";
         backend.profiles = {"192.0.2.10": data.profile}; backend.vrrSaved = data.vrr ? {"192.0.2.10": data.vrr} : {};
         const files = hands().files;
-        backend.plugins.providers = [{id: "core.vrr", name: "VRR", contract: "video-pacing/1", version: "100.20261225.120000", packaged: true}];
-        files.settings = {[time]: {pacing: data.on}};
+        if (data.plugin) backend.plugins.settingsPages = backend.plugins.settingsPages.map(p => p.id === time ? Object.assign({}, p, {config: Object.assign({}, p.config, {pacing: data.on})}) : p);
+        else {
+            backend.plugins.providers = [{id: "core.vrr", name: "VRR", contract: "video-pacing/1", version: "100.20261225.120000", packaged: true}];
+            files.settings = {[time]: {pacing: data.on}};
+        }
         win.plugins.refresh();
         open();
         win.play("2");
@@ -838,7 +842,7 @@ TestCase {
             side.profiles = {"192.0.2.10": data.profile}; side.vrrSaved = data.vrr ? {"192.0.2.10": data.vrr} : {}; side.flags = data.flags || {};
         }
         if (data.smooth) for (const manager of [backend.plugins, theirs.backend.plugins]) {
-            manager.files = manager.files.concat(["../../Tsuki/sdk/modules/client/core-repair/video-repair"]);
+            manager.files = manager.files.concat(["@TSUKI_URL@/sdk/modules/client/core-repair/video-repair"]);
             manager.settingsPages = manager.pages();
         }
         win.requestActivate();
