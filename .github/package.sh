@@ -14,7 +14,6 @@ for plugin in timestamp-pacing scaler audio-buffer controllers graphs gamepad-ui
   pack=dist/$plugin; notices=$pack/licenses/$plugin
   mkdir -p "$pack/out" "$notices"
   cp -R "$files" "$pack/out/"
-  cp LICENSE "$pack/LICENSE.txt"
   case $plugin in
     controllers|graphs|gamepad-ui) cp common/fonts/*-OFL.txt "$notices/" ;;
     scaler)
