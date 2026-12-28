@@ -5,13 +5,15 @@
 #   .\install.ps1 C:\Tsuki -Remove                      take out everything this script can install
 #   .\install.ps1 C:\Tsuki -Launcher gamepad            start Tsuki with the Gamepad UI from now on
 #   .\install.ps1 C:\Tsuki -Launcher tsuki              start it with Tsuki's launcher
-# The folder is the one with moonlight-7.exe. Installing gamepad-ui doesn't switch to it. Settings
-# that a plugin no longer has are cleared. The plugins come from the "out" folder next to this script,
+# The folder is the one with tsuki.exe. Installing gamepad-ui doesn't switch to it. Settings
+# that a plugin no longer has are cleared. Timestamp Pacing gets picked over Tsuki's pacing, unless you
+# picked one before. The plugins only run with Tsuki's sandbox for core plugins off, which this leaves to
+# you. The plugins come from the "out" folder next to this script,
 # as in a download, or else from the build folder. -Build is for another one.
 param([Parameter(Mandatory, Position = 0)][string]$Tsuki, [Parameter(Position = 1, ValueFromRemainingArguments)][string[]]$Plugin, [switch]$Remove, [ValidateSet('gamepad', 'tsuki')][string]$Launcher, [string]$Build = $((Test-Path "$PSScriptRoot\out") ? $PSScriptRoot : "$PSScriptRoot\build"))
 $ErrorActionPreference = 'Stop'
 $built = "$Build\out"
-if (!(Test-Path "$Tsuki\moonlight-7.exe")) { throw "There is no Tsuki in $Tsuki" }
+if (!(Test-Path "$Tsuki\tsuki.exe")) { throw "There is no Tsuki in $Tsuki" }
 $Tsuki = (Resolve-Path $Tsuki).Path
 if (!(Test-Path $built)) { throw "There are no built plugins in $built" }
 $onlyLauncher = $Launcher -and !$Plugin -and !$Remove
@@ -21,15 +23,13 @@ if (Get-Process | Where-Object { "$($_.Path)".StartsWith("$Tsuki\", 'OrdinalIgno
 $ui = "$Tsuki\UI\core-plugins"
 
 function Get-Saved {
-    $data = if (Test-Path "$Tsuki\portable.dat") { "$Tsuki\data\plugins" } else { "$env:LOCALAPPDATA\moonlight-7\plugins" }
+    $data = if (Test-Path "$Tsuki\portable.dat") { "$Tsuki\data\plugins" } else { "$env:LOCALAPPDATA\tsuki\plugins" }
     if (Test-Path "$data\core-settings-v1.json") { Get-Content "$data\core-settings-v1.json" -Raw | ConvertFrom-Json -AsHashtable }
 }
-function Get-Page([string]$id) {
-    $state = & "$Tsuki\moonlight-7.exe" plugins manage state 2>$null | Select-Object -Last 1 | ConvertFrom-Json
-    $state.state.settings.pages | Where-Object id -eq $id
-}
+function Get-State { (& "$Tsuki\tsuki.exe" plugins manage state 2>$null | Select-Object -Last 1 | ConvertFrom-Json).state }
+function Get-Page([string]$id) { (Get-State).settings.pages | Where-Object id -eq $id }
 # Quotes have to survive PowerShell versions that don't escape them for programs
-function Save-Page($page, [hashtable]$values) { & "$Tsuki\moonlight-7.exe" plugins manage save-settings $page.id $page.revision (ConvertTo-Json $values -Compress) 2>$null | Select-Object -Last 1 | ConvertFrom-Json }
+function Save-Page($page, [hashtable]$values) { & "$Tsuki\tsuki.exe" plugins manage save-settings $page.id $page.revision (ConvertTo-Json $values -Compress) 2>$null | Select-Object -Last 1 | ConvertFrom-Json }
 
 # Tsuki doesn't start while a setting is saved that its plugin no longer has. The others stay.
 function Clear-RemovedSettings {
@@ -46,6 +46,15 @@ function Clear-RemovedSettings {
         $reply = Save-Page $page $keep
         if ($reply.ok) { Write-Host "Cleared settings that $id no longer has: $($gone -join ', ')" } else { Write-Warning "Could not clear old settings of ${id}: $($reply.message)" }
     }
+}
+
+# Tsuki runs one pacing plugin, and its core.vrr until another is picked. It also goes back to core.vrr
+# when the picked one is removed.
+function Set-Pacing {
+    $id = 'core.vrr.xanderfrangos.timestamp'
+    if (!((Get-State).choices | Where-Object { $_.claim -eq 'video-pacing' -and $_.needed })) { return }
+    $reply = & "$Tsuki\tsuki.exe" plugins manage choose video-pacing $id 2>$null | Select-Object -Last 1 | ConvertFrom-Json
+    if (!$reply.ok) { Write-Warning "Could not pick $id for pacing: $($reply.message)" }
 }
 
 # Tsuki starts the launcher that launcher-ui.json names. Its file is kept next to it, to put back.
@@ -78,8 +87,10 @@ foreach ($name in $Plugin) {
 }
 if (!$Remove) {
     Clear-RemovedSettings
+    if ($Plugin -contains 'timestamp-pacing') { Set-Pacing }
     if ($Launcher) { Set-Launcher $Launcher }
     if ($Launcher -or $Plugin -contains 'gamepad-ui') {
         Write-Host $(if ((Get-Launcher) -eq 'gamepad') { 'Tsuki starts with the Gamepad UI. -Launcher tsuki switches back.' } else { "Tsuki starts with the Tsuki launcher. -Launcher gamepad switches to the Gamepad UI." })
     }
+    Write-Host "Plugins like these only run with Tsuki's sandbox for them off. If it is on, turn off ""Sandbox core plugins"" in Tsuki under Settings, Diagnostics, and restart Tsuki."
 }

@@ -21,7 +21,7 @@ for plugin in timestamp-pacing scaler audio-buffer controllers graphs gamepad-ui
       sed '/^\/\/ ABOUT/,$d' plugins/scaler/fork/shaders/enhancer/AMD/ffx_a.h >"$notices/FSR1.txt" ;;
   esac
   if [ "$plugin" = gamepad-ui ]; then
-    cp "$tsuki/ui/windows/LICENSE" "$notices/Tsuki.txt"
+    cat "$tsuki/LICENSE.md" "$tsuki/COPYING" >"$notices/Tsuki.txt"
     cp "$tsuki/ui/windows/assets/material/LICENSE" "$notices/Material-Icons.txt"
     cp "$tsuki/ui/windows/assets/Inter-OFL.txt" "$notices/"
   fi

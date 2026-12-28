@@ -5,11 +5,14 @@ What you can't easily see from the code. The READMEs cover building and testing.
 ## Tsuki
 
 - **Removing or renaming a setting can stop Tsuki from starting.** It refuses to start while a value is saved that the plugin no longer declares. `install.ps1` clears those, but copying files by hand doesn't.
+- **Tsuki's sandbox has to be off for these plugins.** It only runs Tsuki's own parts and files without code. `M7_CORE_SANDBOX=off` turns it off for one start of `tsuki`, as the tests do. Never turn off the setting for the user.
 - **Only one plugin can run** for pacing, filters, controllers and audio output, and for the picture effect. That is why scaling, debanding and dithering are one plugin.
-- **Timestamp Pacing runs together with `core.vrr`** by declaring that it supports it. Check the version range in both of its JSON files when Tsuki updates `core.vrr`.
-- **Under Wayland, Timestamp Pacing has to step aside.** Tsuki looks up more functions there in the library that times the frames, and only `core.vrr` has them.
+- **Timestamp Pacing loads `core.vrr` itself** and passes everything on to it. `core.vrr` claims pacing for itself, so Tsuki would never run both, and `supports` doesn't change that. The user has to pick ours once.
+- **`core.vrr` refuses to load without its settings.** Tsuki gives us only ours, so `core_vrr.h` has them. Check it when Tsuki updates `core.vrr`.
+- **Under Wayland, Timestamp Pacing leaves the timing to `core.vrr`.** Tsuki looks up more functions there in the plugin's library. `linux.cpp` passes on the ones it knows, so add new ones to its list.
+- **A saved VRR buffer is text such as `8ms`,** or a number of thousandths of a frame in older settings. Both have to work.
 - **Holding a frame delays decoding the next one.** Tsuki does both on one thread, so pacing has to subtract that wait.
-- **`TSUKI_REPLACEMENTS` is for signed module updates.** They reach a packaged Tsuki that can't be changed, but only as parts that go by the IDs of Tsuki's. The build then makes such versions of three plugins, with settings from `common/file_settings.h`.
+- **`TSUKI_REPLACEMENTS` is for signed module updates.** They reach a packaged Tsuki that can't be changed and has the sandbox off, but only as parts that go by the IDs of Tsuki's. The build then makes such versions of three plugins, with settings from `common/file_settings.h`.
 - **Tsuki's plugin repositories can't hold these plugins.** They only take small data files, not native code or launchers.
 
 ## Controllers and menu

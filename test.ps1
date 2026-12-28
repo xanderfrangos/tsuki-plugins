@@ -8,7 +8,7 @@ param([Parameter(Mandatory, Position = 0)][string]$Tsuki, [switch]$Play, [string
 $ErrorActionPreference = 'Stop'
 $failed = @()
 $copy = "$PSScriptRoot\build\tsuki"
-if (!(Test-Path "$Tsuki\moonlight-7.exe")) { throw "There is no Tsuki in $Tsuki" }
+if (!(Test-Path "$Tsuki\tsuki.exe")) { throw "There is no Tsuki in $Tsuki" }
 if (!(Test-Path "$Build\out")) { throw "There are no built plugins in $Build" }
 $Build = (Resolve-Path $Build).Path; $built = "$Build\out"
 $plugins = (Get-ChildItem $built -Directory).Name
@@ -22,16 +22,18 @@ $to = @{Tsuki = $copy; Build = $Build}
 & "$PSScriptRoot\install.ps1" @to -Remove 6>$null
 function Get-Listing { Get-ChildItem "$copy\core-plugins", "$copy\UI\core-plugins" -File -ErrorAction SilentlyContinue | Get-FileHash | ForEach-Object { "$($_.Path) $($_.Hash)" } }
 $before = Get-Listing
+$sandbox = $env:M7_CORE_SANDBOX
 Push-Location $copy
 try {
+    $env:M7_CORE_SANDBOX = 'off' # Tsuki doesn't run plugins like these in its sandbox. This is only for the programs started here
     foreach ($name in $plugins) {
         $launcher = if ($name -eq 'gamepad-ui') { @{Launcher = 'gamepad'} } else { @{} }
         & "$PSScriptRoot\install.ps1" -Plugin $name @to @launcher 6>$null
         $ids = Get-ChildItem "$built\$name\*.json" -Recurse | ForEach-Object { Get-Content $_ -Raw | ConvertFrom-Json } | Where-Object id
-        $said = 'check-pacing', 'check-media' | ForEach-Object { & .\moonlight-7.exe plugins $_ 2>&1 } | Out-String
+        $said = 'check-pacing', 'check-media' | ForEach-Object { & .\tsuki.exe plugins $_ 2>&1 } | Out-String
         foreach ($id in $ids | Where-Object contract -ne 'launcher-ui/1') {
             # A client-protocol plugin has no DLL to load. Tsuki lists it if it accepts the file.
-            $from = if ($id.contract -eq 'client-protocol/1') { & .\moonlight-7.exe plugins list 2>&1 | Out-String } else { $said }
+            $from = if ($id.contract -eq 'client-protocol/1') { & .\tsuki.exe plugins list 2>&1 | Out-String } else { $said }
             $ok = $from -match "(?m)^(\[pacing\] loaded )?$([regex]::Escape($id.id))\s"
             Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) $($id.id)"
             if (!$ok) { $failed += $id.id }
@@ -40,7 +42,7 @@ try {
         if ($ids.contract -eq 'launcher-ui/1') {
             $saved = $env:QT_QPA_PLATFORM, $env:QT_QUICK_BACKEND, $env:QT_FORCE_STDERR_LOGGING
             $env:QT_QPA_PLATFORM, $env:QT_QUICK_BACKEND, $env:QT_FORCE_STDERR_LOGGING = 'offscreen', 'software', '1'
-            $said = & .\UI\Moonlight7.exe --smoke-test 2>&1 | Out-String
+            $said = & .\UI\Tsuki.exe --smoke-test-native 2>&1 | Out-String
             $ok = !$LASTEXITCODE -and $said -match "loaded $([regex]::Escape($ids.id)) "
             $env:QT_QPA_PLATFORM, $env:QT_QUICK_BACKEND, $env:QT_FORCE_STDERR_LOGGING = $saved
             Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) $($ids.id)"
@@ -54,6 +56,11 @@ try {
             if ($LASTEXITCODE) { $failed += "$name worker" }
         }
         & "$PSScriptRoot\install.ps1" -Plugin $name @to -Remove 6>$null
+        if ($name -eq 'timestamp-pacing') {
+            $ok = (& .\tsuki.exe plugins check-pacing 2>&1 | Out-String) -match '(?m)^(\[pacing\] loaded )?core\.vrr\s'
+            Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) Tsuki's pacing is back after removing it"
+            if (!$ok) { $failed += "Tsuki's pacing" }
+        }
     }
     $same = !(Compare-Object @($before) @(Get-Listing))
     Write-Host "$(if ($same) { 'ok    ' } else { 'FAILED' }) removing the plugins leaves Tsuki as it was"
@@ -76,11 +83,11 @@ try {
     if ($Play) {
         & "$PSScriptRoot\install.ps1" @to 6>$null
         $log = "$Build\play.log"
-        & .\moonlight-7.exe demo-video --presentation=borderless,1,1 --vrr=0,1000,9950,120,500,1 --stats *> $log
-        $ok = !$LASTEXITCODE
+        & .\tsuki.exe demo-video --presentation=borderless,1,1 --vrr=0,8ms,9950,120,500,1 --stats *> $log
+        $ok = !$LASTEXITCODE -and ($plugins -notcontains 'timestamp-pacing' -or (Get-Content $log -Raw) -match 'loaded core\.vrr\.xanderfrangos\.timestamp')
         Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) demo clip, see $log"
         if (!$ok) { $failed += 'demo clip' }
     }
-} finally { Pop-Location; & "$PSScriptRoot\install.ps1" @to 6>$null }
+} finally { $env:M7_CORE_SANDBOX = $sandbox; Pop-Location; & "$PSScriptRoot\install.ps1" @to 6>$null }
 if ($failed) { Write-Host "`nFAILED: $($failed -join ', ')"; exit 1 }
 Write-Host "`nEverything passed."
