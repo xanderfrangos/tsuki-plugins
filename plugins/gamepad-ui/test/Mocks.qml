@@ -50,6 +50,7 @@ Item {
         signal stageChanged(string stage)
         signal availability(string ep, string state, string identity)
         signal pairingPin(string pin)
+        signal pairingQr(string modules, int side)
         signal done(bool ok)
         signal message(string text)
         signal exported(bool ok, string result)
@@ -74,7 +75,7 @@ Item {
         function selectApp(id) {}
         function videoProfile(ep) { return profiles[ep] || profiles[""] || ({}); }
         function saveVideo(ep, values) { profiles[ep] = values; log("save " + ep); }
-        function vrr(ep) { return vrrSaved[ep] || vrrSaved[""] || "0,1000,9950,120,500,1"; }
+        function vrr(ep) { return vrrSaved[ep] || vrrSaved[""] || "0,8ms,9950,120,500,1"; }
         function saveVrr(ep, value) { vrrSaved[ep] = value; }
         function preference(ep, name) { return (flags[ep + name] ?? flags[name]) === true; }
         function savePreference(ep, name, value) { flags[ep + name] = value; log("flag " + ep + " " + name + " " + value); }
@@ -89,6 +90,8 @@ Item {
         function disconnectLocal() { log("disconnect"); }
         function cancelPair() { log("cancel pair"); }
         function reducedMotion() { return false; }
+        function launchOptions() { return ({}); }
+        function setLaunchPreference(on) { return true; }
     }
     // Stands in for the native helper, with two controllers
     component Hands: QtObject {
@@ -133,6 +136,8 @@ Item {
         property string uiProviderId: ""
         property var refreshRates: [240]
         property bool testMode: false
+        property bool sandboxCorePlugins: false
+        readonly property bool activeCoreSandbox: false
         property string language: "en"
         property var languages: []
         property string displayMode: "windowed"

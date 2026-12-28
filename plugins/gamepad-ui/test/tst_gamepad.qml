@@ -370,7 +370,11 @@ TestCase {
         verify(rowKeys().includes("vrrBuffer"));
         compare(page.row.key, "vrr", "focus stays when rows come and go");
         row("vrrPreset"); pad("right");
-        compare(backend.vrr(""), Qt.platform.os === "linux" ? "1,4000,9995,120,500,1" : "1,4000,9995,300,500,1");
+        compare(backend.vrr(""), Qt.platform.os === "linux" ? "1,16ms,9995,120,500,1" : "1,16ms,9995,300,500,1");
+        row("vrrBuffer"); pad("left");
+        compare(backend.vrr("").split(",")[1], "15ms");
+        compare(page.row.text, "15 ms");
+        compare(page.rows.find(row => row.key === "vrrPreset").value, "custom");
         row("grayscale"); pad("south");
         verify(backend.preference(studio, "grayscale") || backend.calls.includes("flag  grayscale true"));
         keyClick(Qt.Key_PageDown);
@@ -899,6 +903,8 @@ TestCase {
         return [
             {tag: "nothing saved", profile: {}},
             {tag: "HDR HEVC with VRR", vrr: "1,1000,9950,120,500,1", profile: {codec: "hevc10", hdr: true, width: 3840, height: 2160, fps: 232, fpsPreset: "maximum", display: "borderless", stats: true}},
+            {tag: "VRR with a chosen buffer", vrr: "1,12ms,9900,60,500,0", profile: {codec: "hevc"}},
+            {tag: "VRR with a buffer in frames", vrr: "1,750,9950,120,500,1", profile: {codec: "hevc"}},
             {tag: "PyroWave", vrr: "0,500,9900,60,500,0", profile: {codec: "pyrowave10-444", hdr: true, pace: 800, kbps: 250000, width: 2560, height: 1440, fps: 120, fpsPreset: "fixed", vsync: false, pacing: true}},
             {tag: "low latency and audio", profile: {codec: "av1", ultraLowLatency: true, channels: 8, muteHost: false, muteInactive: true, optimize: false, decoder: "hardware", tracing: true, input}},
             {tag: "H.264", profile: {codec: "h264"}},

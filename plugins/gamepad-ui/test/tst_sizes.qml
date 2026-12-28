@@ -100,7 +100,7 @@ TestCase {
         Gamepad.Theme.still = true;
         for (const ep in backend.pcs) backend.availability(ep, ep === "192.0.2.12" ? "unavailable" : ep === "192.0.2.13" ? "candidate" : "paired", "abcd");
         backend.profiles = {"": {codec: "pyrowave", fps: 120, fpsPreset: "fixed"}, "192.0.2.10": {codec: "hevc", vsync: false}};
-        backend.vrrSaved = {"": "1,1000,9950,120,500,1"};
+        backend.vrrSaved = {"": "1,8ms,9950,120,500,1"};
         win.catalog = Array.from({length: 14}, (_, i) => ({appid: String(i + 1), name: "Night Signal " + i, running: i === 3, hidden: false, boxart: ""}));
         win.rebuild("1"); win.hostName = "Studio PC";
         const all = [];

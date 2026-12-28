@@ -64,7 +64,7 @@ struct StreamArgs {
       const std::string mode = value("--presentation="), pad = value("--pad="), adaptive = value("--vrr="), rate = value("--bitrate="), profile = value("--profile=");
       const size_t comma = mode.find(',');
       if (comma != std::string::npos) vsync = mode[comma + 1] != '0';
-      if (!adaptive.empty()) { vrr = adaptive[0] == '1'; if (vrr) std::sscanf(adaptive.c_str(), "1,%*d,%*d,%d,%d", &vrrHistory, &vrrTolerance); }
+      if (!adaptive.empty()) { vrr = adaptive[0] == '1'; if (vrr) std::sscanf(adaptive.c_str(), "1,%*[^,],%*d,%d,%d", &vrrHistory, &vrrTolerance); }
       if (pad.size() == 7) { swapFaces = pad[0] == '1'; background = pad[4] == '1'; padMouse = pad[6] == '1'; }
       if (!profile.empty()) vulkan = profile.compare(0, 8, "pyrowave") == 0 || profile.find("10") != std::string::npos || profile.find("-444") != std::string::npos;
       if (!rate.empty()) bitrate = std::atoi(rate.c_str());

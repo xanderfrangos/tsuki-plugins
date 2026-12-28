@@ -102,10 +102,11 @@ QtObject {
         ];
     }
     function display() {
-        const f = now, adaptive = f.vrr || (f.vsync && f.ultraLowLatency), presets = {low: [500, 9900, linux ? 120 : 60, 500], balanced: [1000, 9950, 120, 500], smooth: [4000, 9995, linux ? 120 : 300, 500]}; // as in Tsuki
+        const f = now, adaptive = f.vrr || (f.vsync && f.ultraLowLatency), presets = {low: ["4ms", 9900, linux ? 120 : 60, 500], balanced: ["8ms", 9950, 120, 500], smooth: ["16ms", 9995, linux ? 120 : 300, 500]}; // as in Tsuki
         const keys = ["vrrBuffer", "vrrTarget", "vrrHistory", "vrrTolerance"], named = s => Object.keys(presets).find(name => keys.every((key, i) => s[key] === presets[name][i])) || "custom";
         const names = [["low", qsTr("Low Latency")], ["balanced", qsTr("Balanced")], ["smooth", qsTr("Smooth")]], again = qsTr("Applies to the next stream.");
         const fixed = (v, digits) => Number(v).toLocaleString(Qt.locale(), "f", digits);
+        const buffer = v => typeof v === "string" ? qsTr("%1 ms").arg(parseInt(v)) : qsTr("%1 frames").arg(fixed(v / 1000, 2)); // older settings have frames
         const rows = [
             pick("display", qsTr("Display mode"), qsTr("Full screen usually performs best. Borderless works better with overlays and Alt+Tab."), [["fullscreen", qsTr("Full screen")], ["borderless", qsTr("Borderless window")], ["windowed", qsTr("Window")]],
                 {off: adaptive ? f.vrr ? qsTr("Borderless with VRR") : qsTr("Borderless with Ultra Low Latency") : ""}),
@@ -118,7 +119,9 @@ QtObject {
             {key: "vrrPreset", kind: "pick", keys: keys, label: qsTr("VRR timing"), help: qsTr("Fills in the four values below. Smooth adds delay for steadier frames."), list: names, value: named(f),
                 text: names.find(n => n[0] === named(f))?.[1] || qsTr("Custom"), say: s => names.find(n => n[0] === named(s))?.[1] || qsTr("Custom"),
                 set: v => { const to = {}; keys.forEach((key, i) => to[key] = presets[v][i]); change(to); }},
-            number("vrrBuffer", qsTr("Largest buffer"), qsTr("How many frames may wait to even out their timing."), 250, linux ? 6000 : 4000, 250, v => qsTr("%1 frames").arg(fixed(v / 1000, 2)), {unit: 1000, title: qsTr("Largest buffer in frames")}),
+            number("vrrBuffer", qsTr("Largest buffer"), qsTr("How long frames may wait to even out their timing."), 1, 50, 1, buffer, {
+                value: typeof f.vrrBuffer === "string" ? parseInt(f.vrrBuffer) : Math.max(1, Math.min(50, Math.round(f.vrrBuffer / info.fps))), // as Tsuki turns frames into ms
+                set: v => change({vrrBuffer: v + "ms"}), title: qsTr("Largest buffer in milliseconds")}),
             number("vrrTarget", qsTr("Timing target"), qsTr("How smooth the timing should be. The buffer grows until this is reached."), 9000, 9999, 50, v => fixed(v / 100, 2) + "%", {unit: 100, title: qsTr("Timing target in percent")}),
             number("vrrHistory", qsTr("History"), qsTr("How much recent timing counts."), 10, 300, 10, v => qsTr("%1 seconds").arg(v), {title: qsTr("History in seconds")}),
             number("vrrTolerance", qsTr("Tolerance"), qsTr("How far off a frame may be before it counts as uneven."), 250, 2000, 250, v => fixed(v / 1000, 2) + " ms", {unit: 1000, title: qsTr("Tolerance in milliseconds")}),

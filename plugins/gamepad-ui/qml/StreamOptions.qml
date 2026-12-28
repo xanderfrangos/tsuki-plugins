@@ -27,7 +27,7 @@ Item {
         codec: options.requested; hdr: options.canHdr && options.hdr
     }
     Tsuki.PresentationSettings { id: show; vrr: vrr.active }
-    Tsuki.VrrVideoSettings { id: vrr }
+    Tsuki.VrrVideoSettings { id: vrr; streamFps: mode.fps }
     Tsuki.InputSettings { id: input }
 
     function restore(p, timing, grayscale, overlay) {
@@ -71,7 +71,8 @@ Item {
         const size = f.size.split("x").map(Number), speed = f.rate.split(" ");
         restore(Object.assign({}, f, {width: size[0], height: size[1], fpsPreset: speed[0], fps: Number(speed[1]) || 60,
             codec: f.codec ? f.codec + (f.fullColor ? "-444" : "") : "", input: f}),
-            [f.vrr, f.vrrBuffer, f.vrrTarget, f.vrrHistory, f.vrrTolerance, f.vrrSmooth].map(Number).join(","), f.grayscale, f.overlay);
+            // The buffer is text, such as "8ms", or a number of frames times 1000 in older settings
+            [f.vrr, f.vrrBuffer, f.vrrTarget, f.vrrHistory, f.vrrTolerance, f.vrrSmooth].map(v => typeof v === "string" ? v : Number(v)).join(","), f.grayscale, f.overlay);
     }
 
     // What is saved for a PC, or with "" for PCs without saved settings

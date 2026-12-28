@@ -308,8 +308,8 @@ int main() {
     check(j["a"].members.size() == 5 && j["a"].members[4].second.text == "x\"\\\xc3\xa9\xf0\x9f\x98\x80" && Json::parse(Json::quote("a\"\n\\")).text == "a\"\n\\" && !Json::parse("{\"a\":1") && !Json::parse("[1,]x"), "reads JSON");
     StreamArgs a; a.take({"stream", "h:1", "9", "--pad=1,0,1,0", "--presentation=borderless,0,0", "--vrr=1,2", "--bitrate=5000", "--stats"});
     check(a.address == "h:1" && a.app == "9" && a.swapFaces && a.background && !a.padMouse && !a.vsync && a.vrr && a.bitrate == 5000 && a.stats && !a.vrrHistory, "reads the command line");
-    StreamArgs on, off; on.take({"--vrr=1,1000,9950,120,500,1"}); off.take({"--vrr=0,1000,9950,120,500,1"});
-    check(on.vrrHistory == 120 && on.vrrTolerance == 500 && !off.vrr && !off.vrrHistory && !off.vrrTolerance, "reads the VRR settings");
+    StreamArgs on, off, ms; ms.take({"--vrr=1,8ms,9950,60,750,1"}); on.take({"--vrr=1,1000,9950,120,500,1"}); off.take({"--vrr=0,1000,9950,120,500,1"});
+    check(on.vrrHistory == 120 && on.vrrTolerance == 500 && !off.vrr && !off.vrrHistory && !off.vrrTolerance && ms.vrr && ms.vrrHistory == 60 && ms.vrrTolerance == 750, "reads the VRR settings");
   }
   return finish("menu pages");
 }
