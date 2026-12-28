@@ -14,7 +14,7 @@
 
 #ifdef _WIN32
 using FilePath = std::wstring;
-inline std::wstring programFolder() { // where moonlight-7.exe is, with a slash
+inline std::wstring programFolder() { // where tsuki.exe is, with a slash
   wchar_t path[1024];
   const DWORD n = GetModuleFileNameW(nullptr, path, 1024);
   std::wstring s(path, n < 1024 ? n : 0);
@@ -41,7 +41,7 @@ inline bool gamepadLauncher() {
 }
 #else
 using FilePath = std::string;
-inline std::string programFolder() { // where moonlight-7 is, with a slash
+inline std::string programFolder() { // where tsuki is, with a slash
   char path[4096];
   const ssize_t n = readlink("/proc/self/exe", path, sizeof path);
   const std::string s(path, n > 0 ? size_t(n) : 0);

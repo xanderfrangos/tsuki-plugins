@@ -26,7 +26,7 @@ static void start(Stream stream, int sw, int sh, int ow, int oh, const M7Setting
   window = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, L"m7-draw-test", L"scaler test", WS_POPUP | WS_VISIBLE, -20000, -20000, ow, oh, NULL, NULL, NULL, NULL);
   assert(window);
   const uint8_t layout[6] = {130, 1, 2, 3, 0, 0};
-  view = ml_dxgi_open(NULL, s.fmt, 0, NULL, NULL, sw, sh, 60, 0, 0, 0, layout, NULL, 0);
+  view = ml_dxgi_open(NULL, s.fmt, 0, NULL, NULL, 0, sw, sh, 60, 0, 0, 0, layout, NULL, 0, NULL, fixed_mode);
   assert(view && view->ten == s.ten && view->full == s.full);
   M7DrawOpenV1 o = {.base = {.size = sizeof(o), .settings = settings, .width = sw, .height = sh, .format = s.fmt}, .device = ml_dxgi_device(view), .backend = M7_DRAW_D3D11};
   M7OpenV1 fo = o.base;

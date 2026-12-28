@@ -83,9 +83,9 @@ inline std::string runProgram(const std::wstring &program, const std::vector<std
 
 inline FilePath tsukiProgram() {
 #ifdef _WIN32
-  return programFolder() + L"moonlight-7.exe";
+  return programFolder() + L"tsuki.exe";
 #else
-  return programFolder() + "moonlight-7";
+  return programFolder() + "tsuki";
 #endif
 }
 

@@ -1,5 +1,5 @@
 #pragma once
-// Reads the JSON that moonlight-7.exe and our Gamepad UI write. Small and strict
+// Reads the JSON that tsuki.exe and our Gamepad UI write. Small and strict
 // enough for that, not a general parser.
 #ifdef _WIN32
 #include <windows.h>

@@ -1,4 +1,4 @@
-// Stands in for moonlight-7.exe: writes down what it was asked, and answers.
+// Stands in for tsuki.exe: writes down what it was asked, and answers.
 #include <cstdio>
 #include <cstring>
 #include <string>

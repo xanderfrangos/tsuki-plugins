@@ -16,12 +16,12 @@ inline std::wstring sharedFolder(const std::wstring &tsuki) { // both with a sla
   if (GetFileAttributesW((tsuki + L"portable.dat").c_str()) != INVALID_FILE_ATTRIBUTES) return tsuki + L"data\\xanderfrangos\\";
   wchar_t path[1024];
   const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", path, 1024);
-  return n && n < 1024 ? std::wstring(path, n) + L"\\moonlight-7\\xanderfrangos\\" : L"";
+  return n && n < 1024 ? std::wstring(path, n) + L"\\tsuki\\xanderfrangos\\" : L"";
 }
 #else
 inline std::string sharedFolder() { // with a slash at the end
   const char *data = std::getenv("XDG_DATA_HOME"), *home = std::getenv("HOME");
   const std::string base = data && *data == '/' ? data : home && *home == '/' ? std::string(home) + "/.local/share" : "";
-  return base.empty() ? base : base + "/moonlight-7/xanderfrangos/";
+  return base.empty() ? base : base + "/tsuki/xanderfrangos/";
 }
 #endif

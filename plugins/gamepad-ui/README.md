@@ -53,7 +53,7 @@ cmake --build build --target gamepad-ui gamepad-helper            # Windows
 cmake --build build --target gamepad-ui xanderfrangos-gamepad     # Linux
 ```
 
-`build/out/gamepad-ui` then has these files. Close Tsuki, keep a copy of Tsuki's `launcher-ui.json`, and copy them into the folder with `moonlight-7`:
+`build/out/gamepad-ui` then has these files. Close Tsuki, keep a copy of Tsuki's `launcher-ui.json`, and copy them into the folder with `tsuki`:
 
 | | Windows | Linux |
 |---|---|---|

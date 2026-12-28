@@ -93,7 +93,7 @@ int main(int argc, char **argv) {
     call("setEnabled", Q_ARG(QString, of(0, "id").toString()), Q_ARG(bool, false));
     check(names() == "DualSense off 0, Xbox pad 1, Pro Controller 2", "off, and the others move up");
     check(!of(0, "canMoveUp").toBool() && of(0, "canMoveDown").toBool() && !of(2, "canMoveDown").toBool(), "the ends can't move further");
-    QFile saved(home.path() + "/moonlight-7/xanderfrangos/controllers.json");
+    QFile saved(home.path() + "/tsuki/xanderfrangos/controllers.json");
     check(saved.open(QIODevice::ReadOnly) && saved.readAll().contains("054c:0ce6"), "keeps it for the stream");
     call("identify", Q_ARG(QString, of(1, "id").toString())); run(450);
     check(Virtual::rumbles == 2, "identify rumbles twice");
@@ -124,7 +124,7 @@ int main(int argc, char **argv) {
   call("announce", Q_ARG(QVariantMap, (QVariantMap{{"app", "7"}, {"name", "Tüte \"x\""}})));
   const QByteArray note = qgetenv("TSUKI_GAMEPAD_UI_STREAM");
   check(note.contains("\"app\":\"7\"") && note.contains("answer.json"), "tells the menu about the stream");
-  { QFile f(home.path() + "/moonlight-7/xanderfrangos/answer.json"); check(f.open(QIODevice::WriteOnly) && f.write("{\"bitrate\":60000}") > 0, "the menu answers"); }
+  { QFile f(home.path() + "/tsuki/xanderfrangos/answer.json"); check(f.open(QIODevice::WriteOnly) && f.write("{\"bitrate\":60000}") > 0, "the menu answers"); }
   call("answer", Q_RETURN_ARG(QVariantMap, back)); check(back["bitrate"].toInt() == 60000, "and it is read");
   call("answer", Q_RETURN_ARG(QVariantMap, back)); check(back.isEmpty() && qgetenv("TSUKI_GAMEPAD_UI_STREAM").isEmpty(), "once");
   // The blur

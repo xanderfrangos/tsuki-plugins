@@ -17,7 +17,7 @@
 
 static std::filesystem::path home; // instead of the real settings
 static void page(const std::string &saved) {
-  const auto folder = home / "moonlight-7" / "xanderfrangos";
+  const auto folder = home / "tsuki" / "xanderfrangos";
   std::filesystem::create_directories(folder);
   std::ofstream(folder / "controllers.json", std::ios::binary) << saved;
 }

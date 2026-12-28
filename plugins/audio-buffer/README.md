@@ -35,7 +35,7 @@ cmake -S . -B build
 cmake --build build --target core.audio-output.xanderfrangos.buffer
 ```
 
-`build/out/audio-buffer/core-plugins` then has the library, `core.audio-output.xanderfrangos.buffer.dll` or `.so`, and its JSON file. Close Tsuki and copy them into the `core-plugins` folder next to `moonlight-7`:
+`build/out/audio-buffer/core-plugins` then has the library, `core.audio-output.xanderfrangos.buffer.dll` or `.so`, and its JSON file. Close Tsuki and copy them into the `core-plugins` folder next to `tsuki`:
 
 ```powershell
 Copy-Item build\out\audio-buffer\* C:\Tsuki -Recurse -Force     # Windows

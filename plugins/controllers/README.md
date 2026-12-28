@@ -54,7 +54,7 @@ cmake -S . -B build
 cmake --build build --target core.controller-source.xanderfrangos.pads
 ```
 
-`build/out/controllers/core-plugins` then has the library, `core.controller-source.xanderfrangos.pads.dll` or `.so`, and three JSON files. Close Tsuki and copy them into the `core-plugins` folder next to `moonlight-7`:
+`build/out/controllers/core-plugins` then has the library, `core.controller-source.xanderfrangos.pads.dll` or `.so`, and three JSON files. Close Tsuki and copy them into the `core-plugins` folder next to `tsuki`:
 
 ```powershell
 Copy-Item build\out\controllers\* C:\Tsuki -Recurse -Force     # Windows

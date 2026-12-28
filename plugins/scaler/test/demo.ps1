@@ -11,8 +11,8 @@ $runs = if ($Clip -eq '4k') {
 } else {
     [ordered]@{ tsuki = '{"enabled":false}'; fsr1 = '{"upscaler":"FSR1"}'; mako = '{"upscaler":"MAKO"}'; ls1 = '{"upscaler":"LS1"}' }
 }
-$options = if ($Clip -eq '4k') { '--presentation=borderless,1,1', '--vrr=0,1000,9950,120,500,1', '--stats' }
-           else { '--pacing-sweep', '--presentation=borderless,1,1', '--vrr=1,1000,9950,120,500,1', '--stats' }
+$options = if ($Clip -eq '4k') { '--presentation=borderless,1,1', '--vrr=0,8ms,9950,120,500,1', '--stats' }
+           else { '--pacing-sweep', '--presentation=borderless,1,1', '--vrr=1,8ms,9950,120,500,1', '--stats' }
 try {
     foreach ($name in $runs.Keys) {
         if ($Only -and $name -notin $Only) { continue }

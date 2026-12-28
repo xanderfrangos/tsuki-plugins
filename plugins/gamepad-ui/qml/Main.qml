@@ -185,7 +185,7 @@ Window {
         else sheet.show({title: qsTr("Calibrate for which PC?"), rows: ready.map(pc => ({label: pc.label, run: () => start(pc)}))});
     }
 
-    // Moonlight7.exe pair [PC], start PC GAME and quit PC. Without a PC, it is picked from the list.
+    // Tsuki.exe pair [PC], start PC GAME and quit PC. Without a PC, it is picked from the list.
     readonly property alias commands: cli
     QtObject {
         id: cli

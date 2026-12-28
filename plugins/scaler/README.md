@@ -53,7 +53,7 @@ cmake -S . -B build
 cmake --build build --target core.video-draw.xanderfrangos.scaler
 ```
 
-`build/out/scaler/core-plugins` then has the library, `core.video-draw.xanderfrangos.scaler.dll` or `.so`, and two JSON files. Close Tsuki and copy them into the `core-plugins` folder next to `moonlight-7`:
+`build/out/scaler/core-plugins` then has the library, `core.video-draw.xanderfrangos.scaler.dll` or `.so`, and two JSON files. Close Tsuki and copy them into the `core-plugins` folder next to `tsuki`:
 
 ```powershell
 Copy-Item build\out\scaler\* C:\Tsuki -Recurse -Force     # Windows

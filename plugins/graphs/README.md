@@ -42,7 +42,7 @@ cmake -S . -B build
 cmake --build build --target core.video-draw.xanderfrangos.graphs
 ```
 
-`build/out/graphs/core-plugins` then has the library, `core.video-draw.xanderfrangos.graphs.dll` or `.so`, and five JSON files. Close Tsuki and copy them into the `core-plugins` folder next to `moonlight-7`:
+`build/out/graphs/core-plugins` then has the library, `core.video-draw.xanderfrangos.graphs.dll` or `.so`, and five JSON files. Close Tsuki and copy them into the `core-plugins` folder next to `tsuki`:
 
 ```powershell
 Copy-Item build\out\graphs\* C:\Tsuki -Recurse -Force     # Windows
