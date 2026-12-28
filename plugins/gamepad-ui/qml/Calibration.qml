@@ -5,6 +5,7 @@ import QtQuick
 FocusScope {
     id: page
     property var bridge: null
+    property string message: bridge?.message || ""
     property string endpoint
     property string identity
     property string name
@@ -120,7 +121,7 @@ FocusScope {
                 width: parent.width; wrapMode: Text.Wrap; font.pixelSize: 22
                 text: b?.rate ? qsTr("The network passed %1 Mbps, with %2 of %3 packets arriving. %4 Mbps can be used, and this quality needs %5 Mbps.").arg(b.rate / 1000).arg(b.received).arg(b.expected).arg(b.usable / 1000).arg(b.target / 1000) : ""
             }
-            Label { width: parent.width; visible: !!text; wrapMode: Text.Wrap; font.pixelSize: 22; color: Theme.attention; text: page.bridge?.stopping ? qsTr("Stopping...") : page.bridge?.message || "" }
+            Label { width: parent.width; visible: !!text; wrapMode: Text.Wrap; font.pixelSize: 22; color: Theme.attention; text: page.bridge?.stopping ? qsTr("Stopping...") : page.message }
             Row {
                 spacing: 16
                 Repeater {

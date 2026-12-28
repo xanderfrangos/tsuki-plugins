@@ -25,6 +25,11 @@ Window {
     readonly property bool hasControllersPage: !!helper && (store.runs(pads) || store.replaced("core.sdl-gamepad"))
     property string task: "" // what the backend is working on
     property string note: ""
+    // Steam adds a 32-bit and a 64-bit overlay to every program. Linux reports the one that doesn't fit, which isn't an error.
+    function withoutOverlay(text, otherwise) {
+        const rest = text.replace(/^ERROR: ld\.so: object .*gameoverlayrenderer\.so.* from LD_PRELOAD cannot be preloaded.*: ignored\.\s*/gm, "");
+        return rest || (text ? otherwise : "");
+    }
     property bool playing: false // the stream has the screen, and this window is hidden
     property int shownAs: Window.Windowed
     property bool leaving: false
@@ -456,8 +461,8 @@ Window {
             sheet.big = pin;
             sheet.text = qsTr("Enter this PIN on the PC. In Sunshine and Apollo, it goes on the PIN page.");
         }
-        function onMessage(text) { app.note = text; }
-        function onExported(ok, result) { app.note = ok ? qsTr("Saved to %1").arg(result) : result; }
+        function onMessage(text) { const told = app.withoutOverlay(text, ""); if (told) app.note = told; }
+        function onExported(ok, result) { app.note = ok ? qsTr("Saved to %1").arg(result) : app.withoutOverlay(result, qsTr("Could not export this.")); }
         function onStageChanged(stage) { if (app.task === "stream" && !starting.stopping) starting.stage = stage; }
         function onLaunchWarning(code) {
             if (code.split(" ")[0] === "vrr") app.noVrr = true;
@@ -762,6 +767,7 @@ Window {
             id: calibration
             objectName: "calibration"
             bridge: backend.calibration
+            message: app.withoutOverlay(bridge.message, qsTr("The test didn't work. Please test the network again."))
             onClosed: Qt.callLater(app.focusPage)
             onSaved: ep => { app.reread(); if (app.route === "settings") settingRows.refresh(); app.note = qsTr("Saved for %1.").arg(app.pcName(ep)); }
         }

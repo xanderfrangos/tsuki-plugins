@@ -169,6 +169,28 @@ TestCase {
         backend.done(false);
         compare(win.note, "The PC went away", "an error stays on screen while the list refreshes");
     }
+    function test_steam_overlay_message() {
+        const overlay = "ERROR: ld.so: object '/home/deck/.local/share/Steam/steamrt32/gameoverlayrenderer.so' from LD_PRELOAD cannot be preloaded (wrong ELF class: ELFCLASS32): ignored.";
+        open();
+        win.note = "";
+        backend.message(overlay);
+        compare(win.note, "", "Steam's overlay is not an error");
+        backend.message("The PC went away");
+        backend.message(overlay);
+        compare(win.note, "The PC went away", "a real error stays");
+        backend.exported(false, overlay + "\n" + overlay + "\nThe disk is full");
+        compare(win.note, "The disk is full");
+        backend.exported(false, overlay);
+        verify(win.note.includes("Could not export"));
+        backend.calibration.message = overlay + "\nNo decoder";
+        compare(item("calibration").message, "No decoder");
+        backend.calibration.message = overlay;
+        verify(item("calibration").message.includes("didn't work"));
+        backend.calibration.message = "";
+        compare(item("calibration").message, "");
+        backend.message("ERROR: ld.so: object 'other.so' from LD_PRELOAD cannot be preloaded: ignored.");
+        verify(win.note.includes("other.so"), "only the overlay is left out");
+    }
     function test_another_game_is_running() {
         open(3);
         pad("south");
