@@ -1,7 +1,7 @@
 {
   "contract": "video-draw/1",
   "id": "core.video-draw.xanderfrangos.graphs",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "name": "Performance Graphs (xanderfrangos)",
   "settings": [
     {"key": "enabled", "kind": "boolean", "label": "Performance graphs", "default": true, "help": "They show and hide together with Tsuki's stats: Ctrl+Alt+Shift+S, Select+L1+R1+X, or the in-stream menu."},

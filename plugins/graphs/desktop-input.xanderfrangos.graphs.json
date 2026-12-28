@@ -1,7 +1,7 @@
 {
   "contract": "desktop-input/1",
   "id": "core.desktop-input.xanderfrangos.graphs",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "name": "Performance Graphs: stats switch (xanderfrangos)",
   "library": "core.video-draw.xanderfrangos.graphs",
   "claims": []
