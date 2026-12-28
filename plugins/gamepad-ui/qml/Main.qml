@@ -736,6 +736,7 @@ Window {
             Label {
                 x: scene.side; width: hints.x - x - 32; anchors.verticalCenter: parent.verticalCenter
                 text: app.note; font.pixelSize: 21; color: Theme.attention; wrapMode: Text.Wrap; maximumLineCount: 3
+                lineHeightMode: Text.FixedHeight; lineHeight: 25 // so that three lines fit with any font
             }
             Row {
                 id: hints
