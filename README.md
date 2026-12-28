@@ -35,27 +35,67 @@ Tsuki's guides explain how these work: [core plugins](https://github.com/Nonary/
 
 ## Install
 
-Download the plugins you want from [Releases](https://github.com/xanderfrangos/tsuki-plugins/releases) and unpack them into one folder. For manual install instructions, check the `README.md` for each individual plugin. 
+1. Download the plugins you want from [Releases](https://github.com/xanderfrangos/tsuki-plugins/releases). Each plugin is a separate download: `-windows.zip` for Windows, `-linux.tar.gz` for Linux.
+2. Unpack them all into one new folder, anywhere **outside** your Tsuki folder. If you are asked about files with the same name, replace them.
+3. Close Tsuki, then follow the steps for your system below.
 
-**Windows,** with [PowerShell 7](https://aka.ms/powershell):
+Your Tsuki folder is the one with `moonlight-7.exe` in it, or `moonlight-7` on Linux. The examples use `C:\Tsuki` and `~/Tsuki`.
+
+### Windows, with the install script
+
+The script, `install.ps1`, is already in every ZIP, so there is nothing else to download. Leave it where you unpacked it, next to the `out` folder. It needs [PowerShell 7](https://aka.ms/powershell).
+
+Open a terminal in the folder you unpacked to, and run:
 
 ```powershell
-pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki                        # everything in the folder
-pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki scaler graphs          # only these
-pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki -Launcher gamepad      # start Tsuki with the Gamepad UI. "tsuki" switches back
-pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki -Remove                # take them out again
+pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki
 ```
 
-**Linux** (with `build/out` instead of `out` if you built them):
+This installs every plugin you unpacked there. You can also run it like this:
+
+```powershell
+pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki scaler graphs          # only install these
+pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki -Launcher gamepad      # install the Gamepad UI and start Tsuki with it
+pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki -Launcher tsuki        # start with Tsuki's launcher again
+pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki -Remove                # remove every plugin you unpacked there
+```
+
+The Gamepad UI only replaces Tsuki's launcher once you use `-Launcher gamepad`.
+
+### Windows, by hand
+
+The script is optional. For each plugin, open its folder inside `out`, such as `out\scaler`, and copy **what is in it** into your Tsuki folder. Let Windows merge the folders. The files should end up like this:
+
+```
+C:\Tsuki\moonlight-7.exe
+C:\Tsuki\core-plugins\core.video-draw.xanderfrangos.scaler.dll
+```
+
+**For the Gamepad UI,** first make a copy of Tsuki's `UI\core-plugins\launcher-ui.json` named `launcher-ui.json.tsuki`, in the same folder. Skip this if you already have that copy. Then copy what is in `out\gamepad-ui` and replace `launcher-ui.json`. Tsuki now starts with the Gamepad UI.
+
+**If Tsuki doesn't start after updating a plugin by hand,** the new version may have dropped a setting you had saved. Installing it with the script clears those.
+
+### Linux
+
+There is no script for Linux. In the folder you unpacked to, copy each plugin into your Tsuki folder:
 
 ```bash
-cp -R out/scaler/. ~/Tsuki/                                                    # the same for the others
-
-cp -n ~/Tsuki/core-plugins/launcher-ui.json ~/Tsuki/core-plugins/launcher-ui.json.tsuki
-cp -R out/gamepad-ui/. ~/Tsuki/                                                # Tsuki then starts with the Gamepad UI
+cp -R out/scaler/. ~/Tsuki/          # the same for the others, except gamepad-ui
 ```
 
-To leave the Gamepad UI, rename `core-plugins/launcher-ui.json.tsuki` back to `launcher-ui.json`. To remove the plugins, do that first, then delete the files with `xanderfrangos` in the name from `core-plugins`, and the `XanderFrangos` folder.
+**For the Gamepad UI,** keep a copy of Tsuki's launcher file first. Tsuki then starts with the Gamepad UI:
+
+```bash
+cp -n ~/Tsuki/core-plugins/launcher-ui.json ~/Tsuki/core-plugins/launcher-ui.json.tsuki
+cp -R out/gamepad-ui/. ~/Tsuki/
+```
+
+### Remove by hand
+
+1. Close Tsuki.
+2. If Tsuki starts with the Gamepad UI, delete `launcher-ui.json` and rename `launcher-ui.json.tsuki` to `launcher-ui.json`. They are in `UI\core-plugins` on Windows and `core-plugins` on Linux. This brings back Tsuki's launcher.
+3. Delete the files with `xanderfrangos` in the name from `core-plugins`, and on Windows also from `UI\core-plugins`.
+4. Delete the `XanderFrangos` folder, if there is one. It is in `UI\qml` on Windows and in the Tsuki folder on Linux.
 
 ## Build
 
@@ -67,7 +107,9 @@ cmake --build build -j
 ctest --test-dir build -j4
 ```
 
-The plugins end up in `build/out`. What you need for this:
+The plugins end up in `build/out`. To install them, follow the steps [above](#install) from the repository's folder. The script finds `build/out` by itself. By hand, use `build/out` instead of `out`.
+
+What you need to build them:
 
 **On Windows,** use the UCRT64 terminal of [MSYS2](https://www.msys2.org) with these packages:
 
