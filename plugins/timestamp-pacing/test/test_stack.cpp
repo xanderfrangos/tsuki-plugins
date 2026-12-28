@@ -1,10 +1,11 @@
-// The finished Linux plugin in Tsuki's own plugin loader, in front of a stand-in for
-// core.vrr (fake_vrr.cpp).
+// The finished plugin in Tsuki's own plugin loader, with a stand-in for core.vrr
+// (fake_vrr.cpp) in the folder where the plugin looks for Tsuki's.
 //   timestamp-stack-test <plugin> <core.vrr>
 #include <cstring>
-#include <dlfcn.h>
+#include <string>
 #include "check.h"
 #include "fake_vrr.h"
+#include "look.h"
 #include "pacing_provider.h"
 #include "provider_settings.h"
 #include "timestamp_stats.h"
@@ -17,29 +18,47 @@ PacingStack *ml_pacing_load(const PacingLayer *, uint32_t, char *, size_t);
 void ml_pacing_free(PacingStack *);
 const M7PacingV1 *ml_pacing_table(const PacingStack *);
 uint32_t ml_pacing_off(const PacingStack *);
-uint32_t ml_pacing_planner(const PacingStack *);
+void *ml_pacing_lookup(void *, const char *);
 }
+#ifdef _WIN32
+static FilePath pathOf(const char *s) { return FilePath(s, s + std::strlen(s)); }
+static HMODULE open(const FilePath &file) { return LoadLibraryW(file.c_str()); }
+static void *find(HMODULE m, const char *name) { return m ? reinterpret_cast<void *>(GetProcAddress(m, name)) : nullptr; }
+static void close(HMODULE m) { FreeLibrary(m); }
+constexpr int VrrAndVsync = 0; // the modes it times: VRR without V-Sync on Windows
+#else
+#include <dlfcn.h>
+static FilePath pathOf(const char *s) { return s; }
+static void *open(const FilePath &file) { return dlopen(file.c_str(), RTLD_NOW | RTLD_NOLOAD); }
+static void *find(void *m, const char *name) { return m ? dlsym(m, name) : nullptr; }
+static void close(void *m) { dlclose(m); }
+constexpr int VrrAndVsync = 1;
 static const char *window = "x11";
 extern "C" __attribute__((visibility("default"))) const char *SDL_GetCurrentVideoDriver() { return window; } // which the plugin asks
+#endif
 
-struct Seen { bool ours, moved, stats; };
-static Seen play(char **files, const char *pacing) {
+struct Seen { bool moved, stats, text; };
+static Seen play(char **files, const char *pacing, int vsync = VrrAndVsync) {
   Seen seen{};
+  const FilePath plugin = pathOf(files[1]), vrr = pathOf(files[2]);
   const M7SettingV1 settings[] = {{"pacing", pacing}, {"smoothing", "Light"}, {nullptr, nullptr}};
-  const PacingLayer layers[] = {{"core.vrr.xanderfrangos.timestamp", "0.1.0", files[1], settings, 2, 1}, {"core.vrr", "1.9.7", files[2], nullptr, 0, 1}};
+  const PacingLayer layer = {"core.vrr.xanderfrangos.timestamp", "0.1.0", plugin.c_str(), settings, 0, 1};
   char error[256] = "";
-  PacingStack *stack = ml_pacing_load(layers, 2, error, sizeof error);
-  check(stack && !*error, "loads");
-  if (!stack) { std::printf("%s\n", error); return seen; }
-  void *mine = dlopen(files[1], RTLD_NOW | RTLD_NOLOAD), *theirs = dlopen(files[2], RTLD_NOW | RTLD_NOLOAD);
-  const auto stats = reinterpret_cast<TimestampStats *(*)()>(dlsym(mine, "tsuki_timestamp_stats_v2"));
-  FakeVrr &behind = *reinterpret_cast<FakeVrr *(*)()>(dlsym(theirs, "fake_vrr"))();
+  PacingStack *stack = ml_pacing_load(&layer, 1, error, sizeof error);
+  check(stack && !*error && !ml_pacing_off(stack), "loads");
+  if (!stack || *error) { std::printf("%s\n", error); return seen; }
+  const auto mine = open(plugin), theirs = open(vrr);
+  const auto stats = reinterpret_cast<TimestampStats *(*)()>(find(mine, "tsuki_timestamp_stats_v2"));
+  const auto fake = reinterpret_cast<FakeVrr *(*)()>(find(theirs, "fake_vrr"));
+  check(stats && fake, "loads Tsuki's own from its folder");
+  if (!stats || !fake) return seen;
+  FakeVrr &behind = *fake();
+  check(behind.configured == 1, "gives it a setting it wants");
   behind = {};
   const M7PacingV1 *table = ml_pacing_table(stack);
-  const int32_t vrr[6] = {1, 1000, 9950, 120, 500, 1};
-  Policy *p = table->open(60, 120, 1, 0, 1, 0, vrr);
-  check(p && behind.open == 1, "both open");
-  seen.ours = ml_pacing_planner(stack) == 0 && !ml_pacing_off(stack);
+  const int32_t options[6] = {1, 1000, 9950, 120, 500, 1};
+  Policy *p = table->open(60, 120, 1, 0, vsync, M7_FIXED_BUFFER_TIME, options);
+  check(p && behind.open == 1 && behind.fixed == M7_FIXED_BUFFER_TIME, "both open, with the same options");
   uint64_t now = 5000000;
   for (uint32_t i = 1; p && i <= 200; ++i) {
     now += 16667;
@@ -50,15 +69,26 @@ static Seen play(char **files, const char *pacing) {
     seen.moved |= at != now + 1000; // what the stand-in asks for
     table->prepared(p, now, now + 300);
     table->commit(p, i, now + 1000, 1, latched, at);
+    table->feedback(p, i, now, i, i, now);
+    table->displayed(p, i, now, now);
   }
   check(behind.planned == 200 && behind.prepared == 200 && behind.committed == 200, "Tsuki's own hears about every frame once");
-  check(table->points(p, now, nullptr, 0) == 7, "what ours leaves out goes there");
-  seen.stats = stats && stats()->count == 200;
+  check(behind.feedback == 200 && behind.displayed == 200, "and when it was shown");
+  check(table->points(p, now, nullptr, 0) == 7 && !behind.strangers, "what ours leaves out goes there");
+  char text[128] = "";
+  M7PolicyStats numbers{};
+  table->snapshot(p, now, &numbers, text, sizeof text);
+  seen.text = !std::strncmp(text, "Timestamp pacing:", 17);
+  seen.stats = stats()->count == 200;
   table->reset(p);
   check(behind.reset == 1, "is reset once");
   table->close(p);
   check(behind.open == 0 && !stats()->open, "both close");
-  dlclose(mine); dlclose(theirs);
+#ifndef _WIN32
+  const auto playout = reinterpret_cast<uint64_t (*)(uint64_t, uint64_t, uint64_t)>(ml_pacing_lookup(stack, "m7_vrr_playout_v1"));
+  check(playout && playout(1, 2, 3) == 123, "Tsuki finds its functions for Wayland");
+#endif
+  close(mine); close(theirs);
   ml_pacing_free(stack);
   return seen;
 }
@@ -66,11 +96,16 @@ static Seen play(char **files, const char *pacing) {
 int main(int argc, char **argv) {
   if (argc < 3) return 2;
   Seen s = play(argv, "true");
-  check(s.ours && s.moved && s.stats, "times the frames");
+  check(s.moved && s.stats && s.text, "times the frames");
   s = play(argv, "false");
-  check(s.ours && !s.moved && s.stats, "turned off, Tsuki's times count");
+  check(!s.moved && s.stats && !s.text, "turned off, Tsuki's times count");
+#ifdef _WIN32
+  s = play(argv, "true", 1);
+  check(!s.moved && !s.text, "leaves VRR with V-Sync to Tsuki");
+#else
   window = "wayland";
   s = play(argv, "true");
-  check(!s.ours && !s.moved, "steps aside under Wayland");
+  check(!s.moved && !s.stats && !s.text, "leaves Wayland to Tsuki");
+#endif
   return finish("Timestamp Pacing in Tsuki's loader");
 }

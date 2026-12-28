@@ -6,6 +6,8 @@ In Tsuki's demo clip on a 240 Hz screen with V-Sync, frames off the source's rhy
 
 ## Settings
 
+Tsuki only runs one pacing plugin. Pick this one under Settings → Plugins → Core, where Tsuki asks which to use. On Windows, `install.ps1` does that. Tsuki's sandbox for core plugins has to be off, see the [main README](../../README.md#tsukis-sandbox).
+
 | Setting | Default | |
 |---|---|---|
 | Use Timestamp Pacing | On | |
@@ -24,6 +26,7 @@ On Linux with VRR, Frame Pacing and Ultra Low Latency don't matter. In Wayland w
 
 ## Known gaps
 
+- While it is picked, the settings page of Tsuki's pacing isn't used. That one only has the thickness of the lines in Tsuki's timing graph, which stays at 2 pixels.
 - It helps most with VRR, where it adds about 5 ms of delay. At a fixed refresh rate the gain varies, and there is none when the frame rate is close to it.
 - It can't skip a late frame to catch up, because Tsuki shows every frame it is given.
 - It hasn't been tried in Steam's Game Mode on a real device.
@@ -32,7 +35,8 @@ On Linux with VRR, Frame Pacing and Ultra Low Latency don't matter. In Wayland w
 
 | File or folder | What it does |
 |---|---|
-| `plugin.cpp` | The plugin on Windows. It runs in front of Tsuki's `core.vrr` and only replaces the time each frame is shown |
+| `plugin.cpp` | The plugin on Windows. It passes everything on to Tsuki's `core.vrr` and only replaces the time each frame is shown |
+| `core_vrr.h` | Loads Tsuki's `core.vrr` from its folder, for both |
 | `linux.cpp`, `display_linux.h` | The same on Linux, and what it reads about the screen and Steam's settings there |
 | `pacer.h` | Picks the time for each frame, for both |
 | `settings.h` | Turns the plugin's settings into the fork's |
@@ -50,7 +54,7 @@ cmake -S . -B build
 cmake --build build --target core.vrr.xanderfrangos.timestamp
 ```
 
-`build/out/timestamp-pacing/core-plugins` then has the library, `core.vrr.xanderfrangos.timestamp.dll` or `.so`, and its JSON file. Close Tsuki and copy them into the `core-plugins` folder next to `moonlight-7`:
+`build/out/timestamp-pacing/core-plugins` then has the library, `core.vrr.xanderfrangos.timestamp.dll` or `.so`, and its JSON file. Close Tsuki and copy them into the `core-plugins` folder next to `tsuki`:
 
 ```powershell
 Copy-Item build\out\timestamp-pacing\* C:\Tsuki -Recurse -Force     # Windows
@@ -59,9 +63,9 @@ Copy-Item build\out\timestamp-pacing\* C:\Tsuki -Recurse -Force     # Windows
 cp -R build/out/timestamp-pacing/. ~/Tsuki/                       # Linux
 ```
 
-To remove it, delete the same files from `core-plugins`.
+To remove it, delete the same files from `core-plugins`. Tsuki then uses its pacing again.
 
 ## Test
 
-- `ctest --test-dir build -R timestamp` tests the rules. On Linux it also runs the plugin in Tsuki's plugin loader.
+- `ctest --test-dir build -R timestamp` tests the rules, and runs the plugin in Tsuki's plugin loader.
 - `test\demo.ps1` plays the demo clip with and without the plugin, in the copy of Tsuki that `test.ps1` makes. `test\compare.py` then compares the two.

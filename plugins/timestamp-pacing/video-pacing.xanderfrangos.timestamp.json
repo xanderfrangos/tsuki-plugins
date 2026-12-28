@@ -3,7 +3,7 @@
   "id": "core.vrr.xanderfrangos.timestamp",
   "version": "0.1.0",
   "name": "Timestamp Pacing (xanderfrangos)",
-  "supports": {"core.vrr": ">=1.9, <2"},
+  "claims": {"video-pacing": "exclusive"},
   "settings": [
     {"key": "pacing", "kind": "boolean", "label": "Use Timestamp Pacing", "default": true,
      "help": "Shows each frame at the time the host captured it. Works with V-Sync and Frame Pacing on and VRR off, or with VRR on and V-Sync off, where it takes the place of the VRR presets. Ultra Low Latency has to be off. In other modes Tsuki's own pacing is used."},

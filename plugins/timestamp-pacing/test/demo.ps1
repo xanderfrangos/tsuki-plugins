@@ -5,8 +5,9 @@ param([string[]]$Mode = @('fixed', 'vsync', 'novsync', 'vrr'), [string]$Tsuki = 
 $ErrorActionPreference = 'Stop'
 $Tsuki = (Resolve-Path $Tsuki).Path
 if (!(Test-Path "$Tsuki\portable.dat")) { throw 'This changes plugin settings, so it only runs in the test copy' }
-$exe = "$Tsuki\moonlight-7.exe"
+$exe = "$Tsuki\tsuki.exe"
 $runs = "$Tsuki\runs"
+$env:M7_CORE_SANDBOX = 'off' # Tsuki doesn't run plugins like these in its sandbox
 
 function Set-Plugin([string]$json) {
     $state = (& $exe plugins manage state 2>$null | Select-Object -Last 1 | ConvertFrom-Json).state
@@ -19,10 +20,10 @@ $modes = [ordered]@{
     # Without --vrr, demo-video turns VRR on by itself. With G-Sync on in the
     # driver, the screen can still follow the frames in 'vsync'. In 'fixed', a
     # small window on top keeps Windows composing at the full refresh rate.
-    'fixed'   = @('--presentation=borderless,1,1', '--vrr=0,1000,9950,120,500,1')
-    'vsync'   = @('--presentation=borderless,1,1', '--vrr=0,1000,9950,120,500,1')
-    'novsync' = @('--presentation=borderless,0,1', '--vrr=1,1000,9950,120,500,1')
-    'vrr'     = @('--presentation=borderless,1,1', '--vrr=1,1000,9950,120,500,1')
+    'fixed'   = @('--presentation=borderless,1,1', '--vrr=0,8ms,9950,120,500,1')
+    'vsync'   = @('--presentation=borderless,1,1', '--vrr=0,8ms,9950,120,500,1')
+    'novsync' = @('--presentation=borderless,0,1', '--vrr=1,8ms,9950,120,500,1')
+    'vrr'     = @('--presentation=borderless,1,1', '--vrr=1,8ms,9950,120,500,1')
 }
 try {
     foreach ($who in 'timestamp', 'tsuki') {
