@@ -88,6 +88,6 @@ try {
         Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) demo clip, see $log"
         if (!$ok) { $failed += 'demo clip' }
     }
-} finally { $env:M7_CORE_SANDBOX = $sandbox; Pop-Location; & "$PSScriptRoot\install.ps1" @to 6>$null }
+} finally { Pop-Location; & "$PSScriptRoot\install.ps1" @to 6>$null; $env:M7_CORE_SANDBOX = $sandbox }
 if ($failed) { Write-Host "`nFAILED: $($failed -join ', ')"; exit 1 }
 Write-Host "`nEverything passed."

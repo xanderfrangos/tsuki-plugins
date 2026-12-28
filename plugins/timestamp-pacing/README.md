@@ -6,7 +6,7 @@ In Tsuki's demo clip on a 240 Hz screen with V-Sync, frames off the source's rhy
 
 ## Settings
 
-Tsuki only runs one pacing plugin. Pick this one under Settings → Plugins → Core, where Tsuki asks which to use. On Windows, `install.ps1` does that. Tsuki's sandbox for core plugins has to be off, see the [main README](../../README.md#tsukis-sandbox).
+Tsuki only runs one pacing plugin. Pick this one under Settings → Plugins → Core, where Tsuki asks which to use. On Windows, `install.ps1` does that. Turn off Tsuki's sandbox for core plugins first, see the [main README](../../README.md#tsukis-sandbox). With the sandbox on and this plugin picked, Tsuki has no frame pacing.
 
 | Setting | Default | |
 |---|---|---|

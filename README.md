@@ -69,7 +69,7 @@ pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki -Launcher tsuki        #
 pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki -Remove                # remove every plugin you unpacked there
 ```
 
-The Gamepad UI only replaces Tsuki's launcher once you use `-Launcher gamepad`. Timestamp Pacing is picked over Tsuki's pacing, unless you picked one yourself before. The script doesn't change the sandbox setting.
+The Gamepad UI only replaces Tsuki's launcher once you use `-Launcher gamepad`. If the sandbox is off, Timestamp Pacing is picked over Tsuki's pacing, unless you picked one yourself before. The script tells you when the sandbox is still on, but doesn't change it.
 
 ### Windows, by hand
 
@@ -82,7 +82,7 @@ C:\Tsuki\core-plugins\core.video-draw.xanderfrangos.scaler.dll
 
 **For the Gamepad UI,** first make a copy of Tsuki's `UI\core-plugins\launcher-ui.json` named `launcher-ui.json.tsuki`, in the same folder. Skip this if you already have that copy. Then copy what is in `out\gamepad-ui` and replace `launcher-ui.json`. Tsuki now starts with the Gamepad UI.
 
-**For Timestamp Pacing,** also pick it in Tsuki. Under Settings → Plugins → Core, Tsuki asks which plugin to use for pacing. Until then, Tsuki's pacing is used.
+**For Timestamp Pacing,** also pick it in Tsuki, after turning the sandbox off. Under Settings → Plugins → Core, Tsuki asks which plugin to use for pacing. Until then, Tsuki's pacing is used.
 
 **If Tsuki doesn't start after updating a plugin by hand,** the new version may have dropped a setting you had saved. Installing it with the script clears those.
 
@@ -101,7 +101,7 @@ cp -n ~/Tsuki/core-plugins/launcher-ui.json ~/Tsuki/core-plugins/launcher-ui.jso
 cp -R out/gamepad-ui/. ~/Tsuki/
 ```
 
-**For Timestamp Pacing,** also pick it in Tsuki, or here:
+**For Timestamp Pacing,** also pick it in Tsuki, or here, after turning the sandbox off:
 
 ```bash
 ~/Tsuki/tsuki plugins manage choose video-pacing core.vrr.xanderfrangos.timestamp

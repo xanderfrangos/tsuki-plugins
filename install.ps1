@@ -6,9 +6,9 @@
 #   .\install.ps1 C:\Tsuki -Launcher gamepad            start Tsuki with the Gamepad UI from now on
 #   .\install.ps1 C:\Tsuki -Launcher tsuki              start it with Tsuki's launcher
 # The folder is the one with tsuki.exe. Installing gamepad-ui doesn't switch to it. Settings
-# that a plugin no longer has are cleared. Timestamp Pacing gets picked over Tsuki's pacing, unless you
-# picked one before. The plugins only run with Tsuki's sandbox for core plugins off, which this leaves to
-# you. The plugins come from the "out" folder next to this script,
+# that a plugin no longer has are cleared. The plugins only run with Tsuki's sandbox for core plugins
+# off, which this leaves to you. With it off, Timestamp Pacing gets picked over Tsuki's pacing, unless
+# you picked one before. The plugins come from the "out" folder next to this script,
 # as in a download, or else from the build folder. -Build is for another one.
 param([Parameter(Mandatory, Position = 0)][string]$Tsuki, [Parameter(Position = 1, ValueFromRemainingArguments)][string[]]$Plugin, [switch]$Remove, [ValidateSet('gamepad', 'tsuki')][string]$Launcher, [string]$Build = $((Test-Path "$PSScriptRoot\out") ? $PSScriptRoot : "$PSScriptRoot\build"))
 $ErrorActionPreference = 'Stop'
@@ -49,7 +49,11 @@ function Clear-RemovedSettings {
 }
 
 # Tsuki runs one pacing plugin, and its core.vrr until another is picked. It also goes back to core.vrr
-# when the picked one is removed.
+# when the picked one is removed. With the sandbox on, picking ours would leave Tsuki without any.
+function Test-Sandbox {
+    if ($env:M7_CORE_SANDBOX) { return $env:M7_CORE_SANDBOX -ne 'off' }
+    (Get-ItemProperty 'HKCU:\Software\Tsuki\Tsuki\launcher\v1' -ErrorAction SilentlyContinue).sandboxCorePlugins -ne 'false'
+}
 function Set-Pacing {
     $id = 'core.vrr.xanderfrangos.timestamp'
     if (!((Get-State).choices | Where-Object { $_.claim -eq 'video-pacing' -and $_.needed })) { return }
@@ -87,10 +91,14 @@ foreach ($name in $Plugin) {
 }
 if (!$Remove) {
     Clear-RemovedSettings
-    if ($Plugin -contains 'timestamp-pacing') { Set-Pacing }
+    $sandbox = Test-Sandbox
+    if ($Plugin -contains 'timestamp-pacing' -and !$sandbox) { Set-Pacing }
     if ($Launcher) { Set-Launcher $Launcher }
     if ($Launcher -or $Plugin -contains 'gamepad-ui') {
         Write-Host $(if ((Get-Launcher) -eq 'gamepad') { 'Tsuki starts with the Gamepad UI. -Launcher tsuki switches back.' } else { "Tsuki starts with the Tsuki launcher. -Launcher gamepad switches to the Gamepad UI." })
     }
-    Write-Host "Plugins like these only run with Tsuki's sandbox for them off. If it is on, turn off ""Sandbox core plugins"" in Tsuki under Settings, Diagnostics, and restart Tsuki."
+    if ($sandbox) {
+        Write-Host "These plugins don't run yet, because Tsuki's sandbox is on. Turn off ""Sandbox core plugins"" in Tsuki under Settings, Diagnostics, and restart Tsuki."
+        if ($Plugin -contains 'timestamp-pacing') { Write-Host 'After that, pick Timestamp Pacing under Settings, Plugins, Core, or run this script again.' }
+    }
 }
