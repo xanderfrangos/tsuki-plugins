@@ -24,16 +24,16 @@ int SDLCALL watch(void *, SDL_Event *e) {
   if (e->type == SDL_KEYDOWN) menu.watch(uint32_t(e->key.keysym.scancode), m & KMOD_CTRL && m & KMOD_ALT && m & KMOD_SHIFT, e->key.repeat != 0);
   return 0;
 }
-const M7MapperV1 *keys() {
-  static const M7MapperV1 table = [] {
-    M7MapperV1 t{};
-    t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t);
+const StreamingMapperV1 *keys() {
+  static const StreamingMapperV1 table = [] {
+    StreamingMapperV1 t{};
+    t.base.version = STREAMING_MEDIA_ABI; t.base.size = sizeof(t);
     t.base.id = "core.desktop-input.xanderfrangos.moonlight-menu"; t.base.contract = "desktop-input/1";
-    t.base.capabilities = M7_EXTENDED_ROLE;
-    t.base.open = [](const M7OpenV1 *) -> void * { menu.listening(true); SDL_AddEventWatch(watch, nullptr); return &menu; };
+    t.base.capabilities = STREAMING_EXTENDED_ROLE;
+    t.base.open = [](const StreamingOpenV1 *) -> void * { menu.listening(true); SDL_AddEventWatch(watch, nullptr); return &menu; };
     t.base.close = [](void *) { SDL_DelEventWatch(watch, nullptr); menu.listening(false); };
     t.base.reset = [](void *) {};
-    t.map = [](void *, const M7FocusedEventV1 *e, M7InputReportV1 *out, uint32_t capacity) -> int32_t { return menu.input(*e, out, capacity, SDL_GetTicks64()); };
+    t.map = [](void *, const StreamingFocusedEventV1 *e, StreamingInputReportV1 *out, uint32_t capacity) -> int32_t { return menu.input(*e, out, capacity, SDL_GetTicks64()); };
     return t;
   }();
   return &table;
@@ -42,8 +42,8 @@ const M7MapperV1 *keys() {
 // Shows the menu. A thread of ours paints it, so the stream never waits.
 class Card {
 public:
-  bool open(const M7OpenV1 *info) {
-    const char *keys = m7_setting(info->settings, "shortcut");
+  bool open(const StreamingOpenV1 *info) {
+    const char *keys = streaming_setting(info->settings, "shortcut");
     ink.reset(new Ink(gamepadLauncher()));
     overlay = overlay_open(info);
     if (!overlay || !ink->ok) return false;
@@ -61,7 +61,7 @@ public:
     if (painter.joinable()) painter.join();
     overlay_close(overlay);
   }
-  int32_t draw(const M7DrawFrameV1 &f, M7LayerV1 &out) {
+  int32_t draw(const StreamingDrawFrameV1 &f, StreamingLayerV1 &out) {
     const uint32_t opening = menu.opening(); // the menu's lock is never taken while ours is held
     const bool pointing = menu.pointing();
     std::unique_lock<std::mutex> hold(lock); // the painter only holds it to swap images
@@ -70,7 +70,7 @@ public:
     const bool notice = !opening && front.kind == Menu::Shown::Notice && pointing;
     const bool was = out.area[2] > 0;
     showing = card || notice;
-    out.flags = card ? M7_LAYER_POINTER | M7_LAYER_FOCUS : 0;
+    out.flags = card ? STREAMING_LAYER_POINTER | STREAMING_LAYER_FOCUS : 0;
     if (!showing) { out.area[2] = out.area[3] = 0; return 0; }
     const Canvas &c = *front.canvas;
     const int x = card && !front.left ? (width - c.width) / 2 : card ? width / 32 : 0, y = card ? (height - c.height) / 2 : height - c.height;
@@ -134,17 +134,17 @@ private:
     front.canvas.reset();
   }
 };
-const M7DrawMediaV1 *picture() {
-  static const M7DrawMediaV1 table = [] {
-    M7DrawMediaV1 t{};
-    t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t);
+const StreamingDrawMediaV1 *picture() {
+  static const StreamingDrawMediaV1 table = [] {
+    StreamingDrawMediaV1 t{};
+    t.base.version = STREAMING_MEDIA_ABI; t.base.size = sizeof(t);
     t.base.id = "core.video-draw.xanderfrangos.moonlight-menu"; t.base.contract = "video-draw/1";
-    t.base.open = [](const M7OpenV1 *info) -> void * {
+    t.base.open = [](const StreamingOpenV1 *info) -> void * {
       std::unique_ptr<Card> c(new Card);
       return c->open(info) ? c.release() : nullptr;
     };
     t.base.close = [](void *p) { delete static_cast<Card *>(p); };
-    t.layer = [](void *p, const M7DrawFrameV1 *f, M7LayerV1 *out) -> int32_t { return static_cast<Card *>(p)->draw(*f, *out); };
+    t.layer = [](void *p, const StreamingDrawFrameV1 *f, StreamingLayerV1 *out) -> int32_t { return static_cast<Card *>(p)->draw(*f, *out); };
     t.redraw = [](void *p, uint64_t) -> int32_t { return static_cast<Card *>(p)->stale(); };
     return t;
   }();
@@ -152,7 +152,7 @@ const M7DrawMediaV1 *picture() {
 }
 }
 
-extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_provider_v1(const char *contract) {
+extern "C" STREAMING_MEDIA_EXPORT const StreamingMediaV1 *streaming_get_provider_v1(const char *contract) {
   if (!std::strcmp(contract, "controller-source/1")) return &source("core.controller-source.xanderfrangos.pads")->controller.base;
   if (!std::strcmp(contract, "desktop-input/1")) return &keys()->base;
   if (!std::strcmp(contract, "video-draw/1")) return &picture()->base;

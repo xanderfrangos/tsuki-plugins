@@ -14,7 +14,7 @@ static void drop(Overlay *o) {
   if (o->texture) ID3D11Texture2D_Release(o->texture);
   o->view = NULL; o->texture = NULL; o->width = o->height = 0;
 }
-Overlay *overlay_open(const M7OpenV1 *info) {
+Overlay *overlay_open(const StreamingOpenV1 *info) {
   ID3D11Device *device = lent_device(info);
   Overlay *o = device ? calloc(1, sizeof(*o)) : NULL;
   if (!o) return NULL;
@@ -29,7 +29,7 @@ void overlay_close(Overlay *o) {
   quad_close(&o->quad);
   free(o);
 }
-int overlay_upload(Overlay *o, const M7DrawFrameV1 *frame, const uint32_t *pixels, int width, int height) {
+int overlay_upload(Overlay *o, const StreamingDrawFrameV1 *frame, const uint32_t *pixels, int width, int height) {
   if (width != o->width || height != o->height) {
     drop(o);
     const D3D11_TEXTURE2D_DESC d = {.Width = (UINT)width, .Height = (UINT)height, .MipLevels = 1, .ArraySize = 1,
@@ -41,8 +41,8 @@ int overlay_upload(Overlay *o, const M7DrawFrameV1 *frame, const uint32_t *pixel
   ID3D11DeviceContext_UpdateSubresource((ID3D11DeviceContext *)frame->context, (ID3D11Resource *)o->texture, 0, NULL, pixels, (UINT)width * 4, 0);
   return 1;
 }
-void overlay_draw(Overlay *o, const M7DrawFrameV1 *frame, int x, int y) { overlay_draw_over(o, frame, x, y, 0); }
-void overlay_draw_over(Overlay *o, const M7DrawFrameV1 *frame, int x, int y, float black) {
+void overlay_draw(Overlay *o, const StreamingDrawFrameV1 *frame, int x, int y) { overlay_draw_over(o, frame, x, y, 0); }
+void overlay_draw_over(Overlay *o, const StreamingDrawFrameV1 *frame, int x, int y, float black) {
   ID3D11DeviceContext *ctx = (ID3D11DeviceContext *)frame->context;
   const float none[4] = {0, 0, 0, black}, all[4] = {0, 0, 1, 1};
   const float at[4] = {(float)x / frame->width, (float)y / frame->height, (float)o->width / frame->width, (float)o->height / frame->height};

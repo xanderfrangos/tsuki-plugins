@@ -5,7 +5,7 @@ What you can't easily see from the code. The READMEs cover building and testing.
 ## Tsuki
 
 - **Removing or renaming a setting can stop Tsuki from starting.** It refuses to start while a value is saved that the plugin no longer declares. `install.ps1` clears those, but copying files by hand doesn't.
-- **Tsuki's sandbox has to be off for these plugins.** It only runs Tsuki's own parts and files without code. `M7_CORE_SANDBOX=off` turns it off for one start of `tsuki`, as the tests do. Never turn off the setting for the user.
+- **Tsuki's sandbox has to be off for these plugins.** It only runs Tsuki's own parts and files without code. `STREAMING_CORE_SANDBOX=off` turns it off for one start of `tsuki`, as the tests do. Never turn off the setting for the user.
 - **Only one plugin can run** for pacing, filters, controllers and audio output, and for the picture effect. That is why scaling, debanding and dithering are one plugin.
 - **Timestamp Pacing loads `core.vrr` itself** and passes everything on to it. `core.vrr` claims pacing for itself, so Tsuki would never run both, and `supports` doesn't change that. The user has to pick ours once.
 - **`core.vrr` refuses to load without its settings.** Tsuki gives us only ours, so `core_vrr.h` has them. Check it when Tsuki updates `core.vrr`.

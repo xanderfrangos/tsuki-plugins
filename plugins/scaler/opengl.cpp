@@ -46,7 +46,7 @@ struct OpenGl final : Gpu {
   uint8_t *memory(size_t frame, size_t bytes) override { frames[frame].resize(bytes); return frames[frame].data(); }
   int bits() const override { return 8; }
 
-  bool start(const M7DrawFrameV1 &f) override {
+  bool start(const StreamingDrawFrameV1 &f) override {
     target = GLuint(reinterpret_cast<uintptr_t>(f.target)); width = int(f.width); height = int(f.height);
     if (!array) { glGenVertexArrays(1, &array); glGenBuffers(Slots, buffers); }
     glBindVertexArray(array);

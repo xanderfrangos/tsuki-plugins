@@ -3,6 +3,6 @@
 #define SDL_MAIN_HANDLED
 #include "source.h"
 
-extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_provider_v1(const char *contract) {
+extern "C" STREAMING_MEDIA_EXPORT const StreamingMediaV1 *streaming_get_provider_v1(const char *contract) {
   return std::strcmp(contract, "controller-source/1") ? nullptr : &source("core.sdl-gamepad")->controller.base;
 }

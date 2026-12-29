@@ -32,8 +32,8 @@
 
 // Tsuki also looks these up by name, for its own pacing under Wayland. They jump
 // to the original's. One that it doesn't have answers 0, which is no time at all.
-#define PASSED_ON(X) X(0, "m7_vrr_playout_v1") X(1, "m7_vrr_playout_v2") X(2, "m7_vrr_playout_v3") X(3, "m7_vrr_playout_v4") \
-  X(4, "m7_vrr_playout_v5") X(5, "m7_vrr_playout_v6") X(6, "m7_vrr_playout_v6_smooth") X(7, "m7_vrr_deadline_v1")
+#define PASSED_ON(X) X(0, "streaming_vrr_playout_v1") X(1, "streaming_vrr_playout_v2") X(2, "streaming_vrr_playout_v3") X(3, "streaming_vrr_playout_v4") \
+  X(4, "streaming_vrr_playout_v5") X(5, "streaming_vrr_playout_v6") X(6, "streaming_vrr_playout_v6_smooth") X(7, "streaming_vrr_deadline_v1")
 extern "C" {
 static uint64_t noTime() { return 0; }
 #define NO_TIME(n, name) reinterpret_cast<void *>(noTime),
@@ -55,7 +55,7 @@ constexpr uint64_t LogEveryUs = 5000000;
 constexpr uint64_t GamescopeLatchUs = 4000; // measured by the fork on a Steam Deck
 
 CoreVrr core;
-const M7PacingV1 *vrr; // its functions
+const StreamingPacingV1 *vrr; // its functions
 Policy *behind;        // and its session
 TimestampStats published;
 LiveSettings live{"core.vrr.xanderfrangos.timestamp"};
@@ -141,11 +141,11 @@ struct Stream {
     if (!pacer.follows) pacer.grid.observe(r.atUs);
   }
 
-  uint64_t decide(const M7FrameMeta &frame, uint64_t decoded, uint64_t nowUs, uint64_t theirs) {
+  uint64_t decide(const StreamingFrameMeta &frame, uint64_t decoded, uint64_t nowUs, uint64_t theirs) {
     if (settings != live.version()) { settings = live.version(); options = choose(); reset(); }
     published.active = active = live.on("pacing", OnByDefault);
     pacer.next = {};
-    pacer.next.rtp = m7_generated(&frame) ? 0 : frame.tags[1];
+    pacer.next.rtp = streaming_generated(&frame) ? 0 : frame.tags[1];
     decodedUs = decoded;
     if (!active) return theirs;
     watch(nowUs);
@@ -199,7 +199,7 @@ Policy *start(int fps, int hz, int adaptive, int scheduled, int vsync, int fixed
   published.size = sizeof published;
   published.open = 1; published.vsync = vsync != 0; published.vrr = adaptive != 0;
   // Ultra Low Latency alone picks its own times
-  const bool fits = !scheduled && (adaptive || (settings && settings[0]) || (vsync && (fixed & M7_FIXED_PACING)));
+  const bool fits = !scheduled && (adaptive || (settings && settings[0]) || (vsync && (fixed & STREAMING_FIXED_PACING)));
   if (wayland()) std::fprintf(stderr, "%s this window uses Wayland, so Tsuki's own pacing is used\n", Tag);
   else if (fits) try { ours = std::make_unique<Stream>(fps, hz, vsync != 0, StreamArgs::read().vulkan); published.possible = 1; }
   catch (...) { ours.reset(); }
@@ -214,16 +214,16 @@ void reset(Policy *) {
   vrr->reset(behind);
   if (ours) ours->reset();
 }
-uint64_t plan(Policy *, const M7FrameMeta *frame, uint64_t decoded, uint64_t now, int *latched) {
+uint64_t plan(Policy *, const StreamingFrameMeta *frame, uint64_t decoded, uint64_t now, int *latched) {
   const uint64_t theirs = vrr->plan(behind, frame, decoded, now, latched);
   return ours ? ours->decide(*frame, decoded, now, theirs) : theirs;
 }
-uint64_t planWithProposal(Policy *, const M7FrameMeta *frame, uint64_t decoded, uint64_t now, int *latched, const M7TimingProposalV1 *proposal) {
-  const uint64_t theirs = m7_pacing_has_proposal(vrr) ? vrr->plan_with_proposal(behind, frame, decoded, now, latched, proposal) : vrr->plan(behind, frame, decoded, now, latched);
+uint64_t planWithProposal(Policy *, const StreamingFrameMeta *frame, uint64_t decoded, uint64_t now, int *latched, const StreamingTimingProposalV1 *proposal) {
+  const uint64_t theirs = streaming_pacing_has_proposal(vrr) ? vrr->plan_with_proposal(behind, frame, decoded, now, latched, proposal) : vrr->plan(behind, frame, decoded, now, latched);
   if (!ours) return theirs;
   // FSR Frame Smoothing can move a picture to another moment. Then that is the one to show it at.
-  M7FrameMeta moved = *frame;
-  if (proposal && proposal->size >= sizeof *proposal && (proposal->flags & M7_TIMING_RECONSTRUCTED)) moved.tags[1] = proposal->intended_rtp;
+  StreamingFrameMeta moved = *frame;
+  if (proposal && proposal->size >= sizeof *proposal && (proposal->flags & STREAMING_TIMING_RECONSTRUCTED)) moved.tags[1] = proposal->intended_rtp;
   return ours->decide(moved, decoded, now, theirs);
 }
 void prepared(Policy *, uint64_t from, uint64_t until) { vrr->prepared(behind, from, until); if (ours) ours->prepared(from, until); }
@@ -231,7 +231,7 @@ void commit(Policy *, uint64_t id, uint64_t submitted, int ok, int latch, uint64
   vrr->commit(behind, id, submitted, ok, latch, scheduled);
   if (ours && ok) ours->commit(id, submitted);
 }
-void snapshot(Policy *, uint64_t now, M7PolicyStats *out, char *text, size_t size) {
+void snapshot(Policy *, uint64_t now, StreamingPolicyStats *out, char *text, size_t size) {
   vrr->snapshot(behind, now, out, text, size);
   if (ours && ours->active && text && size)
     std::snprintf(text, size, "Timestamp pacing: %.2f ms buffer, %.1f FPS source\n", ours->pacer.timing.bufferUs() / 1000, 1e6 / ours->pacer.timing.sourcePeriodUs());
@@ -239,9 +239,9 @@ void snapshot(Policy *, uint64_t now, M7PolicyStats *out, char *text, size_t siz
 }
 TSUKI_LIVE(live)
 
-TSUKI_EXPORT const M7PacingV1 *m7_get_pacing_v1() {
-  static M7PacingV1 table{};
-  static const M7PacingV1 *const chosen = []() -> const M7PacingV1 * {
+TSUKI_EXPORT const StreamingPacingV1 *streaming_get_pacing_v1() {
+  static StreamingPacingV1 table{};
+  static const StreamingPacingV1 *const chosen = []() -> const StreamingPacingV1 * {
     if (!(vrr = core.load())) return nullptr;
 #define FIND(n, name) if (void *f = core.find(name)) timestamp_passed_on[n] = f;
     PASSED_ON(FIND)
@@ -257,13 +257,13 @@ TSUKI_EXPORT const M7PacingV1 *m7_get_pacing_v1() {
     table.prepared = prepared;
     table.commit = commit;
     table.snapshot = snapshot;
-    if (m7_pacing_has_proposal(vrr)) table.plan_with_proposal = planWithProposal;
+    if (streaming_pacing_has_proposal(vrr)) table.plan_with_proposal = planWithProposal;
     return &table;
   }();
   return chosen;
 }
-TSUKI_EXPORT int m7_configure_pacing_v1(const M7SettingV1 *settings) {
-  if (!m7_get_pacing_v1()) return -1;
+TSUKI_EXPORT int streaming_configure_pacing_v1(const StreamingSettingV1 *settings) {
+  if (!streaming_get_pacing_v1()) return -1;
 #ifdef TSUKI_REPLACES
   return core.configure(settings); // they are for core.vrr
 #else

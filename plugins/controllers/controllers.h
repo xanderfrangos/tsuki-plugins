@@ -21,7 +21,7 @@ public:
     return true;
   }
 
-  int32_t poll(M7ControllerV1 *out, int capacity) {
+  int32_t poll(StreamingControllerV1 *out, int capacity) {
     pads.clear();
     sdl.read(pads);
     for (Pad &pad : pads) pad.state.buttons &= ~uint32_t(GUIDE); // stays on this PC, as in Tsuki. The menu can press it.
@@ -36,14 +36,14 @@ public:
     const int n = std::min(players.count, capacity);
     std::copy(players.out, players.out + n, out);
     if (const uint32_t extra = capacity > 0 ? menu.presses(ms) : 0) {
-      if (!n) out[0] = M7ControllerV1{};
+      if (!n) out[0] = StreamingControllerV1{};
       out[0].state.buttons |= extra;
       return std::max(n, 1);
     }
     return n;
   }
   bool attached(int index) const { return index < players.count && players.device(index) != 0; }
-  bool details(M7PadDetailsV2 &d) {
+  bool details(StreamingPadDetailsV2 &d) {
     if (!primary || !sdl.details(primary, rates, d)) return false;
     if (menu.isOpen()) d.fingers = d.motion = 0;
     return true;
@@ -54,21 +54,21 @@ public:
   }
 
   // Tsuki only passes on what the game sends to player one.
-  void feedback(const M7FeedbackV1 &f) {
+  void feedback(const StreamingFeedbackV1 &f) {
     switch (f.kind) {
-      case M7_FEEDBACK_RESET: // focus changed, or another controller became player one
+      case STREAMING_FEEDBACK_RESET: // focus changed, or another controller became player one
         if (shaking) sdl.stop(shaking);
         shaking = 0;
         break;
-      case M7_MOTORS: case M7_LOCAL_MOTORS:
+      case STREAMING_MOTORS: case STREAMING_LOCAL_MOTORS:
         shaking = primary;
-        sdl.rumble(primary, f.low, f.high, f.kind == M7_LOCAL_MOTORS ? f.duration_ms : 30000);
+        sdl.rumble(primary, f.low, f.high, f.kind == STREAMING_LOCAL_MOTORS ? f.duration_ms : 30000);
         break;
-      case M7_TRIGGERS:
+      case STREAMING_TRIGGERS:
         shaking = primary;
         sdl.rumbleTriggers(primary, f.low, f.high);
         break;
-      case M7_MOTION_RATE: // low is 1 for acceleration, 2 for gyro
+      case STREAMING_MOTION_RATE: // low is 1 for acceleration, 2 for gyro
         if (f.low == 1 || f.low == 2) rates.hz[f.low - 1] = f.high;
         break;
       default: break;

@@ -51,7 +51,7 @@ struct Hand { // one controller
 // Mouse input made from controllers, until Tsuki asks for it
 class PadMouse {
 public:
-  void drive(Hand &h, const M7PadV1 &s, uint32_t buttons, uint64_t ms) {
+  void drive(Hand &h, const StreamingPadV1 &s, uint32_t buttons, uint64_t ms) {
     const float passed = float(std::min<uint64_t>(ms - h.movedAt, 50)) / 50;
     h.movedAt = ms;
     // The fork's speed: the stick pushed further counts, and faster towards the edge
@@ -62,8 +62,8 @@ public:
     for (auto &m : map) if ((buttons ^ h.clicks) & m.button) click(m.mouse, (buttons & m.button) != 0);
     h.clicks = buttons & (A | B | X | L1 | R1);
     const uint32_t pressed = buttons & ~h.arrows;
-    if (pressed & (UP | DOWN)) add(M7_SEND_SCROLL, 0, pressed & UP ? 1 : -1);
-    if (pressed & (LEFT | RIGHT)) add(M7_SEND_SCROLL, pressed & RIGHT ? 1 : -1, 0);
+    if (pressed & (UP | DOWN)) add(STREAMING_SEND_SCROLL, 0, pressed & UP ? 1 : -1);
+    if (pressed & (LEFT | RIGHT)) add(STREAMING_SEND_SCROLL, pressed & RIGHT ? 1 : -1, 0);
     h.arrows = buttons & 15;
   }
   void letGo(Hand &h) {
@@ -71,10 +71,10 @@ public:
     for (auto &m : map) if (h.clicks & m.button) click(m.mouse, false);
     h.clicks = h.arrows = 0;
   }
-  uint32_t take(M7InputReportV1 *out, uint32_t capacity) {
+  uint32_t take(StreamingInputReportV1 *out, uint32_t capacity) {
     uint32_t n = 0;
     const int dx = int(x), dy = int(y);
-    if ((dx || dy) && n < capacity) { out[n] = report(M7_SEND_RELATIVE, dx, dy); ++n; x -= float(dx); y -= float(dy); }
+    if ((dx || dy) && n < capacity) { out[n] = report(STREAMING_SEND_RELATIVE, dx, dy); ++n; x -= float(dx); y -= float(dy); }
     size_t used = 0;
     while (used < waiting.size() && n < capacity) out[n++] = waiting[used++];
     waiting.erase(waiting.begin(), waiting.begin() + long(used));
@@ -84,12 +84,12 @@ public:
 
 private:
   float x = 0, y = 0;
-  std::vector<M7InputReportV1> waiting;
+  std::vector<StreamingInputReportV1> waiting;
   static float speed(int axis) {
     const float v = std::pow(axis / 32766.0f * 4, 3.0f);
     return std::fabs(v) > 2 ? v - 2 * (v > 0 ? 1.0f : -1.0f) : 0;
   }
-  static M7InputReportV1 report(uint32_t kind, int x, int y) { M7InputReportV1 r{}; r.base.kind = kind; r.base.x = x; r.base.y = y; return r; }
+  static StreamingInputReportV1 report(uint32_t kind, int x, int y) { StreamingInputReportV1 r{}; r.base.kind = kind; r.base.x = x; r.base.y = y; return r; }
   void add(uint32_t kind, int x, int y) { if (waiting.size() < 64) waiting.push_back(report(kind, x, y)); }
-  void click(int button, bool down) { waiting.push_back(report(M7_SEND_BUTTON, button, down)); }
+  void click(int button, bool down) { waiting.push_back(report(STREAMING_SEND_BUTTON, button, down)); }
 };

@@ -11,12 +11,12 @@
 #include "timestamp_stats.h"
 
 // Private to the loader, sdk/plugins/native/pacing_loader.c
-struct PacingLayer { const char *id, *version; const void *path; const M7SettingV1 *settings; uint32_t next, answers; };
+struct PacingLayer { const char *id, *version; const void *path; const StreamingSettingV1 *settings; uint32_t next, answers; };
 extern "C" {
 struct PacingStack;
 PacingStack *ml_pacing_load(const PacingLayer *, uint32_t, char *, size_t);
 void ml_pacing_free(PacingStack *);
-const M7PacingV1 *ml_pacing_table(const PacingStack *);
+const StreamingPacingV1 *ml_pacing_table(const PacingStack *);
 uint32_t ml_pacing_off(const PacingStack *);
 void *ml_pacing_lookup(void *, const char *);
 }
@@ -41,7 +41,7 @@ struct Seen { bool moved, stats, text; };
 static Seen play(char **files, const char *pacing, int vsync = VrrAndVsync) {
   Seen seen{};
   const FilePath plugin = pathOf(files[1]), vrr = pathOf(files[2]);
-  const M7SettingV1 settings[] = {{"pacing", pacing}, {"smoothing", "Light"}, {nullptr, nullptr}};
+  const StreamingSettingV1 settings[] = {{"pacing", pacing}, {"smoothing", "Light"}, {nullptr, nullptr}};
   const PacingLayer layer = {"core.vrr.xanderfrangos.timestamp", "0.1.0", plugin.c_str(), settings, 0, 1};
   char error[256] = "";
   PacingStack *stack = ml_pacing_load(&layer, 1, error, sizeof error);
@@ -55,14 +55,14 @@ static Seen play(char **files, const char *pacing, int vsync = VrrAndVsync) {
   FakeVrr &behind = *fake();
   check(behind.configured == 1, "gives it a setting it wants");
   behind = {};
-  const M7PacingV1 *table = ml_pacing_table(stack);
+  const StreamingPacingV1 *table = ml_pacing_table(stack);
   const int32_t options[6] = {1, 1000, 9950, 120, 500, 1};
-  Policy *p = table->open(60, 120, 1, 0, vsync, M7_FIXED_BUFFER_TIME, options);
-  check(p && behind.open == 1 && behind.fixed == M7_FIXED_BUFFER_TIME, "both open, with the same options");
+  Policy *p = table->open(60, 120, 1, 0, vsync, STREAMING_FIXED_BUFFER_TIME, options);
+  check(p && behind.open == 1 && behind.fixed == STREAMING_FIXED_BUFFER_TIME, "both open, with the same options");
   uint64_t now = 5000000;
   for (uint32_t i = 1; p && i <= 200; ++i) {
     now += 16667;
-    M7FrameMeta m{};
+    StreamingFrameMeta m{};
     m.tags[0] = i; m.tags[1] = i * 1500; m.tags[2] = 1; m.receive_us = now - 3000; m.reassembled_us = now - 2500; m.decode_submit_us = now - 2000; m.modeled_lead_us = 4000;
     int latched = 0;
     const uint64_t at = table->plan(p, &m, now, now, &latched);
@@ -76,7 +76,7 @@ static Seen play(char **files, const char *pacing, int vsync = VrrAndVsync) {
   check(behind.feedback == 200 && behind.displayed == 200, "and when it was shown");
   check(table->points(p, now, nullptr, 0) == 7 && !behind.strangers, "what ours leaves out goes there");
   char text[128] = "";
-  M7PolicyStats numbers{};
+  StreamingPolicyStats numbers{};
   table->snapshot(p, now, &numbers, text, sizeof text);
   seen.text = !std::strncmp(text, "Timestamp pacing:", 17);
   seen.stats = stats()->count == 200;
@@ -85,7 +85,7 @@ static Seen play(char **files, const char *pacing, int vsync = VrrAndVsync) {
   table->close(p);
   check(behind.open == 0 && !stats()->open, "both close");
 #ifndef _WIN32
-  const auto playout = reinterpret_cast<uint64_t (*)(uint64_t, uint64_t, uint64_t)>(ml_pacing_lookup(stack, "m7_vrr_playout_v1"));
+  const auto playout = reinterpret_cast<uint64_t (*)(uint64_t, uint64_t, uint64_t)>(ml_pacing_lookup(stack, "streaming_vrr_playout_v1"));
   check(playout && playout(1, 2, 3) == 123, "Tsuki finds its functions for Wayland");
 #endif
   close(mine); close(theirs);

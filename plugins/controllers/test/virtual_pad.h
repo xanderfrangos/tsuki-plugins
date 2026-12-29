@@ -33,10 +33,10 @@ struct Virtual {
 };
 
 struct Plugin {
-  const M7PadSourceV2 *t; void *p; M7ControllerV1 out[16];
-  explicit Plugin(const M7PadSourceV2 *table) : t(table) {
-    M7SettingV1 none{};
-    M7OpenV1 info{}; info.size = sizeof(info); info.settings = &none;
+  const StreamingPadSourceV2 *t; void *p; StreamingControllerV1 out[16];
+  explicit Plugin(const StreamingPadSourceV2 *table) : t(table) {
+    StreamingSettingV1 none{};
+    StreamingOpenV1 info{}; info.size = sizeof(info); info.settings = &none;
     p = t->controller.base.open(&info);
   }
   ~Plugin() { if (p) t->controller.base.close(p); }
@@ -44,7 +44,7 @@ struct Plugin {
   int count() { return t->controller.base.controllers(p, out, 16); }
   bool attached(int i) { return t->attached(p, uint8_t(i)) == 1; }
   void send(uint32_t kind, uint16_t low, uint16_t high, uint16_t ms = 0) {
-    M7FeedbackV1 f{}; f.kind = kind; f.low = low; f.high = high; f.duration_ms = ms;
+    StreamingFeedbackV1 f{}; f.kind = kind; f.low = low; f.high = high; f.duration_ms = ms;
     t->feedback(p, &f);
   }
 };

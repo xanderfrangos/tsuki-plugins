@@ -13,7 +13,7 @@
 namespace {
 struct Part { int x, y, left, top, width, height; }; // in the window, and in the image
 // What fits in the window
-Part within(const M7DrawFrameV1 &f, int x, int y, int width, int height) {
+Part within(const StreamingDrawFrameV1 &f, int x, int y, int width, int height) {
   Part p{std::max(x, 0), std::max(y, 0), std::max(-x, 0), std::max(-y, 0), 0, 0};
   p.width = std::min(int(f.width) - p.x, width - p.left); p.height = std::min(int(f.height) - p.y, height - p.top);
   return p;
@@ -23,8 +23,8 @@ Part within(const M7DrawFrameV1 &f, int x, int y, int width, int height) {
 struct Overlay {
   int width = 0, height = 0;
   virtual ~Overlay() = default;
-  virtual bool upload(const M7DrawFrameV1 &, const uint32_t *pixels, int w, int h) = 0;
-  virtual void draw(const M7DrawFrameV1 &, int x, int y, float black) = 0;
+  virtual bool upload(const StreamingDrawFrameV1 &, const uint32_t *pixels, int w, int h) = 0;
+  virtual void draw(const StreamingDrawFrameV1 &, int x, int y, float black) = 0;
 };
 
 namespace {
@@ -38,7 +38,7 @@ struct OpenGl final : Overlay {
     if (texture) glDeleteTextures(1, &texture);
     texture = framebuffer = 0; width = height = 0;
   }
-  bool upload(const M7DrawFrameV1 &f, const uint32_t *pixels, int w, int h) override {
+  bool upload(const StreamingDrawFrameV1 &f, const uint32_t *pixels, int w, int h) override {
     if (w != width || h != height) {
       drop();
       glGenTextures(1, &texture);
@@ -59,7 +59,7 @@ struct OpenGl final : Overlay {
     glBindTexture(GL_TEXTURE_2D, 0);
     return true;
   }
-  void draw(const M7DrawFrameV1 &f, int x, int y, float black) override {
+  void draw(const StreamingDrawFrameV1 &f, int x, int y, float black) override {
     const float under[4] = {0, 0, 0, black};
     glClearBufferfv(GL_COLOR, 0, under);
     const Part p = within(f, x, y, width, height);
@@ -69,13 +69,13 @@ struct OpenGl final : Overlay {
     glBlitFramebuffer(p.left, p.top, p.left + p.width, p.top + p.height, p.x, top, p.x + p.width, top - p.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, target(f));
   }
-  static GLuint target(const M7DrawFrameV1 &f) { return GLuint(reinterpret_cast<uintptr_t>(f.target)); }
+  static GLuint target(const StreamingDrawFrameV1 &f) { return GLuint(reinterpret_cast<uintptr_t>(f.target)); }
 };
 
 // Only records commands. Tsuki submits them, and says with the slot which of our
 // buffers the graphics card is done with.
 struct Vulkan final : Overlay {
-  struct Slot { VkBuffer buffer = VK_NULL_HANDLE; VkDeviceMemory memory = VK_NULL_HANDLE; void *mapped = nullptr; VkDeviceSize size = 0; } slots[M7_VULKAN_DRAW_SLOTS];
+  struct Slot { VkBuffer buffer = VK_NULL_HANDLE; VkDeviceMemory memory = VK_NULL_HANDLE; void *mapped = nullptr; VkDeviceSize size = 0; } slots[STREAMING_VULKAN_DRAW_SLOTS];
   VkDevice device = VK_NULL_HANDLE;
   VkPhysicalDeviceMemoryProperties memory{};
   bool ready = false; // the image is in this frame's slot
@@ -84,7 +84,7 @@ struct Vulkan final : Overlay {
 #define X(name) PFN_##name name = nullptr;
   COMMANDS(X)
 #undef X
-  bool open(const M7VulkanDeviceV1 *lent) {
+  bool open(const StreamingVulkanDeviceV1 *lent) {
     if (!lent || lent->size < sizeof(*lent)) return false;
     device = lent->device;
 #define X(name) if (!(name = reinterpret_cast<PFN_##name>(lent->get_proc(device, #name)))) return false;
@@ -118,16 +118,16 @@ struct Vulkan final : Overlay {
     s.size = size;
     return true;
   }
-  static const M7VulkanFrameV1 *recording(const M7DrawFrameV1 &f) {
-    const auto *r = static_cast<const M7VulkanFrameV1 *>(f.context);
-    const auto *to = static_cast<const M7VulkanImageV1 *>(f.target);
-    return r && r->size >= sizeof(*r) && r->slot < M7_VULKAN_DRAW_SLOTS && to && to->size >= sizeof(*to) ? r : nullptr;
+  static const StreamingVulkanFrameV1 *recording(const StreamingDrawFrameV1 &f) {
+    const auto *r = static_cast<const StreamingVulkanFrameV1 *>(f.context);
+    const auto *to = static_cast<const StreamingVulkanImageV1 *>(f.target);
+    return r && r->size >= sizeof(*r) && r->slot < STREAMING_VULKAN_DRAW_SLOTS && to && to->size >= sizeof(*to) ? r : nullptr;
   }
-  bool upload(const M7DrawFrameV1 &f, const uint32_t *pixels, int w, int h) override {
+  bool upload(const StreamingDrawFrameV1 &f, const uint32_t *pixels, int w, int h) override {
     ready = false;
     const auto *r = recording(f);
     if (!r) return false;
-    const VkFormat format = static_cast<const M7VulkanImageV1 *>(f.target)->format;
+    const VkFormat format = static_cast<const StreamingVulkanImageV1 *>(f.target)->format;
     if (format != VK_FORMAT_R8G8B8A8_UNORM && format != VK_FORMAT_B8G8R8A8_UNORM) return false;
     Slot &s = slots[r->slot];
     const size_t count = size_t(w) * size_t(h);
@@ -138,10 +138,10 @@ struct Vulkan final : Overlay {
     width = w; height = h;
     return ready = true;
   }
-  void draw(const M7DrawFrameV1 &f, int x, int y, float black) override {
+  void draw(const StreamingDrawFrameV1 &f, int x, int y, float black) override {
     const auto *r = recording(f);
     if (!r) return;
-    const VkImage image = static_cast<const M7VulkanImageV1 *>(f.target)->image;
+    const VkImage image = static_cast<const StreamingVulkanImageV1 *>(f.target)->image;
     const VkClearColorValue under{{0, 0, 0, black}};
     const VkImageSubresourceRange all{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
     vkCmdClearColorImage(r->command, image, VK_IMAGE_LAYOUT_GENERAL, &under, 1, &all);
@@ -160,15 +160,15 @@ struct Vulkan final : Overlay {
 };
 }
 
-Overlay *overlay_open(const M7OpenV1 *info) {
-  const auto *o = reinterpret_cast<const M7DrawOpenV1 *>(info);
+Overlay *overlay_open(const StreamingOpenV1 *info) {
+  const auto *o = reinterpret_cast<const StreamingDrawOpenV1 *>(info);
   if (info->size < sizeof(*o) || !o->device) return nullptr;
-  if (o->backend == M7_DRAW_OPENGL) return new OpenGl;
-  if (o->backend != M7_DRAW_VULKAN) return nullptr;
+  if (o->backend == STREAMING_DRAW_OPENGL) return new OpenGl;
+  if (o->backend != STREAMING_DRAW_VULKAN) return nullptr;
   std::unique_ptr<Vulkan> v(new Vulkan);
-  return v->open(static_cast<const M7VulkanDeviceV1 *>(o->device)) ? v.release() : nullptr;
+  return v->open(static_cast<const StreamingVulkanDeviceV1 *>(o->device)) ? v.release() : nullptr;
 }
 void overlay_close(Overlay *o) { delete o; }
-int overlay_upload(Overlay *o, const M7DrawFrameV1 *frame, const uint32_t *pixels, int width, int height) { return width > 0 && height > 0 && o->upload(*frame, pixels, width, height); }
-void overlay_draw(Overlay *o, const M7DrawFrameV1 *frame, int x, int y) { o->draw(*frame, x, y, 0); }
-void overlay_draw_over(Overlay *o, const M7DrawFrameV1 *frame, int x, int y, float black) { o->draw(*frame, x, y, black); }
+int overlay_upload(Overlay *o, const StreamingDrawFrameV1 *frame, const uint32_t *pixels, int width, int height) { return width > 0 && height > 0 && o->upload(*frame, pixels, width, height); }
+void overlay_draw(Overlay *o, const StreamingDrawFrameV1 *frame, int x, int y) { o->draw(*frame, x, y, 0); }
+void overlay_draw_over(Overlay *o, const StreamingDrawFrameV1 *frame, int x, int y, float black) { o->draw(*frame, x, y, black); }

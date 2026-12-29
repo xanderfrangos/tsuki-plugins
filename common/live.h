@@ -55,7 +55,7 @@ public:
       if (at->second != value) { at->second = value; ++s.changes; }
       return 1;
     }} {}
-  void load(const M7SettingV1 *settings) {
+  void load(const StreamingSettingV1 *settings) {
     std::lock_guard<std::mutex> hold(lock);
     values.clear();
     for (; settings && settings->key; ++settings) values[settings->key] = settings->value ? settings->value : "";

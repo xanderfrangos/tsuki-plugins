@@ -22,7 +22,7 @@ static void page(const std::string &saved) {
   std::ofstream(folder / "controllers.json", std::ios::binary) << saved;
 }
 
-static void ordinary(const M7PadSourceV2 *table) {
+static void ordinary(const StreamingPadSourceV2 *table) {
   Virtual xbox("Xbox", 0x045e, 0x028e), sony("DualSense", 0x054c, 0x0ce6);
   {
     Plugin c(table);
@@ -36,22 +36,22 @@ static void ordinary(const M7PadSourceV2 *table) {
     check(c.out[0].state.buttons == 0x1000 && c.out[0].state.ly == 32767 && c.out[0].state.lt == 255, "player one's buttons, stick and trigger, without Guide");
     check(c.out[1].state.buttons == 1 && c.out[1].state.rx == -12345 && c.out[1].state.lt == 0, "player two's, apart from them");
 
-    M7PadDetailsV2 d{};
+    StreamingPadDetailsV2 d{};
     check(c.t->details(c.p, &d) == 1 && d.capabilities == (CAN_RUMBLE | CAN_RUMBLE_TRIGGERS), "says what player one's controller can do");
     uint8_t state = 9, percent = 9;
     check(c.t->controller.battery(c.p, &state, &percent) == 1 && state <= 5 && (percent <= 100 || percent == 255), "battery reading is valid");
     check(c.t->battery_at(c.p, 1, &state, &percent) == 1 && c.t->battery_at(c.p, 2, &state, &percent) == 0, "battery for player two only while there is one");
-    c.send(M7_MOTORS, 1000, 2000); c.send(M7_TRIGGERS, 30, 40);
+    c.send(STREAMING_MOTORS, 1000, 2000); c.send(STREAMING_TRIGGERS, 30, 40);
     check(sony.rumble[0] == 1000 && sony.rumble[1] == 2000 && xbox.rumble[0] == -1, "rumble reaches player one only");
     check(sony.triggers[0] == 30 && sony.triggers[1] == 40, "trigger rumble too");
-    c.send(M7_FEEDBACK_RESET, 0, 0);
+    c.send(STREAMING_FEEDBACK_RESET, 0, 0);
     check(sony.rumble[0] == 0 && sony.triggers[0] == 0, "a reset stops both");
 
     const uint32_t before = d.device;
     sony.unplug();
     check(c.poll() == 2 && c.out[0].state.buttons == 0 && c.out[1].state.buttons == 1 && c.attached(1), "unplugging player one releases it and leaves player two alone");
     check(c.t->details(c.p, &d) == 0, "no details without a controller");
-    c.send(M7_MOTORS, 5, 5); // goes nowhere
+    c.send(STREAMING_MOTORS, 5, 5); // goes nowhere
     Virtual again("DualSense", 0x054c, 0x0ce6);
     again.button(SDL_CONTROLLER_BUTTON_X, 1);
     check(c.poll() == 2 && c.out[0].state.buttons == 0x4000, "plugged in again, it is player one again");
@@ -71,7 +71,7 @@ static void ordinary(const M7PadSourceV2 *table) {
   {
     Plugin c(table);
     check(c.poll() == 2 && c.out[0].family == XboxPad && c.out[1].family == PlayStationPad, "follows the order of the Controllers page");
-    c.send(M7_MOTORS, 7, 7);
+    c.send(STREAMING_MOTORS, 7, 7);
     check(xbox.rumble[0] == 7, "and rumble goes to its first controller");
   }
   page("{\"order\":[" + pad + "," + box + "],\"off\":[" + pad + "]}");
@@ -100,13 +100,13 @@ int main(int, char **argv) {
   if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER)) { std::printf("SDL: %s\n", SDL_GetError()); return 1; }
 #ifdef _WIN32
   HMODULE dll = LoadLibraryA(PLUGIN);
-  auto get = dll ? reinterpret_cast<M7GetProviderV1>(reinterpret_cast<void *>(GetProcAddress(dll, "m7_get_provider_v1"))) : nullptr;
+  auto get = dll ? reinterpret_cast<StreamingGetProviderV1>(reinterpret_cast<void *>(GetProcAddress(dll, "streaming_get_provider_v1"))) : nullptr;
 #else
   void *dll = dlopen(PLUGIN, RTLD_NOW | RTLD_LOCAL);
   if (!dll) std::printf("%s\n", dlerror());
-  auto get = dll ? reinterpret_cast<M7GetProviderV1>(dlsym(dll, "m7_get_provider_v1")) : nullptr;
+  auto get = dll ? reinterpret_cast<StreamingGetProviderV1>(dlsym(dll, "streaming_get_provider_v1")) : nullptr;
 #endif
-  auto *table = get ? reinterpret_cast<const M7PadSourceV2 *>(get("controller-source/1")) : nullptr;
+  auto *table = get ? reinterpret_cast<const StreamingPadSourceV2 *>(get("controller-source/1")) : nullptr;
   check(table && table->controller.base.size == sizeof(*table), "the plugin loads");
   if (table) ordinary(table);
   SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);

@@ -51,18 +51,18 @@ public:
       const uint32_t now = pad.state.buttons;
       if (open || closed) { // what was pressed for the menu stays hidden until it is let go
         hand.hidden |= now; hand.held = hand.tap = 0; hand.startAt = 0;
-        if (open) { mouse.letGo(hand); pad.state = M7PadV1{}; continue; }
+        if (open) { mouse.letGo(hand); pad.state = StreamingPadV1{}; continue; }
       }
       const uint32_t buttons = hand.visible(now);
       // Guide is pressed alone, or the PC could take it for a combination.
-      if (ms < guideUntil && (pad.device == guideFor || !guideFor)) { pad.state = M7PadV1{}; pad.state.buttons = GUIDE; if (!guideFor) guideFor = pad.device; continue; }
+      if (ms < guideUntil && (pad.device == guideFor || !guideFor)) { pad.state = StreamingPadV1{}; pad.state.buttons = GUIDE; if (!guideFor) guideFor = pad.device; continue; }
       if (hand.mouse) {
         mouse.drive(hand, pad.state, s.swapFaces ? swapped(buttons) : buttons, ms);
-        pad.state = M7PadV1{};
+        pad.state = StreamingPadV1{};
       } else pad.state.buttons = buttons;
       // Tsuki shows its stats on these four, and keeps them from the game. The
       // game doesn't get what is left of them either.
-      if ((buttons & STATS) == STATS) { pad.state = M7PadV1{}; pad.state.buttons = STATS; hand.stats = true; mouse.letGo(hand); }
+      if ((buttons & STATS) == STATS) { pad.state = StreamingPadV1{}; pad.state.buttons = STATS; hand.stats = true; mouse.letGo(hand); }
       else if (hand.stats) { hand.stats = false; hand.hidden |= now; pad.state.buttons = 0; }
     }
     closed = false;
@@ -76,31 +76,31 @@ public:
     return extra;
   }
 
-  // Tsuki's window input. Returns the number of reports, or M7_DESKTOP_DEFAULT
+  // Tsuki's window input. Returns the number of reports, or STREAMING_DESKTOP_DEFAULT
   // for whatever isn't meant for the menu.
-  int32_t input(const M7FocusedEventV1 &event, M7InputReportV1 *out, uint32_t capacity, uint64_t ms) {
+  int32_t input(const StreamingFocusedEventV1 &event, StreamingInputReportV1 *out, uint32_t capacity, uint64_t ms) {
     hold h(lock);
-    const M7DesktopEventV1 &e = event.base;
-    if (e.kind == M7_FOCUSED_POLL) {
-      absolute = e.flags & M7_ABSOLUTE_POINTER;
+    const StreamingDesktopEventV1 &e = event.base;
+    if (e.kind == STREAMING_FOCUSED_POLL) {
+      absolute = e.flags & STREAMING_ABSOLUTE_POINTER;
       askedAt = ms;
       uint32_t n = 0;
-      for (int id = 1; id <= M7_LOCAL_KEYBOARD_GRAB && n < capacity; ++id) {
+      for (int id = 1; id <= STREAMING_LOCAL_KEYBOARD_GRAB && n < capacity; ++id) {
         if (!(actions & (1u << id))) continue;
-        out[n] = M7InputReportV1{}; out[n].base.kind = M7_LOCAL_ACTION; out[n].base.x = id; ++n;
+        out[n] = StreamingInputReportV1{}; out[n].base.kind = STREAMING_LOCAL_ACTION; out[n].base.x = id; ++n;
       }
       actions = 0;
       return int32_t(n + mouse.take(out + n, capacity - n));
     }
-    if (!(e.flags & M7_INPUT_LAYER)) return M7_DESKTOP_DEFAULT;
+    if (!(e.flags & STREAMING_INPUT_LAYER)) return STREAMING_DESKTOP_DEFAULT;
     if (!open) return 0; // the end of a press that closed it
-    if (e.kind == M7_KEY_DOWN) {
+    if (e.kind == STREAMING_KEY_DOWN) {
       if (opener) { opener = 0; changed(); } // the hints follow what is used
       key(e.code, false);
-    } else if (e.kind == M7_MOUSE_WHEEL && e.dy) move(e.dy > 0 ? -1 : 1);
-    else if (e.kind == M7_MOUSE_DOWN && e.code == 3) back();
-    else if (e.kind == M7_MOUSE_MOVE || e.kind == M7_MOUSE_DOWN || e.kind == M7_TOUCH_DOWN) {
-      const bool placed = e.kind == M7_TOUCH_DOWN || e.flags & M7_ABSOLUTE_POINTER, press = e.kind == M7_TOUCH_DOWN || (e.kind == M7_MOUSE_DOWN && e.code == 1);
+    } else if (e.kind == STREAMING_MOUSE_WHEEL && e.dy) move(e.dy > 0 ? -1 : 1);
+    else if (e.kind == STREAMING_MOUSE_DOWN && e.code == 3) back();
+    else if (e.kind == STREAMING_MOUSE_MOVE || e.kind == STREAMING_MOUSE_DOWN || e.kind == STREAMING_TOUCH_DOWN) {
+      const bool placed = e.kind == STREAMING_TOUCH_DOWN || e.flags & STREAMING_ABSOLUTE_POINTER, press = e.kind == STREAMING_TOUCH_DOWN || (e.kind == STREAMING_MOUSE_DOWN && e.code == 1);
       int at = level().index;
       if (placed) at = rowAt(e);
       else { // no pointer to see, so pushing the mouse moves the selection
@@ -343,18 +343,18 @@ private:
       case Item::Guide: guideFor = opener; guideUntil = ms + 300; break;
       case Item::Stats: {
         const auto also = reinterpret_cast<int (*)()>(graphs("tsuki_graphs_toggle_v1"));
-        if (!also || also()) local(M7_LOCAL_STATS);
+        if (!also || also()) local(STREAMING_LOCAL_STATS);
         break;
       }
-      case Item::FullScreen: local(M7_LOCAL_FULLSCREEN); break;
-      case Item::Minimize: local(M7_LOCAL_MINIMIZE); break;
-      case Item::MouseMode: local(M7_LOCAL_MOUSE_MODE); break;
+      case Item::FullScreen: local(STREAMING_LOCAL_FULLSCREEN); break;
+      case Item::Minimize: local(STREAMING_LOCAL_MINIMIZE); break;
+      case Item::MouseMode: local(STREAMING_LOCAL_MOUSE_MODE); break;
       default: break;
     }
   }
   // Tsuki only takes actions while its window is focused. The buttons that mean
   // disconnect work from the couch either way.
-  void leave() { leaving = hasPads; if (canAct) actions |= 1u << M7_LOCAL_DISCONNECT; }
+  void leave() { leaving = hasPads; if (canAct) actions |= 1u << STREAMING_LOCAL_DISCONNECT; }
   void change(Item item, const std::string &to) {
     const LiveRows::Change c = rows.change(item, to);
     if (!c.page.empty()) background.save(c.page, c.key, c.value);
@@ -390,7 +390,7 @@ private:
     background.finish();
     h.lock();
   }
-  int rowAt(const M7DesktopEventV1 &e) const {
+  int rowAt(const StreamingDesktopEventV1 &e) const {
     if (!e.width || !e.height) return -1;
     return place.at(float(e.x) / e.width * windowW - cardX, float(e.y) / e.height * windowH - cardY);
   }

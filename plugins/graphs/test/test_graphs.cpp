@@ -22,9 +22,9 @@ static void capture() {
   auto run = [&](bool vsync, bool vrr, uint32_t kind, uint32_t from, uint64_t at) { // twenty frames, each captured 8 ms before it is drawn
     f.mode(vsync, vrr, {});
     for (uint32_t i = from; i < from + 20; ++i, at += 8000) {
-      M7FrameMeta m{}; m.tags[0] = i; m.tags[1] = i * 720; m.receive_us = m.reassembled_us = at - 2000; m.modeled_lead_us = 6000;
+      StreamingFrameMeta m{}; m.tags[0] = i; m.tags[1] = i * 720; m.receive_us = m.reassembled_us = at - 2000; m.modeled_lead_us = 6000;
       f.drawing(i, m, at, nullptr);
-      f.presentation({i, at + 1000, at + 1500, M7_PRESENT_CALL, 0, 0, 0, 0, 0});
+      f.presentation({i, at + 1000, at + 1500, STREAMING_PRESENT_CALL, 0, 0, 0, 0, 0});
       if (kind) f.presentation({i, at + 5000, at + 5100, kind, 0, 0, 0, i, i});
     }
     return f.take(0.1);
@@ -36,9 +36,9 @@ static void capture() {
   check(is(p, CaptureEnd::Present, 0) && named(p, L"Capture-to-Present"), "nothing measured yet");
   p = run(false, true, 0, 1, 1000000);
   check(is(p, CaptureEnd::Submit, 9) && named(p, L"Capture-to-Submit"), "without a display time it ends when the frame is handed over");
-  p = run(false, true, M7_REFRESH, 21, 2000000);
+  p = run(false, true, STREAMING_REFRESH, 21, 2000000);
   check(p.end == CaptureEnd::Present && about(p.main[CaptureToDisplay].high, 13), "with a refresh it ends there");
-  p = run(false, true, M7_DISPLAY, 41, 3000000);
+  p = run(false, true, STREAMING_DISPLAY, 41, 3000000);
   check(is(p, CaptureEnd::Render, 13) && named(p, L"Capture-to-Render"), "with a display time it ends there");
   p = run(false, true, 0, 61, 4000000);
   check(p.end == CaptureEnd::Render, "a second without display times changes nothing");
@@ -48,7 +48,7 @@ static void capture() {
   f.start();
   p = run(true, false, 0, 1, 1000000);
   check(is(p, CaptureEnd::Waiting, 0) && named(p, L"Capture-to-Display"), "with V-Sync at a fixed rate it waits for a refresh");
-  p = run(true, false, M7_REFRESH, 21, 2000000);
+  p = run(true, false, STREAMING_REFRESH, 21, 2000000);
   check(is(p, CaptureEnd::Present, 13), "and shows that");
   p = run(true, false, 0, 41, 6000000);
   check(is(p, CaptureEnd::Waiting, 0), "and waits again once there are none");
@@ -73,17 +73,17 @@ static void numbers() {
   f.take(0.1);
   // Ten frames, 8 ms apart but for one 20 ms late, with 1000 bytes each
   uint64_t at = 1000000;
-  auto meta = [](uint32_t n, uint64_t us) { M7FrameMeta m{}; m.tags[0] = n; m.tags[1] = n * 720; m.tags[2] = 1; m.receive_us = us - 1500; m.reassembled_us = us; m.decode_submit_us = us; m.modeled_lead_us = 6000 + 4200; return m; };
+  auto meta = [](uint32_t n, uint64_t us) { StreamingFrameMeta m{}; m.tags[0] = n; m.tags[1] = n * 720; m.tags[2] = 1; m.receive_us = us - 1500; m.reassembled_us = us; m.decode_submit_us = us; m.modeled_lead_us = 6000 + 4200; return m; };
   for (uint32_t i = 1; i <= 10; ++i) {
     at += i == 6 ? 28000 : 8000;
     f.arrival({i, i * 720, 1000, 0, 12, 3, at - 1500, at});
     f.decode({i, i * 720, at, at + 2500});
     f.drawing(i, meta(i, at), at + 3000, nullptr);
-    f.presentation({i, at + 4000, at + 4300, M7_PRESENT_CALL, 0, 0, 0, 0, 0});
-    f.presentation({i, at + 4300, 0, M7_SUBMISSION, i, i * 720, 1, 0, 0});
-    f.presentation({i, at + 9000, at + 9100, M7_DISPLAY, 0, 0, 0, 0, 0});
+    f.presentation({i, at + 4000, at + 4300, STREAMING_PRESENT_CALL, 0, 0, 0, 0, 0});
+    f.presentation({i, at + 4300, 0, STREAMING_SUBMISSION, i, i * 720, 1, 0, 0});
+    f.presentation({i, at + 9000, at + 9100, STREAMING_DISPLAY, 0, 0, 0, 0, 0});
   }
-  M7CountersV1 c{};
+  StreamingCountersV1 c{};
   c.wire_bytes = 125000; c.queue_depth = 2; c.frames_lost = 1; c.skipped = 2; c.queue_drops = 1;
   f.counters(c);
   Point p = f.take(0.1);
@@ -116,7 +116,7 @@ static void numbers() {
     f.decode({i, i * 720, at, at + i});
     if (i == 3) continue;
     f.drawing(i, meta(i, at + i * 8000), at + i * 8000, nullptr);
-    if (i != 8) f.presentation({i, 0, 0, M7_SUBMISSION, i, i * 720, i != 6, 0, 0});
+    if (i != 8) f.presentation({i, 0, 0, STREAMING_SUBMISSION, i, i * 720, i != 6, 0, 0});
   }
   f.counters({});
   check((p = f.take(0.1), is(ClientDrops, 2)), "a replaced and a refused frame were dropped by pacing");
@@ -130,7 +130,7 @@ static void numbers() {
   s->open = s->active = 1; s->size = sizeof(TimestampStats);
   for (uint32_t i = 1; i < 30; ++i) {
     const uint64_t us = 9000000 + i * 16667;
-    M7FrameMeta m = meta(i, us); m.tags[1] = i * 1500; m.modeled_lead_us = 0;
+    StreamingFrameMeta m = meta(i, us); m.tags[1] = i * 1500; m.modeled_lead_us = 0;
     f.drawing(i, m, us, s.get()); f.drawing(i, m, us, s.get());
     TimestampFrame t{}; t.id = i; t.submitted_us = us + 5000; t.rtp = m.tags[1]; t.drawing_us = 900;
     s->queue_us[s->count % 64] = 700;
@@ -223,12 +223,12 @@ static uint64_t us() { return uint64_t(testMs() * 1000); }
 
 struct Rig {
   TestScreen at{1920, 1080};
-  const M7DrawMediaV1 *draw = nullptr; void *card = nullptr;
+  const StreamingDrawMediaV1 *draw = nullptr; void *card = nullptr;
   uint32_t frame = 0; int drawn = 0; double worst = 0;
-  M7LayerV1 out{};
+  StreamingLayerV1 out{};
   int32_t picture() {
-    M7FrameMeta m{}; m.tags[0] = ++frame; m.tags[1] = frame * 750; m.reassembled_us = us();
-    M7DrawFrameV1 f{}; at.lend(f); f.id = frame; f.frame = &m; f.now_us = us(); f.fresh = frame == 1;
+    StreamingFrameMeta m{}; m.tags[0] = ++frame; m.tags[1] = frame * 750; m.reassembled_us = us();
+    StreamingDrawFrameV1 f{}; at.lend(f); f.id = frame; f.frame = &m; f.now_us = us(); f.fresh = frame == 1;
     out.size = sizeof(out);
     const uint64_t t = us();
     const int32_t did = draw->layer(card, &f, &out);
@@ -254,18 +254,18 @@ static void button(uint8_t b, bool down) {
 
 static void plugin(bool shownAtFirst) {
   void *dll = SDL_LoadObject(PLUGIN);
-  auto get = dll ? reinterpret_cast<M7GetProviderV1>(SDL_LoadFunction(dll, "m7_get_provider_v1")) : nullptr;
+  auto get = dll ? reinterpret_cast<StreamingGetProviderV1>(SDL_LoadFunction(dll, "streaming_get_provider_v1")) : nullptr;
   check(get && !get("video-filter/1"), "the plugin loads");
   if (!get) return;
   Rig rig;
   check(rig.at.ready(), "there is a screen");
-  rig.draw = reinterpret_cast<const M7DrawMediaV1 *>(get("video-draw/1"));
-  auto *hooks = reinterpret_cast<const M7SessionHooksExV1 *>(get("session-hooks/1"));
-  auto *input = reinterpret_cast<const M7MapperV1 *>(get("desktop-input/1"));
-  M7SettingV1 settings[40] = {{"shows", "Text and graphs"}, {"size", "100%"}, {"history", "10 seconds"}, {"opacity", "75%"}, {"height", "Normal"}, {"position", "Right"}, {"chips", "true"}};
+  rig.draw = reinterpret_cast<const StreamingDrawMediaV1 *>(get("video-draw/1"));
+  auto *hooks = reinterpret_cast<const StreamingSessionHooksExV1 *>(get("session-hooks/1"));
+  auto *input = reinterpret_cast<const StreamingMapperV1 *>(get("desktop-input/1"));
+  StreamingSettingV1 settings[40] = {{"shows", "Text and graphs"}, {"size", "100%"}, {"history", "10 seconds"}, {"opacity", "75%"}, {"height", "Normal"}, {"position", "Right"}, {"chips", "true"}};
   int n = 7;
   for (const GraphSpec &g : GRAPHS) if (DEFAULTS >> g.id & 1) settings[n++] = {g.key, "true"};
-  M7DrawOpenV1 info{}; rig.at.lend(info); const uint32_t backend = info.backend; info.base.settings = settings; info.base.width = 1920; info.base.height = 1080; info.base.fps = 120; info.base.format = 0x0100; info.backend = 77;
+  StreamingDrawOpenV1 info{}; rig.at.lend(info); const uint32_t backend = info.backend; info.base.settings = settings; info.base.width = 1920; info.base.height = 1080; info.base.fps = 120; info.base.format = 0x0100; info.backend = 77;
   check(!rig.draw->base.open(&info.base), "refuses a graphics API it doesn't know");
   info.backend = backend;
   rig.card = rig.draw->base.open(&info.base);
@@ -273,10 +273,10 @@ static void plugin(bool shownAtFirst) {
   check(rig.card && hook && mapper, "all parts open");
   if (!rig.card) return;
   auto asked = [&] { // whether it wants Tsuki's text switched
-    M7FocusedEventV1 e{}; e.base.kind = M7_FOCUSED_POLL;
-    M7InputReportV1 r[4];
+    StreamingFocusedEventV1 e{}; e.base.kind = STREAMING_FOCUSED_POLL;
+    StreamingInputReportV1 r[4];
     const int32_t got = input->map(mapper, &e, r, 4);
-    return got == 1 && r[0].base.kind == M7_LOCAL_ACTION && r[0].base.x == M7_LOCAL_STATS;
+    return got == 1 && r[0].base.kind == STREAMING_LOCAL_ACTION && r[0].base.x == STREAMING_LOCAL_STATS;
   };
   check(rig.run(700) == shownAtFirst, shownAtFirst ? "shows at once when Tsuki starts with stats" : "stays hidden until the stats show");
   if (shownAtFirst) check(rig.drawn >= 2 && rig.drawn <= 6, "a new card about five times a second");

@@ -49,7 +49,7 @@ public:
   }
 
   // Touchpad, motion and what the controller can do. False if it is gone.
-  bool details(uint32_t device, const Rates &rates, M7PadDetailsV2 &d) {
+  bool details(uint32_t device, const Rates &rates, StreamingPadDetailsV2 &d) {
     Controller *c = by(device);
     if (!c) return false;
     d.device = device; d.capabilities = c->can;
@@ -169,11 +169,11 @@ private:
     SDL_Log("[controllers] connected: %s", c->pad.name.c_str());
     pads.push_back(std::move(c));
   }
-  static M7PadV1 state(SDL_GameController *h) {
+  static StreamingPadV1 state(SDL_GameController *h) {
     static const uint32_t map[SDL_CONTROLLER_BUTTON_MAX] = { // in SDL's order
       0x1000, 0x2000, 0x4000, 0x8000, BACK, GUIDE, START, 0x0040, 0x0080, L1, R1, 0x0001, 0x0002, 0x0004, 0x0008,
       0x200000, 0x010000, 0x020000, 0x040000, 0x080000, 0x100000};
-    M7PadV1 s{};
+    StreamingPadV1 s{};
     for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b)
       if (SDL_GameControllerGetButton(h, SDL_GameControllerButton(b))) s.buttons |= map[b];
     auto axis = [&](SDL_GameControllerAxis a) { return int(SDL_GameControllerGetAxis(h, a)); };

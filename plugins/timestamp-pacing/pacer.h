@@ -73,9 +73,9 @@ struct Pacer {
   // ownUs is how long the frame was stuck behind our own wait for the one before.
   // That is not network or decoder delay. Counting it would make the buffer pay
   // for itself.
-  uint64_t plan(const M7FrameMeta &frame, uint64_t decodedUs, uint64_t nowUs, uint64_t ownUs) {
+  uint64_t plan(const StreamingFrameMeta &frame, uint64_t decodedUs, uint64_t nowUs, uint64_t ownUs) {
     plannedVblankUs = 0;
-    if (m7_generated(&frame)) return nowUs;
+    if (streaming_generated(&frame)) return nowUs;
     uint64_t queuedUs = 0;
     if (frame.reassembled_us && frame.decode_submit_us > frame.reassembled_us) queuedUs = frame.decode_submit_us - frame.reassembled_us;
     ownUs = std::min(ownUs, queuedUs);

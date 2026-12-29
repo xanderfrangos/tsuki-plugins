@@ -22,10 +22,10 @@ $to = @{Tsuki = $copy; Build = $Build}
 & "$PSScriptRoot\install.ps1" @to -Remove 6>$null
 function Get-Listing { Get-ChildItem "$copy\core-plugins", "$copy\UI\core-plugins" -File -ErrorAction SilentlyContinue | Get-FileHash | ForEach-Object { "$($_.Path) $($_.Hash)" } }
 $before = Get-Listing
-$sandbox = $env:M7_CORE_SANDBOX
+$sandbox = $env:STREAMING_CORE_SANDBOX
 Push-Location $copy
 try {
-    $env:M7_CORE_SANDBOX = 'off' # Tsuki doesn't run plugins like these in its sandbox. This is only for the programs started here
+    $env:STREAMING_CORE_SANDBOX = 'off' # Tsuki doesn't run plugins like these in its sandbox. This is only for the programs started here
     foreach ($name in $plugins) {
         $launcher = if ($name -eq 'gamepad-ui') { @{Launcher = 'gamepad'} } else { @{} }
         & "$PSScriptRoot\install.ps1" -Plugin $name @to @launcher 6>$null
@@ -88,6 +88,6 @@ try {
         Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) demo clip, see $log"
         if (!$ok) { $failed += 'demo clip' }
     }
-} finally { Pop-Location; & "$PSScriptRoot\install.ps1" @to 6>$null; $env:M7_CORE_SANDBOX = $sandbox }
+} finally { Pop-Location; & "$PSScriptRoot\install.ps1" @to 6>$null; $env:STREAMING_CORE_SANDBOX = $sandbox }
 if ($failed) { Write-Host "`nFAILED: $($failed -join ', ')"; exit 1 }
 Write-Host "`nEverything passed."

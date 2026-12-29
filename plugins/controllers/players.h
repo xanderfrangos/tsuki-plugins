@@ -16,7 +16,7 @@ struct Pad { // one physical controller, as its source just read it
   std::string key;     // recognizes a controller that comes back
   std::string name;
   uint32_t family = UnknownPad;
-  M7PadV1 state{};
+  StreamingPadV1 state{};
 };
 
 class Players {
@@ -36,7 +36,7 @@ public:
       slots[i].device = pad->device; slots[i].key = pad->key; slots[i].family = pad->family;
     }
     count = 0;
-    std::fill(out, out + MAX, M7ControllerV1{});
+    std::fill(out, out + MAX, StreamingControllerV1{});
     for (int i = 0; i < MAX; ++i) {
       const Pad *pad = find(pads, slots[i].device);
       out[i].family = slots[i].family; // an empty first place still counts as a neutral controller
@@ -51,7 +51,7 @@ public:
   }
   uint32_t device(int player) const { return player >= 0 && player < MAX ? slots[player].device : 0; } // 0 without a controller
 
-  M7ControllerV1 out[MAX]{};
+  StreamingControllerV1 out[MAX]{};
   int count = 0; // places to report, including empty ones between players
 
 private:

@@ -28,7 +28,7 @@ struct Vulkan final : Gpu {
   struct Buffer { VkBuffer buffer = VK_NULL_HANDLE; VkDeviceMemory memory = VK_NULL_HANDLE; uint8_t *mapped = nullptr; size_t size = 0; uint64_t used = 0; };
   struct Image { VkImage image = VK_NULL_HANDLE; VkDeviceMemory memory = VK_NULL_HANDLE; VkImageView view = VK_NULL_HANDLE; int width = 0, height = 0; VkFormat format = VK_FORMAT_UNDEFINED; };
   struct Old { Buffer buffer; Image image; uint64_t used; VkPipeline pipeline = VK_NULL_HANDLE; }; // that the graphics card may still read
-  struct Slot { Buffer constants; VkDescriptorPool pool = VK_NULL_HANDLE; uint64_t frame = 0; } slots[M7_VULKAN_DRAW_SLOTS];
+  struct Slot { Buffer constants; VkDescriptorPool pool = VK_NULL_HANDLE; uint64_t frame = 0; } slots[STREAMING_VULKAN_DRAW_SLOTS];
   static constexpr uint32_t Passes = 8, Block = 256, Blocks = 32; // a frame has at most ten, and Vulkan's largest alignment is 256
 
   VkDevice device = VK_NULL_HANDLE;
@@ -47,7 +47,7 @@ struct Vulkan final : Gpu {
   uint64_t recorded = 0, done = 0; // frames
   Slot *slot = nullptr;
   VkCommandBuffer command = VK_NULL_HANDLE;
-  M7VulkanImageV1 target{};
+  StreamingVulkanImageV1 target{};
   VkExtent2D extent{};
   uint32_t blocks = 0, at[Slots]{}; // where the constants are in this slot's buffer
 
@@ -61,7 +61,7 @@ struct Vulkan final : Gpu {
   COMMANDS(X)
 #undef X
 
-  bool open(const M7VulkanDeviceV1 *lent) {
+  bool open(const StreamingVulkanDeviceV1 *lent) {
     if (!lent || lent->size < sizeof(*lent)) return false;
 #define X(name) if (!(name = reinterpret_cast<PFN_##name>(lent->get_proc(lent->device, #name)))) return false;
     COMMANDS(X)
@@ -166,10 +166,10 @@ struct Vulkan final : Gpu {
   }
   int bits() const override { return target.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 || target.format == VK_FORMAT_A2R10G10B10_UNORM_PACK32 ? 10 : 8; }
 
-  bool start(const M7DrawFrameV1 &f) override {
-    const auto *r = static_cast<const M7VulkanFrameV1 *>(f.context);
-    const auto *to = static_cast<const M7VulkanImageV1 *>(f.target);
-    if (!r || r->size < sizeof(*r) || r->slot >= M7_VULKAN_DRAW_SLOTS || !to || to->size < sizeof(*to)) return false;
+  bool start(const StreamingDrawFrameV1 &f) override {
+    const auto *r = static_cast<const StreamingVulkanFrameV1 *>(f.context);
+    const auto *to = static_cast<const StreamingVulkanImageV1 *>(f.target);
+    if (!r || r->size < sizeof(*r) || r->slot >= STREAMING_VULKAN_DRAW_SLOTS || !to || to->size < sizeof(*to)) return false;
     slot = &slots[r->slot]; command = r->command; target = *to; extent = {f.width, f.height};
     done = std::max(done, slot->frame);
     slot->frame = ++recorded;
@@ -366,8 +366,8 @@ struct Vulkan final : Gpu {
 };
 }
 
-std::unique_ptr<Gpu> openVulkan(const M7DrawOpenV1 &o) {
+std::unique_ptr<Gpu> openVulkan(const StreamingDrawOpenV1 &o) {
   auto v = std::make_unique<Vulkan>();
-  if (!v->open(static_cast<const M7VulkanDeviceV1 *>(o.device))) return nullptr;
+  if (!v->open(static_cast<const StreamingVulkanDeviceV1 *>(o.device))) return nullptr;
   return v;
 }

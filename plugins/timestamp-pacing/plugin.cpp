@@ -24,7 +24,7 @@ constexpr uint64_t MaximumHoldUs = 35000;
 constexpr uint64_t LogEveryUs = 5000000;
 
 CoreVrr core;
-const M7PacingV1 *vrr; // its functions
+const StreamingPacingV1 *vrr; // its functions
 Policy *behind;        // and its session
 TimestampPacingOptions options;
 bool pacing = true;
@@ -65,7 +65,7 @@ struct Stream : Pacer {
     Pacer::reset();
     holdFromUs = holdUntilUs = 0;
   }
-  uint64_t plan(const M7FrameMeta &frame, uint64_t decodedUs, uint64_t nowUs) {
+  uint64_t plan(const StreamingFrameMeta &frame, uint64_t decodedUs, uint64_t nowUs) {
     const uint64_t from = std::max(frame.reassembled_us, holdFromUs), until = std::min(frame.decode_submit_us, holdUntilUs);
     return Pacer::plan(frame, decodedUs, nowUs, frame.reassembled_us && until > from ? until - from : 0);
   }
@@ -94,7 +94,7 @@ Policy *start(int fps, int refresh, int adaptive, int scheduled, int vsync, int 
   published = {};
   published.size = sizeof(published); published.open = 1;
   published.vsync = vsync != 0; published.vrr = adaptive != 0;
-  const bool fits = !scheduled && (adaptive ? !vsync : vsync && (fixed & M7_FIXED_PACING));
+  const bool fits = !scheduled && (adaptive ? !vsync : vsync && (fixed & STREAMING_FIXED_PACING));
   try { ours = std::make_unique<Stream>(fps, refresh, vsync != 0, fits); }
   catch (...) { ours.reset(); }
   return behind; // so what isn't replaced below can go straight there
@@ -109,12 +109,12 @@ void reset(Policy *) {
   if (ours) ours->reset();
 }
 
-uint64_t decide(const M7FrameMeta *frame, uint64_t decoded, uint64_t now, uint64_t theirs) {
+uint64_t decide(const StreamingFrameMeta *frame, uint64_t decoded, uint64_t now, uint64_t theirs) {
   Stream *const p = ours.get();
   if (!p) return theirs;
   p->follow();
   p->next = {};
-  p->next.rtp = m7_generated(frame) ? 0 : frame->tags[1];
+  p->next.rtp = streaming_generated(frame) ? 0 : frame->tags[1];
   p->decodedUs = decoded; p->startedUs = now;
   if (!p->active) return theirs;
   p->log(now);
@@ -122,11 +122,11 @@ uint64_t decide(const M7FrameMeta *frame, uint64_t decoded, uint64_t now, uint64
   if (at > now) { p->next.flags |= TS_PLANNED; p->plannedUs = at; }
   return at;
 }
-uint64_t plan(Policy *, const M7FrameMeta *frame, uint64_t decoded, uint64_t now, int *latched) {
+uint64_t plan(Policy *, const StreamingFrameMeta *frame, uint64_t decoded, uint64_t now, int *latched) {
   return decide(frame, decoded, now, vrr->plan(behind, frame, decoded, now, latched));
 }
-uint64_t planWithProposal(Policy *, const M7FrameMeta *frame, uint64_t decoded, uint64_t now, int *latched,
-                          const M7TimingProposalV1 *proposal) {
+uint64_t planWithProposal(Policy *, const StreamingFrameMeta *frame, uint64_t decoded, uint64_t now, int *latched,
+                          const StreamingTimingProposalV1 *proposal) {
   return decide(frame, decoded, now, vrr->plan_with_proposal(behind, frame, decoded, now, latched, proposal));
 }
 void prepared(Policy *, uint64_t from, uint64_t until) {
@@ -167,27 +167,27 @@ void disjoint(Policy *) {
   p->lastVblankUs = 0;
   p->refreshSeenUs = 0;
 }
-void snapshot(Policy *, uint64_t now, M7PolicyStats *out, char *text, size_t size) {
+void snapshot(Policy *, uint64_t now, StreamingPolicyStats *out, char *text, size_t size) {
   vrr->snapshot(behind, now, out, text, size);
   if (text) published.text_us = now;
   if (ours && ours->active && text && size)
     std::snprintf(text, size, "Timestamp pacing: %.2f ms buffer, %.1f FPS source\n", ours->timing.bufferUs() / 1000,
                   1e6 / ours->timing.sourcePeriodUs());
 }
-void captureReader(Policy *, M7CaptureClockReader read) { published.clock = read; vrr->capture_reader(behind, read); }
+void captureReader(Policy *, StreamingCaptureClockReader read) { published.clock = read; vrr->capture_reader(behind, read); }
 }
 TSUKI_LIVE(live)
 
-EXPORT const M7PacingV1 *m7_get_pacing_v1() {
-  static M7PacingV1 table{};
-  static const M7PacingV1 *const chosen = []() -> const M7PacingV1 * {
+EXPORT const StreamingPacingV1 *streaming_get_pacing_v1() {
+  static StreamingPacingV1 table{};
+  static const StreamingPacingV1 *const chosen = []() -> const StreamingPacingV1 * {
     if (!(vrr = core.load())) return nullptr;
     table = core.copy();
     table.open = start;
     table.close = finish;
     table.reset = reset;
     table.plan = plan;
-    if (m7_pacing_has_proposal(vrr)) table.plan_with_proposal = planWithProposal;
+    if (streaming_pacing_has_proposal(vrr)) table.plan_with_proposal = planWithProposal;
     table.prepared = prepared;
     table.commit = commit;
     table.feedback = feedback;
@@ -198,8 +198,8 @@ EXPORT const M7PacingV1 *m7_get_pacing_v1() {
   }();
   return chosen;
 }
-EXPORT int m7_configure_pacing_v1(const M7SettingV1 *settings) {
-  if (!m7_get_pacing_v1()) return -1;
+EXPORT int streaming_configure_pacing_v1(const StreamingSettingV1 *settings) {
+  if (!streaming_get_pacing_v1()) return -1;
   live.load(settings);
   return core.configure(CoreVrrSettings);
 }

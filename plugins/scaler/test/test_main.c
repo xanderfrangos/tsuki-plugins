@@ -4,8 +4,8 @@
 // exits with 1 if any is out of bounds. The windows are off screen.
 #include <math.h>
 
-static const M7MediaV1 *flt;
-static const M7DrawMediaV1 *drw;
+static const StreamingMediaV1 *flt;
+static const StreamingDrawMediaV1 *drw;
 static void *fc, *dc;
 static DrawInputs in;
 static int failed;
@@ -18,18 +18,18 @@ static void within(double value, double most, const char *what, const char *unit
   failed |= !(value <= most);
 }
 
-static M7FrameMeta tag(uint64_t n) {
-  return (M7FrameMeta){.tags = {(uint32_t)n, (uint32_t)n * 1500, 1u | (full_range ? 2u : 0), (uint32_t)hdr}, .reassembled_us = 1, .decode_submit_us = 1};
+static StreamingFrameMeta tag(uint64_t n) {
+  return (StreamingFrameMeta){.tags = {(uint32_t)n, (uint32_t)n * 1500, 1u | (full_range ? 2u : 0), (uint32_t)hdr}, .reassembled_us = 1, .decode_submit_us = 1};
 }
-static void start(Stream stream, int sw, int sh, int ow, int oh, const M7SettingV1 *settings) {
+static void start(Stream stream, int sw, int sh, int ow, int oh, const StreamingSettingV1 *settings) {
   s = stream; SW = sw; SH = sh;
-  window = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, L"m7-draw-test", L"scaler test", WS_POPUP | WS_VISIBLE, -20000, -20000, ow, oh, NULL, NULL, NULL, NULL);
+  window = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, L"tsuki-draw-test", L"scaler test", WS_POPUP | WS_VISIBLE, -20000, -20000, ow, oh, NULL, NULL, NULL, NULL);
   assert(window);
   const uint8_t layout[6] = {130, 1, 2, 3, 0, 0};
   view = ml_dxgi_open(NULL, s.fmt, 0, NULL, NULL, 0, sw, sh, 60, 0, 0, 0, layout, NULL, 0, NULL, fixed_mode);
   assert(view && view->ten == s.ten && view->full == s.full);
-  M7DrawOpenV1 o = {.base = {.size = sizeof(o), .settings = settings, .width = sw, .height = sh, .format = s.fmt}, .device = ml_dxgi_device(view), .backend = M7_DRAW_D3D11};
-  M7OpenV1 fo = o.base;
+  StreamingDrawOpenV1 o = {.base = {.size = sizeof(o), .settings = settings, .width = sw, .height = sh, .format = s.fmt}, .device = ml_dxgi_device(view), .backend = STREAMING_DRAW_D3D11};
+  StreamingOpenV1 fo = o.base;
   fo.size = sizeof(fo);
   fc = flt->open(&fo); dc = drw->base.open(&o.base);
   assert(fc && dc);
@@ -37,18 +37,18 @@ static void start(Stream stream, int sw, int sh, int ow, int oh, const M7Setting
 }
 static void stop(void) { drw->base.close(dc); flt->close(fc); ml_dxgi_close(view); DestroyWindow(window); }
 static void put(uint64_t n, const uint8_t *yuv, DrawInputs *draws) {
-  M7FrameMeta m = tag(n);
+  StreamingFrameMeta m = tag(n);
   TraceSample sample;
   MSG msg;
   while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
   assert(SUCCEEDED(ml_dxgi_submit(view, yuv, n, 0, 0, &m, clock_us(view), &sample, NULL, draws)));
 }
-static void keep(uint64_t n, uint8_t *yuv, size_t bytes) { M7FrameMeta m = tag(n); assert(flt->filter(fc, yuv, bytes, &m) == 0); }
+static void keep(uint64_t n, uint8_t *yuv, size_t bytes) { StreamingFrameMeta m = tag(n); assert(flt->filter(fc, yuv, bytes, &m) == 0); }
 static void stock(uint8_t *yuv) { put(++id, yuv, NULL); }
 static int plugin(uint8_t *yuv, size_t bytes) { keep(++id, yuv, bytes); put(id, yuv, &in); assert(in.ran); return in.effect.result; }
 static void resize(int w, int h) { SetWindowPos(window, NULL, 0, 0, w, h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); }
 
-#define SET(...) (const M7SettingV1[]){__VA_ARGS__, {NULL, NULL}}
+#define SET(...) (const StreamingSettingV1[]){__VA_ARGS__, {NULL, NULL}}
 static int skipped(const char *upscaler) { // LS1 needs Lossless Scaling
   static int there = -1;
   if (strcmp(upscaler, "LS1")) return 0;
@@ -85,7 +85,7 @@ static void part_up(int from) {
   for (int i = from, u = 0; u < 3; ++u) {
     if (skipped(up[u].name)) continue;
     // The limits above are for these sharpness settings.
-    const M7SettingV1 *set = SET({"upscaler", up[u].name}, {"fsr1_sharpness", "90"}, {"mako_sharpness", "50"}, {"ls1_sharpness", "50"});
+    const StreamingSettingV1 *set = SET({"upscaler", up[u].name}, {"fsr1_sharpness", "90"}, {"mako_sharpness", "50"}, {"ls1_sharpness", "50"});
     size_t n;
     printf("%s, %s\n", up[u].name, all[i].name);
     start(all[i], 640, 360, 1920, 1080, set);
@@ -183,8 +183,8 @@ static void part_life(void) {
     put(++id, p, NULL); put(++id, p, NULL);
     ID3D11DeviceContext_ClearState(view->ctx); ID3D11DeviceContext_Flush(view->ctx);
     const ULONG before = held();
-    M7DrawOpenV1 o = {.base = {.size = sizeof(o), .settings = SET({"upscaler", up[k]}, {"dithering", "Balanced"}, {"debanding", "Strong"}), .width = SW, .height = SH, .format = s.fmt},
-                      .device = ml_dxgi_device(view), .backend = M7_DRAW_D3D11};
+    StreamingDrawOpenV1 o = {.base = {.size = sizeof(o), .settings = SET({"upscaler", up[k]}, {"dithering", "Balanced"}, {"debanding", "Strong"}), .width = SW, .height = SH, .format = s.fmt},
+                      .device = ml_dxgi_device(view), .backend = STREAMING_DRAW_D3D11};
     ULONG after = 0;
     for (int round = 0; round < 6; ++round) {
       dc = drw->base.open(&o.base); fc = flt->open(&o.base); assert(dc && fc);
@@ -193,7 +193,7 @@ static void part_life(void) {
       resize(320, 180); assert(plugin(p, n) == 1);
       resize(1000, 900); assert(plugin(p, n) == 1);
       flt->close(fc); drw->base.close(dc);
-      M7FrameMeta m = tag(++id); assert(flt->filter(&in, p, n, &m) == 0); // the halves can close in any order
+      StreamingFrameMeta m = tag(++id); assert(flt->filter(&in, p, n, &m) == 0); // the halves can close in any order
       resize(1280, 720); put(++id, p, NULL); put(++id, p, NULL);
       ID3D11DeviceContext_ClearState(view->ctx); ID3D11DeviceContext_Flush(view->ctx);
       if (!round) after = held();
@@ -203,13 +203,13 @@ static void part_life(void) {
     free(p); ml_dxgi_close(view); DestroyWindow(window);
   }
   size_t n;
-  M7DrawOpenV1 o = {.base = {.size = sizeof(o)}, .device = NULL, .backend = 99};
+  StreamingDrawOpenV1 o = {.base = {.size = sizeof(o)}, .device = NULL, .backend = 99};
   check(!drw->base.open(&o.base), "refuses a graphics API it does not know");
   start(PYRO, 640, 360, 1920, 1080, SET({"upscaler", "FSR1"}));
   uint8_t *p = encode(flat, 1, &n);
   put(++id, p, &in); check(in.effect.result == 0, "left to Tsuki when the frame copy is off");
   assert(plugin(p, n) == 1);
-  M7FrameMeta none = {0}; TraceSample sample;
+  StreamingFrameMeta none = {0}; TraceSample sample;
   assert(SUCCEEDED(ml_dxgi_submit(view, p, ++id, 0, 0, &none, clock_us(view), &sample, NULL, &in)));
   check(in.effect.result == 1 && fabsf(g(900, 500) - .5f) < .01f, "a picture that Tsuki repeats is scaled too");
   flt->filter(fc, p, n - 2, &none); check(1, "a frame of the wrong size is ignored");
@@ -270,7 +270,7 @@ static void part_live(void) {
 }
 static int by_value(const void *a, const void *b) { return (*(const double *)a > *(const double *)b) - (*(const double *)a < *(const double *)b); }
 static void part_cost(void) {
-  static const struct { const char *name; int w, h, ow, oh; M7SettingV1 set[3]; } cost[] = {
+  static const struct { const char *name; int w, h, ow, oh; StreamingSettingV1 set[3]; } cost[] = {
     {"FSR1 1440p to 4K", 2560, 1440, 3840, 2160, {{"upscaler", "FSR1"}}}, {"MAKO 1440p to 4K", 2560, 1440, 3840, 2160, {{"upscaler", "MAKO"}}},
     {"LS1 1440p to 4K", 2560, 1440, 3840, 2160, {{"upscaler", "LS1"}}}, {"FSR1 1080p to 1440p", 1920, 1080, 2560, 1440, {{"upscaler", "FSR1"}}},
     {"Deband 4K", 3840, 2160, 3840, 2160, {{"debanding", "Medium"}, {"dithering", "Fast"}}}};
@@ -295,13 +295,13 @@ static void part_cost(void) {
 }
 int main(int argc, char **argv) {
   assert(argc == 3);
-  WNDCLASSW wc = {.lpfnWndProc = DefWindowProcW, .lpszClassName = L"m7-draw-test"};
+  WNDCLASSW wc = {.lpfnWndProc = DefWindowProcW, .lpszClassName = L"tsuki-draw-test"};
   RegisterClassW(&wc);
   setvbuf(stdout, NULL, _IONBF, 0);
   dll = LoadLibraryA(argv[1]);
   assert(dll);
-  M7GetProviderV1 get = (M7GetProviderV1)(void *)GetProcAddress(dll, "m7_get_provider_v1");
-  flt = get("video-filter/1"); drw = (const M7DrawMediaV1 *)get("video-draw/1");
+  StreamingGetProviderV1 get = (StreamingGetProviderV1)(void *)GetProcAddress(dll, "streaming_get_provider_v1");
+  flt = get("video-filter/1"); drw = (const StreamingDrawMediaV1 *)get("video-draw/1");
   assert(flt && drw && !get("audio-output/1"));
   static const struct { const char *name; void (*run)(void); } parts[] = {{"colour", part_colour}, {"up10", part_up10}, {"up8", part_up8}, {"up444", part_up444},
     {"effects", part_effects}, {"hdr", part_hdr}, {"life", part_life}, {"live", part_live}, {"cost", part_cost}};

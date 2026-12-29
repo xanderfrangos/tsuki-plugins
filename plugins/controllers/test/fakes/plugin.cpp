@@ -6,7 +6,7 @@ TSUKI_LIVE(live)
 static uint32_t state;
 static TimestampStats stats;
 #define EXPORT TSUKI_EXPORT
-EXPORT void fake_load(const M7SettingV1 *settings) { settings ? live.load(settings) : live.stop(); }
+EXPORT void fake_load(const StreamingSettingV1 *settings) { settings ? live.load(settings) : live.stop(); }
 EXPORT void fake_state(uint32_t s) { state = stats.possible = s; }
 #ifdef SCALER
 EXPORT uint32_t tsuki_scaler_state_v1() { return state; }

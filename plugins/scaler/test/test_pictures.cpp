@@ -22,11 +22,11 @@ static int shown_w, shown_h;
 #include "scenes.h"
 #include "live.h"
 
-static const M7MediaV1 *half;
-static const M7DrawMediaV1 *api;
+static const StreamingMediaV1 *half;
+static const StreamingDrawMediaV1 *api;
 static const TsukiLiveV1 *settingsOf;
 static uint32_t (*stateOf)();
-using Set = std::vector<M7SettingV1>;
+using Set = std::vector<StreamingSettingV1>;
 static bool ls1; // Lossless Scaling is there
 struct Freer { void operator()(void *p) const { std::free(p); } };
 struct Yuv { std::unique_ptr<uint8_t, Freer> bytes; size_t size = 0; };
@@ -47,21 +47,21 @@ struct Session {
   Session(const Stream &one, int sw, int sh, int ow, int oh, Set set, int bits = 0) : screen(ow, oh, bits ? bits == 10 : deep(one)) {
     s = one; SW = sw; SH = sh;
     set.push_back({nullptr, nullptr});
-    M7DrawOpenV1 o{};
+    StreamingDrawOpenV1 o{};
     o.base.settings = set.data(); o.base.width = uint32_t(sw); o.base.height = uint32_t(sh); o.base.format = uint32_t(s.fmt);
     screen.lend(o);
-    M7OpenV1 f = o.base; f.size = sizeof(f);
+    StreamingOpenV1 f = o.base; f.size = sizeof(f);
     if (screen.ready()) { copies = half->open(&f); draws = api->base.open(&o.base); }
     check(draws && copies, "opens");
     if (!draws) std::exit(finish("scaler pictures"));
   }
   ~Session() { screen.finish(); api->base.close(draws); half->close(copies); }
-  M7FrameMeta tag(uint32_t n) const { M7FrameMeta m{}; m.tags[0] = n; m.tags[1] = n * 1500; m.tags[2] = 1u | (full_range ? 2u : 0); m.tags[3] = uint32_t(hdr); m.reassembled_us = m.decode_submit_us = 1; return m; }
-  void keep(uint32_t n, const Yuv &y) { const M7FrameMeta m = tag(n); check(!half->filter(copies, y.bytes.get(), y.size, &m), "takes a frame"); }
-  int show(const M7FrameMeta &m, bool pqScreen) {
-    M7DrawFrameV1 f{};
+  StreamingFrameMeta tag(uint32_t n) const { StreamingFrameMeta m{}; m.tags[0] = n; m.tags[1] = n * 1500; m.tags[2] = 1u | (full_range ? 2u : 0); m.tags[3] = uint32_t(hdr); m.reassembled_us = m.decode_submit_us = 1; return m; }
+  void keep(uint32_t n, const Yuv &y) { const StreamingFrameMeta m = tag(n); check(!half->filter(copies, y.bytes.get(), y.size, &m), "takes a frame"); }
+  int show(const StreamingFrameMeta &m, bool pqScreen) {
+    StreamingDrawFrameV1 f{};
     screen.lend(f);
-    f.frame = &m; f.id = number; f.colour = pqScreen ? M7_COLOUR_PQ_BT2020 : M7_COLOUR_SRGB;
+    f.frame = &m; f.id = number; f.colour = pqScreen ? STREAMING_COLOUR_PQ_BT2020 : STREAMING_COLOUR_SRGB;
     f.picture = {{0, 0, 1, 1}, {place[0], place[1], place[2], place[3]}};
     return api->effect(draws, &f);
   }
@@ -234,7 +234,7 @@ static void odd() {
     const Yuv y = coded(split, 1);
     check(on.show(++on.number) == 0, "left to Tsuki when the frame copy is off");
     check(on.play(y) == 1 && std::fabs(g(100, 1000) - .2f) < .02f && std::fabs(g(1800, 1000) - .8f) < .02f, "a stream with an odd size");
-    check(on.show(M7FrameMeta{}, false) == 1, "a picture that Tsuki repeats is scaled too"); on.look();
+    check(on.show(StreamingFrameMeta{}, false) == 1, "a picture that Tsuki repeats is scaled too"); on.look();
     check(std::fabs(g(1800, 500) - .8f) < .02f, "and is the last one");
     Yuv shortOne = coded(split, 1); shortOne.size -= 2; on.keep(++on.number, shortOne);
     check(on.show(on.number) == 0, "a frame of the wrong size is ignored");
@@ -259,7 +259,7 @@ static void cost() {
     const Yuv y = coded(ramp, 1);
     std::vector<double> times[3];
     for (int i = 0; i < 45; ++i) {
-      const M7FrameMeta m = on.tag(++on.number);
+      const StreamingFrameMeta m = on.tag(++on.number);
       const double a = testMs(); half->filter(on.copies, y.bytes.get(), y.size, &m);
       const double b = testMs(); on.show(m, false);
       const double c = testMs(); on.screen.finish();
@@ -284,12 +284,12 @@ int main(int count, char **arguments) {
 #endif
   check(lib, "loads");
   if (!lib) return finish("scaler pictures");
-  const auto get = reinterpret_cast<const M7MediaV1 *(*)(const char *)>(find("m7_get_provider_v1"));
-  half = get("video-filter/1"); api = reinterpret_cast<const M7DrawMediaV1 *>(get("video-draw/1"));
+  const auto get = reinterpret_cast<const StreamingMediaV1 *(*)(const char *)>(find("streaming_get_provider_v1"));
+  half = get("video-filter/1"); api = reinterpret_cast<const StreamingDrawMediaV1 *>(get("video-draw/1"));
   settingsOf = reinterpret_cast<TsukiGetLiveV1>(find("tsuki_live_v1"))();
   stateOf = reinterpret_cast<uint32_t (*)()>(find("tsuki_scaler_state_v1"));
   check(half && api && !get("audio-output/1"), "both halves, and nothing else");
-  M7DrawOpenV1 other{}; other.base.size = sizeof(other); other.backend = 99;
+  StreamingDrawOpenV1 other{}; other.base.size = sizeof(other); other.backend = 99;
   check(!api->base.open(&other.base), "refuses a graphics API it does not know");
   if (count > 1 && !std::strcmp(arguments[1], "cost")) { cost(); return finish("scaler pictures"); }
   {

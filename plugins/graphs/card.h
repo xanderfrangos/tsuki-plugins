@@ -78,9 +78,9 @@ inline std::vector<std::wstring> streamChips(const StreamInfo &i) {
   if (i.timestamp) c.push_back(L"Timestamp pacing");
   if (i.format) {
     c.push_back(i.format & 0x000f ? L"H.264" : i.format & 0x0f00 ? L"HEVC" : i.format & 0xf000 ? L"AV1" : i.format & 0xf0000 ? L"PyroWave" : L"Unknown codec");
-    c.push_back(i.format & M7_FORMAT_TEN_BIT ? L"10-bit" : L"8-bit");
+    c.push_back(i.format & STREAMING_FORMAT_TEN_BIT ? L"10-bit" : L"8-bit");
     c.push_back(i.hdr ? L"HDR" : L"SDR");
-    c.push_back(i.format & M7_FORMAT_444 ? L"4:4:4" : L"4:2:0");
+    c.push_back(i.format & STREAMING_FORMAT_444 ? L"4:4:4" : L"4:2:0");
   }
   if (i.graphics) c.push_back(i.graphics);
   if (i.upscaler) c.push_back(i.upscaler);

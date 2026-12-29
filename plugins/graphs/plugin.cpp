@@ -79,7 +79,7 @@ private:
     if (e->type == SDL_KEYDOWN && !e->key.repeat && e->key.keysym.sym == SDLK_s && (e->key.keysym.mod & KMOD_CTRL) && (e->key.keysym.mod & KMOD_ALT) &&
         (e->key.keysym.mod & KMOD_SHIFT)) s.toggled();
     // Our Controllers plugin reports the buttons itself, after merging controllers.
-    if ((e->type == SDL_CONTROLLERBUTTONDOWN || e->type == SDL_CONTROLLERBUTTONUP) && !pluginExport(PLUGIN_FILE("core.controller-source.xanderfrangos.pads"), "m7_get_provider_v1")) {
+    if ((e->type == SDL_CONTROLLERBUTTONDOWN || e->type == SDL_CONTROLLERBUTTONUP) && !pluginExport(PLUGIN_FILE("core.controller-source.xanderfrangos.pads"), "streaming_get_provider_v1")) {
       const uint32_t bit = e->cbutton.button == SDL_CONTROLLER_BUTTON_BACK ? 1 : e->cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER ? 2 :
                            e->cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER ? 4 : e->cbutton.button == SDL_CONTROLLER_BUTTON_X ? 8 : 0;
       const uint32_t was = s.held;
@@ -92,7 +92,7 @@ private:
 
 class Graphs {
 public:
-  bool open(const M7DrawOpenV1 &info) {
+  bool open(const StreamingDrawOpenV1 &info) {
     live.load(info.base.settings);
     ink.reset(new Ink(gamepadLauncher()));
     overlay = overlay_open(&info.base);
@@ -100,7 +100,7 @@ public:
     pacing = reinterpret_cast<TsukiTimestampStatsV2>(pluginExport(PLUGIN_FILE("core.vrr.xanderfrangos.timestamp"), "tsuki_timestamp_stats_v2"));
     upscaler = reinterpret_cast<const char *(*)()>(pluginExport(PLUGIN_FILE("core.video-draw.xanderfrangos.scaler"), "tsuki_scaler_active_v1"));
     stream.width = int(info.base.width); stream.height = int(info.base.height); stream.fps = int(info.base.fps); stream.format = info.base.format;
-    stream.graphics = info.backend == M7_DRAW_D3D11 ? L"D3D11" : info.backend == M7_DRAW_VULKAN ? L"Vulkan" : L"OpenGL";
+    stream.graphics = info.backend == STREAMING_DRAW_D3D11 ? L"D3D11" : info.backend == STREAMING_DRAW_VULKAN ? L"Vulkan" : L"OpenGL";
     const StreamArgs started = StreamArgs::read();
     stream.vsync = started.vsync; stream.vrr = started.vrr;
     chosen.historySeconds = started.vrrHistory; chosen.toleranceUs = started.vrrTolerance;
@@ -117,7 +117,7 @@ public:
     overlay_close(overlay);
     live.stop();
   }
-  int32_t draw(const M7DrawFrameV1 &f, M7LayerV1 &out) {
+  int32_t draw(const StreamingDrawFrameV1 &f, StreamingLayerV1 &out) {
     TimestampStats *p = pacing ? pacing() : nullptr;
     if (p && !p->open) p = nullptr;
     if (f.frame) feed.drawing(f.id, *f.frame, f.now_us, p);
@@ -129,7 +129,7 @@ public:
       if (stream.vsync != !!p->vsync || stream.vrr != !!p->vrr) feed.mode(p->vsync, p->vrr, chosen); // what was asked for isn't always possible
       stream.vsync = p->vsync; stream.vrr = p->vrr; stream.timestamp = p->active;
     }
-    if (f.frame && !m7_generated(f.frame)) stream.hdr = f.frame->tags[3] != 0;
+    if (f.frame && !streaming_generated(f.frame)) stream.hdr = f.frame->tags[3] != 0;
     if (const char *name = upscaler ? upscaler() : nullptr) stream.upscaler = !std::strcmp(name, "MAKO") ? L"MAKO" : !std::strcmp(name, "LS1") ? L"LS1" : L"FSR"; else stream.upscaler = nullptr;
     if (!show || !ready) { out.area[2] = out.area[3] = 0; ready = ready && show; return 0; }
     const int x = left ? 0 : width - front->width; // the shadow's room keeps it off the edge
@@ -224,9 +224,9 @@ private:
 };
 
 Graphs *self(void *p) { return static_cast<Graphs *>(p); }
-void *openGraphs(const M7OpenV1 *info) {
-  if (info->size < sizeof(M7DrawOpenV1)) return nullptr;
-  try { std::unique_ptr<Graphs> c(new Graphs); if (c->open(*reinterpret_cast<const M7DrawOpenV1 *>(info))) return c.release(); } catch (...) {}
+void *openGraphs(const StreamingOpenV1 *info) {
+  if (info->size < sizeof(StreamingDrawOpenV1)) return nullptr;
+  try { std::unique_ptr<Graphs> c(new Graphs); if (c->open(*reinterpret_cast<const StreamingDrawOpenV1 *>(info))) return c.release(); } catch (...) {}
   return nullptr;
 }
 }
@@ -238,48 +238,48 @@ TSUKI_LIVE(live)
 TSUKI_EXPORT void tsuki_graphs_stats_toggled_v1() { stats.toggled(); }
 TSUKI_EXPORT int tsuki_graphs_toggle_v1() { return stats.toggle(); }
 
-extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_provider_v1(const char *contract) {
-  static const M7DrawMediaV1 draw = [] {
-    M7DrawMediaV1 t{};
-    t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t);
+extern "C" STREAMING_MEDIA_EXPORT const StreamingMediaV1 *streaming_get_provider_v1(const char *contract) {
+  static const StreamingDrawMediaV1 draw = [] {
+    StreamingDrawMediaV1 t{};
+    t.base.version = STREAMING_MEDIA_ABI; t.base.size = sizeof(t);
     t.base.id = "core.video-draw.xanderfrangos.graphs"; t.base.contract = "video-draw/1";
     t.base.open = openGraphs;
     t.base.close = [](void *p) { delete self(p); };
-    t.layer = [](void *p, const M7DrawFrameV1 *f, M7LayerV1 *out) -> int32_t { return self(p)->draw(*f, *out); };
+    t.layer = [](void *p, const StreamingDrawFrameV1 *f, StreamingLayerV1 *out) -> int32_t { return self(p)->draw(*f, *out); };
     t.redraw = [](void *p, uint64_t) -> int32_t { return self(p)->stale(); };
     return t;
   }();
-  static const M7SessionHooksExV1 hooks = [] {
-    M7SessionHooksExV1 t{};
-    M7MediaV1 &base = t.hooks.base;
-    base.version = M7_MEDIA_ABI; base.size = sizeof(t);
+  static const StreamingSessionHooksExV1 hooks = [] {
+    StreamingSessionHooksExV1 t{};
+    StreamingMediaV1 &base = t.hooks.base;
+    base.version = STREAMING_MEDIA_ABI; base.size = sizeof(t);
     base.id = "core.session-hooks.xanderfrangos.graphs"; base.contract = "session-hooks/1";
-    base.capabilities = M7_EXTENDED_FACTS;
-    base.open = [](const M7OpenV1 *) -> void * { feed.start(); return &feed; };
+    base.capabilities = STREAMING_EXTENDED_FACTS;
+    base.open = [](const StreamingOpenV1 *) -> void * { feed.start(); return &feed; };
     base.close = [](void *) { feed.stop(); };
-    t.hooks.arrival = [](void *, const M7ArrivalV1 *a, const uint8_t *) { feed.arrival(*a); };
-    t.hooks.decoded = [](void *, const M7DecodedV1 *d) { feed.decode(*d); };
-    t.hooks.presentation = [](void *, const M7PresentationV1 *p) { feed.presentation(*p); };
+    t.hooks.arrival = [](void *, const StreamingArrivalV1 *a, const uint8_t *) { feed.arrival(*a); };
+    t.hooks.decoded = [](void *, const StreamingDecodedV1 *d) { feed.decode(*d); };
+    t.hooks.presentation = [](void *, const StreamingPresentationV1 *p) { feed.presentation(*p); };
     t.hooks.gap = [](void *, uint64_t missed) { if (missed) feed.gap(); };
     // Asking to be polled is what makes Tsuki send the totals.
-    t.hooks.poll = [](void *, uint64_t, M7ProposalV1 *, uint8_t *, uint32_t) -> int32_t { return M7_HOOK_IDLE; };
+    t.hooks.poll = [](void *, uint64_t, StreamingProposalV1 *, uint8_t *, uint32_t) -> int32_t { return STREAMING_HOOK_IDLE; };
     t.hooks.result = [](void *, uint32_t, int32_t, const uint8_t *, size_t) {};
-    t.counters = [](void *, const M7CountersV1 *c) { feed.counters(*c); };
+    t.counters = [](void *, const StreamingCountersV1 *c) { feed.counters(*c); };
     return t;
   }();
-  static const M7MapperV1 input = [] {
-    M7MapperV1 t{};
-    t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t);
+  static const StreamingMapperV1 input = [] {
+    StreamingMapperV1 t{};
+    t.base.version = STREAMING_MEDIA_ABI; t.base.size = sizeof(t);
     t.base.id = "core.desktop-input.xanderfrangos.graphs"; t.base.contract = "desktop-input/1";
-    t.base.capabilities = M7_EXTENDED_ROLE;
-    t.base.open = [](const M7OpenV1 *) -> void * { return &stats; };
+    t.base.capabilities = STREAMING_EXTENDED_ROLE;
+    t.base.open = [](const StreamingOpenV1 *) -> void * { return &stats; };
     t.base.close = [](void *) {};
     t.base.reset = [](void *) {};
-    t.map = [](void *, const M7FocusedEventV1 *e, M7InputReportV1 *out, uint32_t capacity) -> int32_t {
-      if (e->base.kind != M7_FOCUSED_POLL) return M7_DESKTOP_DEFAULT;
+    t.map = [](void *, const StreamingFocusedEventV1 *e, StreamingInputReportV1 *out, uint32_t capacity) -> int32_t {
+      if (e->base.kind != STREAMING_FOCUSED_POLL) return STREAMING_DESKTOP_DEFAULT;
       if (!capacity || !stats.wanted()) return 0;
-      *out = M7InputReportV1{};
-      out->base.kind = M7_LOCAL_ACTION; out->base.x = M7_LOCAL_STATS;
+      *out = StreamingInputReportV1{};
+      out->base.kind = STREAMING_LOCAL_ACTION; out->base.x = STREAMING_LOCAL_STATS;
       return 1;
     };
     return t;

@@ -34,7 +34,7 @@ struct Rig {
   std::vector<uint32_t> families;
   void plug(uint32_t n, uint32_t family) { families.assign(n, family); }
   // What the game gets from the first controller, after so many milliseconds
-  uint32_t step(uint32_t buttons, int after = 5, M7PadV1 sticks = {}) {
+  uint32_t step(uint32_t buttons, int after = 5, StreamingPadV1 sticks = {}) {
     ms += uint64_t(after);
     down[0] = buttons;
     pads.clear();
@@ -43,13 +43,13 @@ struct Rig {
     return pads[0].state.buttons;
   }
   void tap(uint32_t b) { step(b); step(0); }
-  std::vector<M7InputReportV1> poll(uint32_t flags = 0) {
-    M7FocusedEventV1 e{}; e.base.kind = M7_FOCUSED_POLL; e.base.flags = flags;
-    std::vector<M7InputReportV1> out(16);
+  std::vector<StreamingInputReportV1> poll(uint32_t flags = 0) {
+    StreamingFocusedEventV1 e{}; e.base.kind = STREAMING_FOCUSED_POLL; e.base.flags = flags;
+    std::vector<StreamingInputReportV1> out(16);
     out.resize(size_t(m.input(e, out.data(), 16, ms)));
     return out;
   }
-  int action() { const auto all = poll(); return all.size() == 1 && all[0].base.kind == M7_LOCAL_ACTION ? all[0].base.x : -int(all.size()); }
+  int action() { const auto all = poll(); return all.size() == 1 && all[0].base.kind == STREAMING_LOCAL_ACTION ? all[0].base.x : -int(all.size()); }
   void open() { step(CHORD); step(0); }
   std::wstring rows() { // "Title / Subtitle: >Row=Value, ..."
     const auto s = m.look();
@@ -79,7 +79,7 @@ static void shortcuts() {
     Rig r;
     check(r.step(A) == A && r.step(0) == 0 && r.step(START) == START && r.step(START | BACK) == (START | BACK) && r.step(START | BACK | L1) == (START | BACK | L1) && !r.m.isOpen(), "everything goes to the game until all four are down");
     check(r.step(CHORD) == 0 && r.m.isOpen(), "the four buttons open it, and Tsuki doesn't see them");
-    M7PadV1 all{}; all.lx = 30000; all.lt = 200;
+    StreamingPadV1 all{}; all.lx = 30000; all.lt = 200;
     check(r.step(0, 5, all) == 0 && !r.pads[0].state.lx && !r.pads[0].state.lt, "sticks and triggers are kept from the game");
     r.step(B); check(!r.m.isOpen() && r.pads[0].state.buttons == 0, "B closes it");
     check(r.step(B) == 0 && r.step(B | X) == X && r.step(X) == X && r.step(B | X) == (B | X), "B stays hidden until it is pressed again");
@@ -128,16 +128,16 @@ static void pages() {
   r.is(L"Advanced: >Toggle Stream Statistics, Toggle Full Screen, Minimize, Use Mouse Mode for the Desktop", "no settings without the plugins for them");
   r.tap(B);
   r.is(L"Ratchet & \"Clank\": Disconnect, End Session, Turn On Gamepad Mouse Mode, Press Guide Button, >Advanced ›", "back remembers the row");
-  r.tap(A); r.poll(M7_ABSOLUTE_POINTER); r.tap(B); r.tap(A);
+  r.tap(A); r.poll(STREAMING_ABSOLUTE_POINTER); r.tap(B); r.tap(A);
   r.is(L"Advanced: >Toggle Stream Statistics, Toggle Full Screen, Minimize, Use Mouse Mode for Games", "knows the mouse mode");
   r.go(L"Toggle Stream Statistics");
-  check(!r.m.isOpen() && r.action() == M7_LOCAL_STATS && r.action() == 0, "stats, once");
-  const struct { const wchar_t *row; int action; } simple[] = {{L"Toggle Full Screen", M7_LOCAL_FULLSCREEN}, {L"Minimize", M7_LOCAL_MINIMIZE}, {L"Use Mouse Mode for the Desktop", M7_LOCAL_MOUSE_MODE}};
+  check(!r.m.isOpen() && r.action() == STREAMING_LOCAL_STATS && r.action() == 0, "stats, once");
+  const struct { const wchar_t *row; int action; } simple[] = {{L"Toggle Full Screen", STREAMING_LOCAL_FULLSCREEN}, {L"Minimize", STREAMING_LOCAL_MINIMIZE}, {L"Use Mouse Mode for the Desktop", STREAMING_LOCAL_MOUSE_MODE}};
   for (auto &s : simple) { r.open(); r.go(L"Advanced"); r.go(s.row); check(r.action() == s.action, "does what it says"); }
   r.open(); r.go(L"Press Guide Button");
   check(r.step(A) == GUIDE && r.step(X, 200) == GUIDE && r.step(X, 200) == X && r.step(0) == 0, "Guide for a moment, and nothing else with it");
   r.open(); r.go(L"Disconnect");
-  check(r.m.presses(ms) == CHORD && r.m.presses(ms) == 0 && r.action() == M7_LOCAL_DISCONNECT, "disconnects through the controller and the window");
+  check(r.m.presses(ms) == CHORD && r.m.presses(ms) == 0 && r.action() == STREAMING_LOCAL_DISCONNECT, "disconnects through the controller and the window");
 
   // Two controllers of different kinds
   r.families = {XboxPad, PlayStationPad};
@@ -153,56 +153,56 @@ static void pages() {
   r.step(DOWN); r.step(DOWN, 390); check(r.m.look().view.selected == 1, "one step at first");
   r.step(DOWN, 20); r.step(DOWN, 60); r.step(DOWN, 70); check(r.m.look().view.selected == 3, "then it repeats");
   r.step(0);
-  M7PadV1 stick{}; stick.ly = 20000; r.step(0, 5, stick); r.step(0); check(r.m.look().view.selected == 2, "the stick works too");
+  StreamingPadV1 stick{}; stick.ly = 20000; r.step(0, 5, stick); r.step(0); check(r.m.look().view.selected == 2, "the stick works too");
 }
 
 static void keyboard() {
   Rig r;
-  auto send = [&](uint32_t kind, uint32_t code, uint32_t flags = M7_INPUT_LAYER, int x = 0, int y = 0, int dy = 0) {
-    M7FocusedEventV1 e{}; e.base.kind = kind; e.base.code = code; e.base.flags = flags; e.base.x = x; e.base.y = y; e.base.dy = dy; e.base.width = 960; e.base.height = 540;
-    M7InputReportV1 out[16];
+  auto send = [&](uint32_t kind, uint32_t code, uint32_t flags = STREAMING_INPUT_LAYER, int x = 0, int y = 0, int dy = 0) {
+    StreamingFocusedEventV1 e{}; e.base.kind = kind; e.base.code = code; e.base.flags = flags; e.base.x = x; e.base.y = y; e.base.dy = dy; e.base.width = 960; e.base.height = 540;
+    StreamingInputReportV1 out[16];
     return r.m.input(e, out, 16, ms);
   };
   enum { KEY_O = 18 };
-  r.m.watch(KEY_O, false, false); check(!r.m.isOpen() && send(M7_KEY_DOWN, KEY_O, 0) == M7_DESKTOP_DEFAULT, "O alone is the game's");
+  r.m.watch(KEY_O, false, false); check(!r.m.isOpen() && send(STREAMING_KEY_DOWN, KEY_O, 0) == STREAMING_DESKTOP_DEFAULT, "O alone is the game's");
   r.m.watch(KEY_O, true, false); check(r.m.isOpen(), "Ctrl+Alt+Shift+O opens it");
   r.m.watch(KEY_O, true, true); check(r.m.isOpen(), "holding it doesn't close it again");
   r.is(L"Ratchet & \"Clank\": >Disconnect, End Session, Press Guide Button, Advanced ›", "mouse mode belongs to a controller");
   check(r.m.look().view.hints[1].glyph == L"Backspace", "keyboard hints");
-  check(send(M7_KEY_DOWN, 81) == 0 && r.m.look().view.selected == 1 && send(M7_KEY_DOWN, 22) == 0 && r.m.look().view.selected == 2, "arrows and WASD");
+  check(send(STREAMING_KEY_DOWN, 81) == 0 && r.m.look().view.selected == 1 && send(STREAMING_KEY_DOWN, 22) == 0 && r.m.look().view.selected == 2, "arrows and WASD");
   r.m.watch(82, false, true); check(r.m.look().view.selected == 1, "holding an arrow repeats");
-  send(M7_KEY_DOWN, 81); send(M7_KEY_DOWN, 81); send(M7_KEY_DOWN, 40);
+  send(STREAMING_KEY_DOWN, 81); send(STREAMING_KEY_DOWN, 81); send(STREAMING_KEY_DOWN, 40);
   r.is(L"Advanced: >Toggle Stream Statistics, Toggle Full Screen, Minimize, Use Mouse Mode for the Desktop", "Enter opens a page");
-  send(M7_KEY_DOWN, 42); check(r.m.isOpen() && r.m.look().view.selected == 3, "Backspace goes back");
-  send(M7_KEY_DOWN, 41); check(!r.m.isOpen() && send(M7_KEY_UP, 41) == 0, "Escape closes the first page, and its release goes nowhere");
+  send(STREAMING_KEY_DOWN, 42); check(r.m.isOpen() && r.m.look().view.selected == 3, "Backspace goes back");
+  send(STREAMING_KEY_DOWN, 41); check(!r.m.isOpen() && send(STREAMING_KEY_UP, 41) == 0, "Escape closes the first page, and its release goes nowhere");
   // A pointer, with a card of 5 rows at 700,400 in a window of 1920x1080. The window's size in points is half that.
   r.m.watch(KEY_O, true, false);
   r.m.placed({50, 400, 100, 50, 60, 0, 4, 4}, 700, 400, 1920, 1080);
   auto row = [](int i) { return (400 + 100 + 60 * i + 25) / 2; };
-  send(M7_MOUSE_MOVE, 0, M7_INPUT_LAYER | M7_ABSOLUTE_POINTER, 400, row(3)); check(r.m.look().view.selected == 3, "the pointer selects");
-  send(M7_MOUSE_DOWN, 1, M7_INPUT_LAYER | M7_ABSOLUTE_POINTER, 10, 10); check(r.m.isOpen(), "a click beside the menu does nothing");
-  send(M7_MOUSE_WHEEL, 0, M7_INPUT_LAYER, 0, 0, 1); check(r.m.look().view.selected == 2, "the wheel moves");
-  send(M7_TOUCH_DOWN, 0, M7_INPUT_LAYER, 400, row(3)); check(r.m.look().view.subtitle == L"Advanced", "touch picks");
-  send(M7_MOUSE_DOWN, 3, M7_INPUT_LAYER | M7_ABSOLUTE_POINTER, 400, row(1)); check(r.m.look().view.subtitle != L"Advanced" && r.m.isOpen(), "a right click goes back");
-  send(M7_MOUSE_MOVE, 0, M7_INPUT_LAYER, 0, 0, -30); send(M7_MOUSE_MOVE, 0, M7_INPUT_LAYER, 0, 0, -30); check(r.m.look().view.selected == 2, "without a pointer, pushing the mouse moves");
+  send(STREAMING_MOUSE_MOVE, 0, STREAMING_INPUT_LAYER | STREAMING_ABSOLUTE_POINTER, 400, row(3)); check(r.m.look().view.selected == 3, "the pointer selects");
+  send(STREAMING_MOUSE_DOWN, 1, STREAMING_INPUT_LAYER | STREAMING_ABSOLUTE_POINTER, 10, 10); check(r.m.isOpen(), "a click beside the menu does nothing");
+  send(STREAMING_MOUSE_WHEEL, 0, STREAMING_INPUT_LAYER, 0, 0, 1); check(r.m.look().view.selected == 2, "the wheel moves");
+  send(STREAMING_TOUCH_DOWN, 0, STREAMING_INPUT_LAYER, 400, row(3)); check(r.m.look().view.subtitle == L"Advanced", "touch picks");
+  send(STREAMING_MOUSE_DOWN, 3, STREAMING_INPUT_LAYER | STREAMING_ABSOLUTE_POINTER, 400, row(1)); check(r.m.look().view.subtitle != L"Advanced" && r.m.isOpen(), "a right click goes back");
+  send(STREAMING_MOUSE_MOVE, 0, STREAMING_INPUT_LAYER, 0, 0, -30); send(STREAMING_MOUSE_MOVE, 0, STREAMING_INPUT_LAYER, 0, 0, -30); check(r.m.look().view.selected == 2, "without a pointer, pushing the mouse moves");
 }
 
 static void pointing() {
   Rig r;
   r.open(); r.go(L"Turn On Gamepad Mouse Mode");
   r.is(L"notice", "says that mouse mode is on");
-  M7PadV1 s{}; s.lx = 32767;
+  StreamingPadV1 s{}; s.lx = 32767;
   int x = 0, y = 0;
-  for (int i = 0; i < 20; ++i) { check(r.step(0, 5, s) == 0 && !r.pads[0].state.lx, "the game gets nothing"); for (auto &o : r.poll()) if (o.base.kind == M7_SEND_RELATIVE) { x += o.base.x; y += o.base.y; } }
+  for (int i = 0; i < 20; ++i) { check(r.step(0, 5, s) == 0 && !r.pads[0].state.lx, "the game gets nothing"); for (auto &o : r.poll()) if (o.base.kind == STREAMING_SEND_RELATIVE) { x += o.base.x; y += o.base.y; } }
   if (x < 122 || x > 125) std::printf("moved %d, %d\n", x, y);
   check(x >= 122 && x <= 125 && y == 0, "the stick moves the mouse at the fork's speed, in small steps");
   s = {}; s.ry = 16000; r.step(0, 50, s); auto out = r.poll();
   check(out.size() == 1 && out[0].base.y == -5, "slower near the middle, and up is up");
-  r.step(A); out = r.poll(); check(out.size() == 1 && out[0].base.kind == M7_SEND_BUTTON && out[0].base.x == 1 && out[0].base.y == 1, "A is the left button");
+  r.step(A); out = r.poll(); check(out.size() == 1 && out[0].base.kind == STREAMING_SEND_BUTTON && out[0].base.x == 1 && out[0].base.y == 1, "A is the left button");
   r.step(0); out = r.poll(); check(out.size() == 1 && out[0].base.x == 1 && out[0].base.y == 0, "until it is let go");
   r.step(B | X | L1 | R1); check(r.poll().size() == 4, "the others too"); r.step(0); r.poll();
   r.step(UP); r.step(UP); r.step(0); r.step(RIGHT); r.step(0); out = r.poll();
-  check(out.size() == 2 && out[0].base.kind == M7_SEND_SCROLL && out[0].base.y == 1 && out[1].base.x == 1, "the D-pad scrolls");
+  check(out.size() == 2 && out[0].base.kind == STREAMING_SEND_SCROLL && out[0].base.y == 1 && out[1].base.x == 1, "the D-pad scrolls");
   r.step(A); r.poll(); r.step(A | CHORD); out = r.poll(); check(r.m.isOpen() && out.size() == 1 && out[0].base.y == 0, "opening the menu lets go of the button");
   r.step(0);
   r.is(L"Ratchet & \"Clank\": >Disconnect, End Session, Turn Off Gamepad Mouse Mode, Press Guide Button, Advanced ›", "the menu turns it off");
@@ -220,7 +220,7 @@ struct Fake {
   void *dll;
   explicit Fake(const char *id) : dll(SDL_LoadObject(utf8(beside((std::string("fakes/") + id).c_str())).c_str())) { check(dll, "the stand-in loads"); }
   ~Fake() { load(nullptr); SDL_UnloadObject(dll); }
-  void load(const M7SettingV1 *s) { reinterpret_cast<void (*)(const M7SettingV1 *)>(SDL_LoadFunction(dll, "fake_load"))(s); }
+  void load(const StreamingSettingV1 *s) { reinterpret_cast<void (*)(const StreamingSettingV1 *)>(SDL_LoadFunction(dll, "fake_load"))(s); }
   void state(uint32_t s) { reinterpret_cast<void (*)(uint32_t)>(SDL_LoadFunction(dll, "fake_state"))(s); }
 };
 #ifdef _WIN32
@@ -228,8 +228,8 @@ static const char *const SCALER = "core.video-draw.xanderfrangos.scaler.dll", *c
 #else
 static const char *const SCALER = "core.video-draw.xanderfrangos.scaler.so", *const TIMESTAMP = "core.vrr.xanderfrangos.timestamp.so";
 #endif
-static const M7SettingV1 SCALER_SETTINGS[] = {{"upscaler", "FSR1"}, {"dithering", "Off"}, {"debanding", "Off"}, {"fsr1_sharpness", "20"}, {"mako_sharpness", "80"}, {"ls1_sharpness", "0"}, {nullptr, nullptr}};
-static const M7SettingV1 TIMESTAMP_SETTINGS[] = {{"pacing", "true"}, {nullptr, nullptr}};
+static const StreamingSettingV1 SCALER_SETTINGS[] = {{"upscaler", "FSR1"}, {"dithering", "Off"}, {"debanding", "Off"}, {"fsr1_sharpness", "20"}, {"mako_sharpness", "80"}, {"ls1_sharpness", "0"}, {nullptr, nullptr}};
+static const StreamingSettingV1 TIMESTAMP_SETTINGS[] = {{"pacing", "true"}, {nullptr, nullptr}};
 
 static void settings() {
   Fake scaler(SCALER), timestamp(TIMESTAMP);
@@ -285,12 +285,12 @@ static void gamepadUi() {
     r.go(L"Timestamp pacing"); check(r.m.isOpen() && readFile(file).empty(), "Timestamp Pacing changes at once"); r.tap(B);
     r.go(L"Bitrate"); r.is(L"Bitrate: 10 Mbps, 20 Mbps, 30 Mbps, 40 Mbps=Default, 60 Mbps, >80 Mbps ✓, 120 Mbps", "bitrates around the default");
     r.go(L"80 Mbps"); check(r.m.isOpen() && readFile(file).empty(), "the same one changes nothing");
-    r.go(L"Bitrate"); r.go(L"60 Mbps"); check(!r.m.isOpen() && readFile(file) == "{\"bitrate\":60000}" && r.action() == M7_LOCAL_DISCONNECT, "another one is left for the Gamepad UI, and the stream ends");
+    r.go(L"Bitrate"); r.go(L"60 Mbps"); check(!r.m.isOpen() && readFile(file) == "{\"bitrate\":60000}" && r.action() == STREAMING_LOCAL_DISCONNECT, "another one is left for the Gamepad UI, and the stream ends");
   }
   { Rig r; r.open(); r.go(L"Advanced"); r.go(L"Change Settings"); r.tap(A); r.go(L"VRR"); check(readFile(file) == "{\"vrr\":true}", "VRR"); }
   { Rig r; r.open(); r.go(L"Advanced"); r.go(L"Change Settings"); r.tap(A); r.tap(A); check(readFile(file) == "{\"vsync\":false}", "V-Sync"); }
   check(asked().find("quit") == std::string::npos, "the game keeps running");
-  { Rig r; r.open(); r.go(L"End Session"); check(r.action() == M7_LOCAL_DISCONNECT && asked().find("quit") == std::string::npos, "End Session disconnects first"); }
+  { Rig r; r.open(); r.go(L"End Session"); check(r.action() == STREAMING_LOCAL_DISCONNECT && asked().find("quit") == std::string::npos, "End Session disconnects first"); }
   check(asked() == "quit 10.0.0.5\n", "and then ends the game on the PC");
   forget(file);
   SDL_setenv("TSUKI_GAMEPAD_UI_STREAM", "{}", 1);

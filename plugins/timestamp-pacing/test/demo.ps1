@@ -7,7 +7,7 @@ $Tsuki = (Resolve-Path $Tsuki).Path
 if (!(Test-Path "$Tsuki\portable.dat")) { throw 'This changes plugin settings, so it only runs in the test copy' }
 $exe = "$Tsuki\tsuki.exe"
 $runs = "$Tsuki\runs"
-$env:M7_CORE_SANDBOX = 'off' # Tsuki doesn't run plugins like these in its sandbox
+$env:STREAMING_CORE_SANDBOX = 'off' # Tsuki doesn't run plugins like these in its sandbox
 
 function Set-Plugin([string]$json) {
     $state = (& $exe plugins manage state 2>$null | Select-Object -Last 1 | ConvertFrom-Json).state

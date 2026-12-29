@@ -52,8 +52,8 @@ public:
     if (device) check(device->Release() == 0, "leaves nothing behind on the graphics card");
   }
   bool ready() const { return copy && target; }
-  void lend(M7DrawOpenV1 &info) { info.base.size = sizeof(info); info.device = device; info.backend = M7_DRAW_D3D11; }
-  void lend(M7DrawFrameV1 &f) {
+  void lend(StreamingDrawOpenV1 &info) { info.base.size = sizeof(info); info.device = device; info.backend = STREAMING_DRAW_D3D11; }
+  void lend(StreamingDrawFrameV1 &f) {
     f.size = sizeof(f); f.width = uint32_t(W); f.height = uint32_t(H); f.context = context; f.target = target;
     context->ClearState();
     context->OMSetRenderTargets(1, &target, nullptr);
@@ -82,17 +82,17 @@ private:
     if (vulkan) closeVulkan(); else closeGl();
   }
   bool ready() const { return works; }
-  void lend(M7DrawOpenV1 &info) {
+  void lend(StreamingDrawOpenV1 &info) {
     info.base.size = sizeof(info);
     lentDevice = {sizeof(lentDevice), instance, physical, device, vkGetDeviceProcAddr};
     info.device = vulkan ? static_cast<void *>(&lentDevice) : context;
-    info.backend = vulkan ? M7_DRAW_VULKAN : M7_DRAW_OPENGL;
+    info.backend = vulkan ? STREAMING_DRAW_VULKAN : STREAMING_DRAW_OPENGL;
   }
-  void lend(M7DrawFrameV1 &f) {
+  void lend(StreamingDrawFrameV1 &f) {
     f.size = sizeof(f); f.width = uint32_t(W); f.height = uint32_t(H);
     if (vulkan) {
       submit();
-      slot = (slot + 1) % M7_VULKAN_DRAW_SLOTS;
+      slot = (slot + 1) % STREAMING_VULKAN_DRAW_SLOTS;
       record();
       lentFrame = {sizeof(lentFrame), slot, commands[slot]};
       lentImage = {sizeof(lentImage), image, view, format()};
@@ -109,7 +109,7 @@ private:
     std::vector<uint32_t> all(size_t(W) * H), rows(all.size());
     if (vulkan) {
       submit();
-      slot = (slot + 1) % M7_VULKAN_DRAW_SLOTS;
+      slot = (slot + 1) % STREAMING_VULKAN_DRAW_SLOTS;
       record();
       VkBufferImageCopy c{}; c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; c.imageExtent = {uint32_t(W), uint32_t(H), 1};
       vkCmdCopyImageToBuffer(commands[slot], image, VK_IMAGE_LAYOUT_GENERAL, buffer, 1, &c);
@@ -179,8 +179,8 @@ private:
   VkDevice device = VK_NULL_HANDLE;
   VkQueue queue = VK_NULL_HANDLE;
   VkCommandPool pool = VK_NULL_HANDLE;
-  VkCommandBuffer commands[M7_VULKAN_DRAW_SLOTS]{};
-  VkFence fences[M7_VULKAN_DRAW_SLOTS]{};
+  VkCommandBuffer commands[STREAMING_VULKAN_DRAW_SLOTS]{};
+  VkFence fences[STREAMING_VULKAN_DRAW_SLOTS]{};
   VkImage image = VK_NULL_HANDLE;
   VkImageView view = VK_NULL_HANDLE;
   VkFormat format() const { return ten ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM; }
@@ -189,9 +189,9 @@ private:
   void *mapped = nullptr;
   uint32_t slot = 0;
   bool recording = false, fresh = true;
-  M7VulkanDeviceV1 lentDevice{};
-  M7VulkanFrameV1 lentFrame{};
-  M7VulkanImageV1 lentImage{};
+  StreamingVulkanDeviceV1 lentDevice{};
+  StreamingVulkanFrameV1 lentFrame{};
+  StreamingVulkanImageV1 lentImage{};
   static VKAPI_ATTR VkBool32 VKAPI_CALL complain(VkDebugUtilsMessageSeverityFlagBitsEXT, VkDebugUtilsMessageTypeFlagsEXT, const VkDebugUtilsMessengerCallbackDataEXT *d, void *) {
     std::printf("%s\n", d->pMessage);
     check(false, "Vulkan is used by its rules");
@@ -232,7 +232,7 @@ private:
     vkGetDeviceQueue(device, 0, 0, &queue);
     VkCommandPoolCreateInfo p{}; p.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO; p.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     vkCreateCommandPool(device, &p, nullptr, &pool);
-    VkCommandBufferAllocateInfo c{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, M7_VULKAN_DRAW_SLOTS};
+    VkCommandBufferAllocateInfo c{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, STREAMING_VULKAN_DRAW_SLOTS};
     vkAllocateCommandBuffers(device, &c, commands);
     for (VkFence &f : fences) { VkFenceCreateInfo n{}; n.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO; n.flags = VK_FENCE_CREATE_SIGNALED_BIT; vkCreateFence(device, &n, nullptr, &f); }
     VkImageCreateInfo m{}; m.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO; m.imageType = VK_IMAGE_TYPE_2D; m.format = format(); m.extent = {uint32_t(W), uint32_t(H), 1};

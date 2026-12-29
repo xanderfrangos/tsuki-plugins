@@ -49,7 +49,7 @@ uint64_t nowUs() {
 
 class Output {
 public:
-  bool open(const M7OpenV1 &info) {
+  bool open(const StreamingOpenV1 &info) {
     channels = int(info.channels); rate = int(info.rate);
     if (channels < 1 || channels > 8 || rate < 8000) {
       std::fprintf(stderr, "[audio buffer] can't play %d channels at %d Hz\n", channels, rate);
@@ -57,15 +57,15 @@ public:
     }
 #ifdef TSUKI_REPLACES
     const FileSettings file("core.audio-output.xanderfrangos.buffer");
-    const M7SettingV1 *settings = file.get();
+    const StreamingSettingV1 *settings = file.get();
 #else
-    const M7SettingV1 *settings = info.settings;
+    const StreamingSettingV1 *settings = info.settings;
 #endif
 #ifndef _WIN32
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_APP_NAME, "Tsuki"); // in the volume settings, as Tsuki does
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_NAME, "Tsuki");
 #endif
-    const char *ms = m7_setting(settings, "buffer"), *backend = m7_setting(settings, "backend");
+    const char *ms = streaming_setting(settings, "buffer"), *backend = streaming_setting(settings, "backend");
     bufferMs = ms ? std::atoi(ms) : 0; // "Automatic" is 0
     for (const auto &b : Backends) if (backend && !std::strcmp(backend, b[0])) driver = b[1];
     if (SDL_AudioInit(*driver ? driver : nullptr)) {
@@ -101,7 +101,7 @@ public:
     if ((sinceLog += count) >= uint32_t(rate)) { sinceLog = 0; log(false); }
     return taken ? 0 : 1;
   }
-  int32_t clock(M7AudioClockV1 *out) {
+  int32_t clock(StreamingAudioClockV1 *out) {
     std::lock_guard<std::mutex> hold(clockLock);
     if (!shown.time_us) return 0;
     *out = shown;
@@ -156,7 +156,7 @@ private:
   uint32_t sinceLog = 0;
   int logged[4] = {-1, 0, 0, 0};
   std::mutex clockLock;
-  M7AudioClockV1 shown{};
+  StreamingAudioClockV1 shown{};
   uint64_t position = 0;
   int lastDropped = 0;
   AudioStatsMap numbers;
@@ -164,7 +164,7 @@ private:
   bool wasPlaying = false;
 };
 
-void *open(const M7OpenV1 *info) {
+void *open(const StreamingOpenV1 *info) {
   try {
     std::unique_ptr<Output> o(new Output);
     if (o->open(*info)) return o.release();
@@ -173,17 +173,17 @@ void *open(const M7OpenV1 *info) {
 }
 }
 
-extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_media_v1() {
-  static const M7AudioOutputV2 table = [] {
-    M7AudioOutputV2 t{};
-    t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t);
+extern "C" STREAMING_MEDIA_EXPORT const StreamingMediaV1 *streaming_get_media_v1() {
+  static const StreamingAudioOutputV2 table = [] {
+    StreamingAudioOutputV2 t{};
+    t.base.version = STREAMING_MEDIA_ABI; t.base.size = sizeof(t);
     t.base.id = Id; t.base.contract = "audio-output/1";
-    t.base.capabilities = M7_ROLE_V2;
+    t.base.capabilities = STREAMING_ROLE_V2;
     t.base.open = open;
     t.base.close = [](void *p) { delete static_cast<Output *>(p); };
     t.base.reset = [](void *p) { static_cast<Output *>(p)->clear(); };
     t.base.audio = [](void *p, const int16_t *pcm, uint32_t frames) -> int32_t { return static_cast<Output *>(p)->play(pcm, frames); };
-    t.clock = [](void *p, uint64_t, M7AudioClockV1 *out) -> int32_t { return static_cast<Output *>(p)->clock(out); };
+    t.clock = [](void *p, uint64_t, StreamingAudioClockV1 *out) -> int32_t { return static_cast<Output *>(p)->clock(out); };
     return t;
   }();
   return &table.base;

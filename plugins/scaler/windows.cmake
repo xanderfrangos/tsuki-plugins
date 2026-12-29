@@ -21,7 +21,7 @@ add_custom_command(OUTPUT "${made}/harness.c"
 add_executable(scaler-test "${made}/harness.c")
 set_target_properties(scaler-test PROPERTIES C_EXTENSIONS ON)
 target_compile_options(scaler-test PRIVATE -w)
-target_compile_definitions(scaler-test PRIVATE M7_SESSION_HOOKS)
+target_compile_definitions(scaler-test PRIVATE STREAMING_SESSION_HOOKS)
 target_include_directories(scaler-test PRIVATE test "${TSUKI}/sdk/client/include" "${TSUKI}/sdk/runtime/native" ${SDL2_INCLUDE_DIRS} ${SWSCALE_INCLUDE_DIRS})
 target_link_libraries(scaler-test PRIVATE ${SWSCALE_LDFLAGS} d3d11 d3dcompiler dxguid dwrite gdi32 user32)
 foreach(part colour up10 up8 up444 effects hdr life live cost)

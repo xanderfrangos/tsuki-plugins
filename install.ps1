@@ -51,7 +51,7 @@ function Clear-RemovedSettings {
 # Tsuki runs one pacing plugin, and its core.vrr until another is picked. It also goes back to core.vrr
 # when the picked one is removed. With the sandbox on, picking ours would leave Tsuki without any.
 function Test-Sandbox {
-    if ($env:M7_CORE_SANDBOX) { return $env:M7_CORE_SANDBOX -ne 'off' }
+    if ($env:STREAMING_CORE_SANDBOX) { return $env:STREAMING_CORE_SANDBOX -ne 'off' }
     (Get-ItemProperty 'HKCU:\Software\Tsuki\Tsuki\launcher\v1' -ErrorAction SilentlyContinue).sandboxCorePlugins -ne 'false'
 }
 function Set-Pacing {

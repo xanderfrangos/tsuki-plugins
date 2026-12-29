@@ -18,16 +18,16 @@
 static const int W = 1920, H = 1080;
 struct Screen { // the drawing half
   TestScreen at{W, H};
-  const M7DrawMediaV1 *t; void *p = nullptr; M7LayerV1 out{};
+  const StreamingDrawMediaV1 *t; void *p = nullptr; StreamingLayerV1 out{};
   double slowest = 0;
-  explicit Screen(const M7DrawMediaV1 *table) : t(table) { check(at.ready(), "there is a screen"); }
+  explicit Screen(const StreamingDrawMediaV1 *table) : t(table) { check(at.ready(), "there is a screen"); }
   bool open(const char *keys = "Start+Select+L1+R1") {
-    const M7SettingV1 settings[] = {{"shortcut", keys}, {nullptr, nullptr}};
-    M7DrawOpenV1 info{}; at.lend(info); info.base.settings = settings; p = t->base.open(&info.base); return p;
+    const StreamingSettingV1 settings[] = {{"shortcut", keys}, {nullptr, nullptr}};
+    StreamingDrawOpenV1 info{}; at.lend(info); info.base.settings = settings; p = t->base.open(&info.base); return p;
   }
   void close() { at.finish(); t->base.close(p); p = nullptr; out = {}; }
   int draw() {
-    M7DrawFrameV1 f{};
+    StreamingDrawFrameV1 f{};
     at.lend(f);
     const double from = testMs();
     const int did = t->layer(p, &f, &out);
@@ -52,20 +52,20 @@ struct Screen { // the drawing half
   ~Screen() { if (p) close(); }
 };
 struct Window { // the input half, with Tsuki's rule for who gets an event
-  const M7MapperV1 *t; void *p; Screen &screen; M7InputReportV1 out[16];
-  Window(const M7MapperV1 *table, Screen &s) : t(table), screen(s) { p = t->base.open(nullptr); }
+  const StreamingMapperV1 *t; void *p; Screen &screen; StreamingInputReportV1 out[16];
+  Window(const StreamingMapperV1 *table, Screen &s) : t(table), screen(s) { p = t->base.open(nullptr); }
   ~Window() { t->base.close(p); }
   int send(uint32_t kind, uint32_t code, uint32_t modifiers = 0, int x = 0, int y = 0, uint32_t flags = 0, int dy = 0) {
-    M7FocusedEventV1 e{}; e.base.kind = kind; e.base.code = code; e.base.modifiers = modifiers; e.base.width = uint32_t(W); e.base.height = uint32_t(H); e.base.x = x; e.base.y = y; e.base.dy = dy;
-    e.base.flags = flags | (screen.shown() && kind != M7_FOCUSED_POLL ? uint32_t(M7_INPUT_LAYER) : 0);
+    StreamingFocusedEventV1 e{}; e.base.kind = kind; e.base.code = code; e.base.modifiers = modifiers; e.base.width = uint32_t(W); e.base.height = uint32_t(H); e.base.x = x; e.base.y = y; e.base.dy = dy;
+    e.base.flags = flags | (screen.shown() && kind != STREAMING_FOCUSED_POLL ? uint32_t(STREAMING_INPUT_LAYER) : 0);
     return t->map(p, &e, out, 16);
   }
-  int key(uint32_t code, uint32_t modifiers = 0) { const int down = send(M7_KEY_DOWN, code, modifiers); send(M7_KEY_UP, code, modifiers); return down; }
+  int key(uint32_t code, uint32_t modifiers = 0) { const int down = send(STREAMING_KEY_DOWN, code, modifiers); send(STREAMING_KEY_UP, code, modifiers); return down; }
   void shortcut(int down) { // Tsuki doesn't pass this one on, so it is only seen on its way in
     SDL_Event e{}; e.type = down ? SDL_KEYDOWN : SDL_KEYUP; e.key.keysym.scancode = SDL_SCANCODE_O; e.key.keysym.sym = SDLK_o; e.key.keysym.mod = KMOD_LCTRL | KMOD_LALT | KMOD_LSHIFT;
     SDL_PushEvent(&e);
   }
-  int action() { const int n = send(M7_FOCUSED_POLL, 0); return n == 1 && out[0].base.kind == M7_LOCAL_ACTION ? out[0].base.x : -n; }
+  int action() { const int n = send(STREAMING_FOCUSED_POLL, 0); return n == 1 && out[0].base.kind == STREAMING_LOCAL_ACTION ? out[0].base.x : -n; }
 };
 
 // The menu has the style of the launcher that Tsuki starts with
@@ -86,7 +86,7 @@ int main() {
   SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
   if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER)) { std::printf("SDL: %s\n", SDL_GetError()); return 1; }
   void *dll = SDL_LoadObject(PLUGIN);
-  auto get = dll ? reinterpret_cast<M7GetProviderV1>(SDL_LoadFunction(dll, "m7_get_provider_v1")) : nullptr;
+  auto get = dll ? reinterpret_cast<StreamingGetProviderV1>(SDL_LoadFunction(dll, "streaming_get_provider_v1")) : nullptr;
   check(get != nullptr, "the plugin loads");
   if (!get) return finish("menu");
   const uint32_t DIMMED = 0xa8000000;
@@ -94,21 +94,21 @@ int main() {
     startsWith(tv);
     const std::string name = std::string(PICTURES) + (tv ? "/screen-tv" : "/screen-desktop");
     Virtual one("DualSense", 0x054c, 0x0ce6), two("Xbox", 0x045e, 0x028e);
-    Plugin pads(reinterpret_cast<const M7PadSourceV2 *>(get("controller-source/1")));
-    Screen screen(reinterpret_cast<const M7DrawMediaV1 *>(get("video-draw/1")));
+    Plugin pads(reinterpret_cast<const StreamingPadSourceV2 *>(get("controller-source/1")));
+    Screen screen(reinterpret_cast<const StreamingDrawMediaV1 *>(get("video-draw/1")));
     auto chord = [&](Virtual &v, int down) { for (int b : {SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER}) v.button(b, down); };
-    auto quiet = [&] { bool q = true; for (int i = 0; i < 2; ++i) { const M7PadV1 &s = pads.out[i].state; q &= !s.buttons && !s.lt && !s.rt && !s.lx && !s.ly && !s.rx && !s.ry; } return q; };
+    auto quiet = [&] { bool q = true; for (int i = 0; i < 2; ++i) { const StreamingPadV1 &s = pads.out[i].state; q &= !s.buttons && !s.lt && !s.rt && !s.lx && !s.ly && !s.rx && !s.ry; } return q; };
     auto tap = [&](Virtual &v, int b) { v.button(b, 1); pads.poll(); const bool q = quiet(); v.button(b, 0); pads.poll(); return q; };
 
     chord(one, 1); pads.poll();
     check(pads.out[0].state.buttons == CHORD, "without the menu the four buttons still disconnect");
     chord(one, 0); pads.poll();
     check(screen.open(), "the drawing half opens");
-    Window window(reinterpret_cast<const M7MapperV1 *>(get("desktop-input/1")), screen);
+    Window window(reinterpret_cast<const StreamingMapperV1 *>(get("desktop-input/1")), screen);
     check(screen.settle() == 0 && !screen.shown(), "nothing is drawn while it is closed");
     chord(two, 1); pads.poll();
     check(quiet() && pads.count() == 2, "opening it hides the four buttons, and nobody disconnects");
-    check(screen.settle() >= 1 && screen.shown() && screen.out.flags == (M7_LAYER_POINTER | M7_LAYER_FOCUS) && screen.out.area[2] == 1 && screen.out.area[3] == 1, "shows the menu, which takes all input");
+    check(screen.settle() >= 1 && screen.shown() && screen.out.flags == (STREAMING_LAYER_POINTER | STREAMING_LAYER_FOCUS) && screen.out.area[2] == 1 && screen.out.area[3] == 1, "shows the menu, which takes all input");
     check(screen.pixel(5, 5) == DIMMED && (screen.pixel(W / 2, H / 2) >> 24) > 0xf0, "over a darkened picture");
     screen.save((name + "-main.png").c_str());
     chord(two, 0); pads.poll();
@@ -118,13 +118,13 @@ int main() {
     check(tap(one, SDL_CONTROLLER_BUTTON_DPAD_UP) && screen.settle() >= 1, "drawn again when the selection moves");
     check(tap(one, SDL_CONTROLLER_BUTTON_A) && screen.settle() == 1, "a new page");
     screen.save((name + "-advanced.png").c_str());
-    check(tap(one, SDL_CONTROLLER_BUTTON_A) && screen.settle() == 0 && !screen.shown() && window.action() == M7_LOCAL_STATS, "the first row shows the stats, and closes the menu");
+    check(tap(one, SDL_CONTROLLER_BUTTON_A) && screen.settle() == 0 && !screen.shown() && window.action() == STREAMING_LOCAL_STATS, "the first row shows the stats, and closes the menu");
 
     window.shortcut(1); window.shortcut(0);
     check(screen.settle() >= 1 && screen.shown(), "Ctrl+Alt+Shift+O opens it");
-    check(window.key(4) == 0 && window.send(M7_MOUSE_MOVE, 0, 0, 5, 5) == 0, "keys and the mouse stay in the menu");
+    check(window.key(4) == 0 && window.send(STREAMING_MOUSE_MOVE, 0, 0, 5, 5) == 0, "keys and the mouse stay in the menu");
     window.key(41); screen.settle();
-    check(!screen.shown() && window.key(4) == M7_DESKTOP_DEFAULT, "Escape closes it, and keys are the game's again");
+    check(!screen.shown() && window.key(4) == STREAMING_DESKTOP_DEFAULT, "Escape closes it, and keys are the game's again");
     // Guide only reaches the game from the menu
     one.button(SDL_CONTROLLER_BUTTON_GUIDE, 1); pads.poll();
     check(quiet(), "the Guide button stays on this PC");
@@ -133,7 +133,7 @@ int main() {
     for (int i = 0; i < 3; ++i) tap(one, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
     tap(one, SDL_CONTROLLER_BUTTON_A);
     check(pads.out[0].state.buttons == GUIDE, "Press Guide Button sends it");
-    SDL_Delay(320); window.send(M7_FOCUSED_POLL, 0); pads.poll(); screen.settle();
+    SDL_Delay(320); window.send(STREAMING_FOCUSED_POLL, 0); pads.poll(); screen.settle();
     check(quiet() && !screen.shown(), "and lets it go");
     // Gamepad mouse mode, from the menu
     chord(one, 1); pads.poll(); chord(one, 0); pads.poll();
@@ -141,10 +141,10 @@ int main() {
     screen.settle();
     check(screen.shown() && screen.out.flags == 0 && screen.out.area[0] == 0 && screen.out.area[2] < 0.3f && screen.out.area[1] + screen.out.area[3] > 0.999f, "mouse mode shows a note in the corner that takes no input");
     screen.save((name + "-mouse.png").c_str());
-    window.send(M7_FOCUSED_POLL, 0); // Tsuki asks all the time, and movement is dropped when it hasn't for half a second
+    window.send(STREAMING_FOCUSED_POLL, 0); // Tsuki asks all the time, and movement is dropped when it hasn't for half a second
     one.axis(SDL_CONTROLLER_AXIS_RIGHTX, 30000); pads.poll(); SDL_Delay(30); pads.poll();
-    const int moves = window.send(M7_FOCUSED_POLL, 0);
-    check(moves == 1 && window.out[0].base.kind == M7_SEND_RELATIVE && window.out[0].base.x > 5 && quiet(), "and the stick moves the mouse");
+    const int moves = window.send(STREAMING_FOCUSED_POLL, 0);
+    check(moves == 1 && window.out[0].base.kind == STREAMING_SEND_RELATIVE && window.out[0].base.x > 5 && quiet(), "and the stick moves the mouse");
     one.axis(SDL_CONTROLLER_AXIS_RIGHTX, 0); one.unplug(); pads.poll(); screen.settle();
     check(!screen.shown(), "until the controller is gone");
     std::printf("the slowest drawing call took %.2f ms\n", screen.slowest);
@@ -152,7 +152,7 @@ int main() {
     window.shortcut(1); screen.settle(); check(screen.shown(), "open at the end");
     screen.close();
     window.shortcut(1);
-    check(window.key(18, 7) == M7_DESKTOP_DEFAULT, "without a picture there is no menu");
+    check(window.key(18, 7) == STREAMING_DESKTOP_DEFAULT, "without a picture there is no menu");
     for (int i = 0; i < 10; ++i) { check(screen.open(), "opens again"); if (i % 2) screen.draw(); screen.close(); }
   }
   SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);

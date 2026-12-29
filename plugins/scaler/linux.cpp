@@ -17,19 +17,19 @@ struct Frame { uint32_t sequence = 0, rtp = 0; uint64_t kept = 0; bool ready = f
 
 class Scaler {
 public:
-  bool open(const M7DrawOpenV1 &o) {
-    gpu = o.backend == M7_DRAW_OPENGL ? openGl() : openVulkan(o);
+  bool open(const StreamingDrawOpenV1 &o) {
+    gpu = o.backend == STREAMING_DRAW_OPENGL ? openGl() : openVulkan(o);
     if (!gpu) { std::fprintf(stderr, "[scaler] could not set up the GPU, so it stays off\n"); return false; }
     live.load(o.base.settings);
-    ten = (o.base.format & M7_FORMAT_TEN_BIT) != 0;
-    const bool full444 = (o.base.format & M7_FORMAT_444) != 0;
+    ten = (o.base.format & STREAMING_FORMAT_TEN_BIT) != 0;
+    const bool full444 = (o.base.format & STREAMING_FORMAT_444) != 0;
     // H.264, HEVC and AV1 put chroma samples on the left, PyroWave in the middle.
     in = {o.base.width, o.base.height, ten, !full444 && !(o.base.format & 0xf0000)};
     const int w = int(in.width), h = int(in.height);
     sizes[0] = {w, h};
     sizes[1] = sizes[2] = full444 ? sizes[0] : PlaneSize{(w + 1) / 2, (h + 1) / 2};
     for (const PlaneSize &p : sizes) bytes += size_t(p.width) * size_t(p.height) * (ten ? 2 : 1);
-    openGlStream = o.backend == M7_DRAW_OPENGL;
+    openGlStream = o.backend == STREAMING_DRAW_OPENGL;
     follow();
     hasLs1 = ls1Ready || ls1Installed();
     return true;
@@ -39,7 +39,7 @@ public:
 
   // Called with each decoded frame, before Tsuki draws it. Never overwrites the frame
   // on screen, which Tsuki may ask for again, or one that still waits, if there is another.
-  void keep(const uint8_t *yuv, size_t size, const M7FrameMeta &m) {
+  void keep(const uint8_t *yuv, size_t size, const StreamingFrameMeta &m) {
     if (size != bytes) return;
     const uint64_t onScreen = shown < 0 ? 0 : frames[shown].kept;
     const auto rank = [&](const Frame &f) { return f.kept && f.kept < onScreen ? 0 : f.kept ? 2 : 1; };
@@ -59,17 +59,17 @@ public:
     }
   }
 
-  int32_t draw(const M7DrawFrameV1 &d) {
+  int32_t draw(const StreamingDrawFrameV1 &d) {
     if (stale()) follow();
     int which = -1;
-    if (m7_generated(d.frame)) which = shown; // Tsuki repeats the last picture
+    if (streaming_generated(d.frame)) which = shown; // Tsuki repeats the last picture
     else for (size_t i = 0; i < KeptFrames; ++i)
       if (frames[i].ready && frames[i].sequence == d.frame->tags[0] && frames[i].rtp == d.frame->tags[1] && (which < 0 || frames[i].kept > frames[which].kept)) which = int(i);
     if (which < 0) return 0;
     const Frame &f = frames[which];
     shown = which;
     // An HDR stream on an SDR screen needs Tsuki's tone mapping.
-    if (f.hdr != (d.colour == M7_COLOUR_PQ_BT2020)) return 0;
+    if (f.hdr != (d.colour == STREAMING_COLOUR_PQ_BT2020)) return 0;
 
     const float *to = d.picture.destination;
     const Area area{int(std::lround(to[0] * float(d.width))), int(std::lround(to[1] * float(d.height))),
@@ -136,7 +136,7 @@ private:
            gpu->pass(dither ? P_upscale_copy_dither : P_upscale_copy, Screen, area, {Result});
   }
   template <class T> void set(int slot, const T &value) { gpu->constants(slot, &value, sizeof(value)); }
-  void note(const M7DrawFrameV1 &d, const Area &a, const Work &w, bool hdr) {
+  void note(const StreamingDrawFrameV1 &d, const Area &a, const Work &w, bool hdr) {
     const char *what = w.nothing ? "nothing to do" : upscaling ? upscaling : "effects only";
     if (said == what && saidWidth == a.w && saidHeight == a.h) return;
     said = what; saidWidth = a.w; saidHeight = a.h;
@@ -161,9 +161,9 @@ private:
 
 Scaler *current; // the drawing half's, for the filter half
 
-void *openDraw(const M7OpenV1 *info) {
-  const auto *o = reinterpret_cast<const M7DrawOpenV1 *>(info);
-  if (info->size < sizeof(*o) || !o->device || (o->backend != M7_DRAW_OPENGL && o->backend != M7_DRAW_VULKAN)) return nullptr;
+void *openDraw(const StreamingOpenV1 *info) {
+  const auto *o = reinterpret_cast<const StreamingDrawOpenV1 *>(info);
+  if (info->size < sizeof(*o) || !o->device || (o->backend != STREAMING_DRAW_OPENGL && o->backend != STREAMING_DRAW_VULKAN)) return nullptr;
   try {
     auto s = std::make_unique<Scaler>();
     if (s->open(*o)) return current = s.release();
@@ -174,25 +174,25 @@ void closeDraw(void *p) {
   if (current == p) current = nullptr;
   delete static_cast<Scaler *>(p);
 }
-int32_t effect(void *p, const M7DrawFrameV1 *frame) {
+int32_t effect(void *p, const StreamingDrawFrameV1 *frame) {
   try { return static_cast<Scaler *>(p)->draw(*frame); } catch (...) { return -1; }
 }
-int32_t filter(void *, uint8_t *yuv, size_t bytes, const M7FrameMeta *meta) {
+int32_t filter(void *, uint8_t *yuv, size_t bytes, const StreamingFrameMeta *meta) {
   try { if (current) current->keep(yuv, bytes, *meta); } catch (...) {}
   return 0;
 }
 }
 
-extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_provider_v1(const char *contract) {
-  static const M7MediaV1 filterTable = [] {
-    M7MediaV1 t{};
-    t.version = M7_MEDIA_ABI; t.size = sizeof(t); t.id = "core.video-filter.xanderfrangos.scaler"; t.contract = "video-filter/1";
-    t.open = [](const M7OpenV1 *) -> void * { return &current; }; t.close = [](void *) {}; t.filter = filter;
+extern "C" STREAMING_MEDIA_EXPORT const StreamingMediaV1 *streaming_get_provider_v1(const char *contract) {
+  static const StreamingMediaV1 filterTable = [] {
+    StreamingMediaV1 t{};
+    t.version = STREAMING_MEDIA_ABI; t.size = sizeof(t); t.id = "core.video-filter.xanderfrangos.scaler"; t.contract = "video-filter/1";
+    t.open = [](const StreamingOpenV1 *) -> void * { return &current; }; t.close = [](void *) {}; t.filter = filter;
     return t;
   }();
-  static const M7DrawMediaV1 drawTable = [] {
-    M7DrawMediaV1 t{};
-    t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t); t.base.id = "core.video-draw.xanderfrangos.scaler"; t.base.contract = "video-draw/1";
+  static const StreamingDrawMediaV1 drawTable = [] {
+    StreamingDrawMediaV1 t{};
+    t.base.version = STREAMING_MEDIA_ABI; t.base.size = sizeof(t); t.base.id = "core.video-draw.xanderfrangos.scaler"; t.base.contract = "video-draw/1";
     t.base.open = openDraw; t.base.close = closeDraw; t.effect = effect;
     t.redraw = [](void *p, uint64_t) -> int32_t { return static_cast<Scaler *>(p)->stale(); };
     return t;

@@ -12,10 +12,10 @@
 #include "provider_settings.h"
 
 struct CoreVrr {
-  const M7PacingV1 *table = nullptr;
+  const StreamingPacingV1 *table = nullptr;
 
   // Once, and it stays loaded
-  const M7PacingV1 *load() {
+  const StreamingPacingV1 *load() {
     if (table) return table;
 #ifdef _WIN32
     library = LoadLibraryExW((programFolder() + L"core-plugins\\core.vrr.dll").c_str(), nullptr,
@@ -25,9 +25,9 @@ struct CoreVrr {
     library = dlopen((programFolder() + "core-plugins/core.vrr.so").c_str(), RTLD_NOW | RTLD_LOCAL);
     const char *error = library ? nullptr : dlerror();
 #endif
-    const auto get = reinterpret_cast<M7GetPacingV1>(find("m7_get_pacing_v1"));
-    const M7PacingV1 *found = get ? get() : nullptr;
-    if (m7_pacing_compatible(found)) return table = found;
+    const auto get = reinterpret_cast<StreamingGetPacingV1>(find("streaming_get_pacing_v1"));
+    const StreamingPacingV1 *found = get ? get() : nullptr;
+    if (streaming_pacing_compatible(found)) return table = found;
 #ifdef _WIN32
     std::fprintf(stderr, "[timestamp] Tsuki's own pacing can't be loaded (error %lu)\n", error);
 #else
@@ -42,13 +42,13 @@ struct CoreVrr {
     return library ? dlsym(library, name) : nullptr;
 #endif
   }
-  int configure(const M7SettingV1 *settings) const {
-    const auto set = reinterpret_cast<M7ConfigurePacingV1>(find("m7_configure_pacing_v1"));
+  int configure(const StreamingSettingV1 *settings) const {
+    const auto set = reinterpret_cast<StreamingConfigurePacingV1>(find("streaming_configure_pacing_v1"));
     return set ? set(settings) : 0;
   }
   // Its functions, to replace some of. The rest are called with what its open returned.
-  M7PacingV1 copy() const {
-    M7PacingV1 t{};
+  StreamingPacingV1 copy() const {
+    StreamingPacingV1 t{};
     const uint32_t size = uint32_t(std::min<size_t>(table->size, sizeof t));
     std::memcpy(static_cast<void *>(&t), table, size);
     t.size = size;
@@ -63,4 +63,4 @@ private:
 #endif
 };
 // Tsuki gives us our settings and not those of core.vrr, which wants to have this one
-constexpr M7SettingV1 CoreVrrSettings[] = {{"graph_line_width", "2"}, {nullptr, nullptr}};
+constexpr StreamingSettingV1 CoreVrrSettings[] = {{"graph_line_width", "2"}, {nullptr, nullptr}};

@@ -6,7 +6,7 @@ from pathlib import Path
 
 tsuki = Path(sys.argv[1]).resolve()
 p = subprocess.Popen([str(tsuki / "tsuki.exe"), "--local-audio-worker", "2"], cwd=tsuki,
-                     env={**os.environ, "M7_CORE_SANDBOX": "off"},  # Tsuki doesn't run plugins like this one in its sandbox
+                     env={**os.environ, "STREAMING_CORE_SANDBOX": "off"},  # Tsuki doesn't run plugins like this one in its sandbox
                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 assert p.stdout.read(1) == b"\2", "the worker did not load a plugin that reports its clock"
 p.stdin.write(struct.pack("<HIQI", 0xfffb, 48000, 3, 240) + bytes([2, 1, 1, 0, 1]))  # 5 ms stereo packets

@@ -20,7 +20,7 @@ struct Gpu {
   // Memory for a decoded frame, or nullptr while the graphics card still reads it.
   // Only this can be called outside of start and finish.
   virtual uint8_t *memory(size_t frame, size_t bytes) = 0;
-  virtual bool start(const M7DrawFrameV1 &) = 0;
+  virtual bool start(const StreamingDrawFrameV1 &) = 0;
   virtual void finish() = 0;
   virtual int bits() const = 0; // per colour, of the screen's surface. Known after start
   // Makes a picture, unless it is there with this size already. pixels fill a new one.
@@ -39,4 +39,4 @@ struct Gpu {
   bool patterns = false;
 };
 std::unique_ptr<Gpu> openGl();
-std::unique_ptr<Gpu> openVulkan(const M7DrawOpenV1 &);
+std::unique_ptr<Gpu> openVulkan(const StreamingDrawOpenV1 &);

@@ -22,11 +22,11 @@ public:
     list.push_back({nullptr, nullptr});
   }
   FileSettings(const FileSettings &) = delete;
-  const M7SettingV1 *get() const { return list.data(); }
+  const StreamingSettingV1 *get() const { return list.data(); }
 
 private:
   std::vector<std::pair<std::string, std::string>> values;
-  std::vector<M7SettingV1> list;
+  std::vector<StreamingSettingV1> list;
 };
 
 // Changes some of them, and keeps the rest of the file

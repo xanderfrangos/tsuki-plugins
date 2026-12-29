@@ -58,7 +58,7 @@ public:
     scoring = o; smoothness = score();
   }
 
-  void arrival(const M7ArrivalV1 &a) {
+  void arrival(const StreamingArrivalV1 &a) {
     hold h(lock);
     assembled(a.assembled_us);
     videoBytes += a.bytes;
@@ -67,7 +67,7 @@ public:
     smoothness.observe(a.frame, a.rtp);
     rtts[a.frame % 64] = {a.frame, a.rtt_ms};
   }
-  void decode(const M7DecodedV1 &d) {
+  void decode(const StreamingDecodedV1 &d) {
     hold h(lock);
     if (!d.output_us) return;
     if (d.submitted_us && d.output_us >= d.submitted_us) spans[DecodingTime].add((d.output_us - d.submitted_us) / 1000.0);
@@ -75,16 +75,16 @@ public:
     undecided.push_back(d.frame);
     if (undecided.size() > 64) undecided.pop_front();
   }
-  void counters(const M7CountersV1 &c) {
+  void counters(const StreamingCountersV1 &c) {
     hold h(lock);
     if (!counted) last = c;
     now = c; counted = true;
   }
   void gap() { hold h(lock); assembledUs = 0; } // some reports are missing
-  void presentation(const M7PresentationV1 &p) {
+  void presentation(const StreamingPresentationV1 &p) {
     hold h(lock);
     switch (p.kind) {
-      case M7_SUBMISSION:
+      case STREAMING_SUBMISSION:
         // Decoded frames that a newer one replaced, or that weren't accepted.
         // One that was drawn had a report, which got lost.
         for (; !undecided.empty() && int32_t(undecided.front() - p.frame) < 0; undecided.pop_front())
@@ -92,14 +92,14 @@ public:
         if (!undecided.empty() && undecided.front() == p.frame) undecided.pop_front();
         pacingDrops += !p.accepted;
         break;
-      case M7_PRESENT_CALL: {
+      case STREAMING_PRESENT_CALL: {
         Shot &s = shot(p.id);
         if (p.observed_us >= p.time_us) { s.callUs = uint32_t(std::min<uint64_t>(p.observed_us - p.time_us, 1000000)); s.haveCall = true; }
         presented(s, p.time_us);
         break;
       }
-      case M7_DISPLAY: composed = true; displayed(p.id, p.time_us, CaptureEnd::Render); break;
-      case M7_REFRESH: { // a time, which refresh it belongs to, and which one showed the picture
+      case STREAMING_DISPLAY: composed = true; displayed(p.id, p.time_us, CaptureEnd::Render); break;
+      case STREAMING_REFRESH: { // a time, which refresh it belongs to, and which one showed the picture
         composed = false;
         const uint32_t passed = p.sync_refresh - refresh;
         if (refreshUs && p.time_us > refreshUs && passed && passed < 1000) refreshPeriod = double(p.time_us - refreshUs) / passed;
@@ -108,12 +108,12 @@ public:
         refresh = p.sync_refresh; refreshUs = p.time_us;
         break;
       }
-      case M7_DISJOINT: refreshUs = 0; refreshPeriod = 0; break;
+      case STREAMING_DISJOINT: refreshUs = 0; refreshPeriod = 0; break;
     }
   }
 
   // From the presenter, once per picture. pacing may be null.
-  void drawing(uint64_t id, const M7FrameMeta &m, uint64_t nowUs, TimestampStats *pacing) {
+  void drawing(uint64_t id, const StreamingFrameMeta &m, uint64_t nowUs, TimestampStats *pacing) {
     hold h(lock);
     if (pacing && pacing->open) {
       const uint32_t fresh = std::min(pacing->count - paced, 63u);
@@ -130,11 +130,11 @@ public:
     settle();
     Shot &s = shot(id);
     s.drawnUs = nowUs;
-    if (m7_generated(&m)) return;
+    if (streaming_generated(&m)) return;
     s.rtp = m.tags[1]; s.frame = m.tags[0]; s.real = true;
     drawnFrames[s.frame % 64] = s.frame;
     if (!streaming && m.tags[0] != shownFrame) { shownFrame = m.tags[0]; assembled(m.reassembled_us); } // Tsuki's demo clip has no session
-    M7CaptureClock clock;
+    StreamingCaptureClock clock;
     const uint64_t receivedUs = m.receive_us ? m.receive_us : m.reassembled_us;
     if (m.capture_host_us && pacing && pacing->clock && pacing->clock(m.capture_host_us, &clock)) { s.capturedUs = uint64_t(int64_t(m.capture_host_us) + clock.offset_us); s.measured = true; }
     else if (m.modeled_lead_us && receivedUs > m.modeled_lead_us) s.capturedUs = receivedUs - m.modeled_lead_us;
@@ -204,7 +204,7 @@ private:
   uint64_t assembledUs = 0, videoBytes = 0, lastVideoBytes = 0, drawnId = ~0ull, displayedUs = 0;
   uint32_t shownFrame = 0, paced = 0, underruns = 0, refusals = 0, pacingDrops = 0;
   uint32_t requests = 0, lastUnderruns = 0, lastRefused = 0;
-  M7CountersV1 now{}, last{};
+  StreamingCountersV1 now{}, last{};
   Rtt rtts[64] = {};
   Output outputs[64] = {};
   uint32_t drawnFrames[64] = {};

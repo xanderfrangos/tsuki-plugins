@@ -25,22 +25,22 @@ constexpr uint64_t LatchUs = 4000, DrawUs = 900; // Gamescope starts its picture
 
 static int32_t always[6] = {1, 1000, 9950, 120, 500, 1}, never[6] = {}; // Tsuki's VRR settings
 
-static Policy *openPart(const M7PacingV1 *part, int fps, int hz, int adaptive, int vsync, int fixed, const int32_t *vrrSettings) {
+static Policy *openPart(const StreamingPacingV1 *part, int fps, int hz, int adaptive, int vsync, int fixed, const int32_t *vrrSettings) {
 #ifndef TSUKI_REPLACES // otherwise they are in a file
-  static const M7SettingV1 chosen[] = {{"pacing", "true"}, {"smoothing", "Light"}, {nullptr, nullptr}};
-  CHECK(m7_configure_pacing_v1(chosen) == 0);
+  static const StreamingSettingV1 chosen[] = {{"pacing", "true"}, {"smoothing", "Light"}, {nullptr, nullptr}};
+  CHECK(streaming_configure_pacing_v1(chosen) == 0);
 #endif
   return part->open(fps, hz, adaptive, 0, vsync, fixed, vrrSettings);
 }
-static Policy *begin(const M7PacingV1 *part, int fps) {
+static Policy *begin(const StreamingPacingV1 *part, int fps) {
   // As Tsuki does it: VRR when it is on there, and otherwise V-Sync with frame pacing. The rate is in whole hertz.
   const int hz = int(std::lround(1e6 / display.periodUs));
   const bool vrr = display.vrr || replaces;
-  return openPart(part, fps, hz, vrr && fps < hz, !replaces, vrr ? 0 : M7_FIXED_PACING, vrr ? always : never);
+  return openPart(part, fps, hz, vrr && fps < hz, !replaces, vrr ? 0 : STREAMING_FIXED_PACING, vrr ? always : never);
 }
 
 static Result play(const std::vector<Frame> &frames, int fps, bool ours, void (*during)(size_t) = nullptr) {
-  const M7PacingV1 *part = m7_get_pacing_v1();
+  const StreamingPacingV1 *part = streaming_get_pacing_v1();
   Policy *stream = ours ? begin(part, fps) : nullptr;
   Result out;
   uint64_t freeUs = 0;
@@ -53,13 +53,13 @@ static Result play(const std::vector<Frame> &frames, int fps, bool ours, void (*
     if (during) during(i);
     const Frame &f = frames[i];
     const uint64_t startUs = std::max(freeUs, f.assembled), nowUs = startUs + f.decode;
-    M7FrameMeta m{};
+    StreamingFrameMeta m{};
     m.tags[0] = f.number; m.tags[1] = f.rtp; m.tags[2] = 1;
     m.receive_us = f.receive; m.reassembled_us = f.assembled; m.decode_submit_us = startUs; m.modeled_lead_us = f.lead;
     int latched = 0;
     const uint64_t wanted = ours ? part->plan(stream, &m, nowUs, nowUs, &latched) : 0;
     if (ours) part->prepared(stream, nowUs, nowUs);
-    CHECK(wanted <= nowUs + M7_VRR_QUEUE_HORIZON_US); // Tsuki would ignore it
+    CHECK(wanted <= nowUs + STREAMING_VRR_QUEUE_HORIZON_US); // Tsuki would ignore it
     const uint64_t leadUs = 1600, target = wanted > nowUs ? wanted : 0;
     out.asked += target != 0;
     out.furthestUs = std::max(out.furthestUs, target ? target - nowUs : 0);
@@ -136,8 +136,8 @@ int main(int argc, char **argv) {
 #ifdef TSUKI_REPLACES
   settings(R"({"core.vrr.xanderfrangos.timestamp": {"pacing": true, "smoothing": "Light"}})");
 #endif
-  const M7PacingV1 *part = m7_get_pacing_v1();
-  CHECK(part && m7_pacing_compatible(part) && part != vrr);
+  const StreamingPacingV1 *part = streaming_get_pacing_v1();
+  CHECK(part && streaming_pacing_compatible(part) && part != vrr);
   if (!part) return finish("Timestamp Pacing on Linux");
   void *lib = dlopen("core.vrr.so", RTLD_NOW | RTLD_NOLOAD);
   const auto theirs = lib ? reinterpret_cast<FakeVrr *(*)()>(dlsym(lib, "fake_vrr")) : nullptr;
@@ -211,14 +211,14 @@ int main(int argc, char **argv) {
     screen(120, true);
     behind = {};
 #ifdef TSUKI_REPLACES
-    CHECK(m7_configure_pacing_v1(CoreVrrSettings) == 0);
+    CHECK(streaming_configure_pacing_v1(CoreVrrSettings) == 0);
 #endif
     Policy *p = begin(part, 60);
     CHECK(behind.configured == 1);
     CHECK(behind.open == 1 && published.open && published.possible);
-    M7FrameMeta m{};
+    StreamingFrameMeta m{};
     int latched = 0;
-    M7TimingProposalV1 moved{sizeof moved, M7_TIMING_RECONSTRUCTED, 0, 0, 0};
+    StreamingTimingProposalV1 moved{sizeof moved, STREAMING_TIMING_RECONSTRUCTED, 0, 0, 0};
     uint64_t now = 5000000, ahead = 0;
     for (uint32_t i = 1; i <= 200; ++i) {
       now += 16667;
@@ -234,7 +234,7 @@ int main(int argc, char **argv) {
     CHECK(published.recent[(published.count - 1) % 64].drawing_us == 300);
     part->commit(p, 201, now, 0, 0, now); // not shown
     CHECK(behind.committed == 201 && published.count == 200);
-    M7PolicyStats stats{};
+    StreamingPolicyStats stats{};
     char text[128] = "";
     part->snapshot(p, now, &stats, text, sizeof text);
     CHECK(!std::strncmp(text, "Timestamp pacing:", 17));
@@ -253,8 +253,8 @@ int main(int argc, char **argv) {
     part->close(p);
     // Tsuki finds these by name in this library
     const auto find = [](const char *name) { return dlsym(RTLD_DEFAULT, name); };
-    const auto playout = reinterpret_cast<uint64_t (*)(uint64_t, uint64_t, uint64_t)>(find("m7_vrr_playout_v1"));
-    const auto deadline = reinterpret_cast<uint64_t (*)(uint64_t)>(find("m7_vrr_deadline_v1")), missing = reinterpret_cast<uint64_t (*)(uint64_t)>(find("m7_vrr_playout_v4"));
+    const auto playout = reinterpret_cast<uint64_t (*)(uint64_t, uint64_t, uint64_t)>(find("streaming_vrr_playout_v1"));
+    const auto deadline = reinterpret_cast<uint64_t (*)(uint64_t)>(find("streaming_vrr_deadline_v1")), missing = reinterpret_cast<uint64_t (*)(uint64_t)>(find("streaming_vrr_playout_v4"));
     CHECK(playout && playout(1, 2, 3) == 123 && deadline && deadline(4) == 5 && missing && missing(9) == 0);
   }
   return finish("Timestamp Pacing on Linux");

@@ -99,13 +99,13 @@ int displayBits(ID3D11Device *device, UINT width, UINT height) {
 
 class Scaler {
 public:
-  bool open(const M7DrawOpenV1 &o) {
+  bool open(const StreamingDrawOpenV1 &o) {
     device = static_cast<ID3D11Device *>(o.device);
     device->GetImmediateContext(&context);
     live.load(o.base.settings);
     width = o.base.width; height = o.base.height;
-    ten = (o.base.format & M7_FORMAT_TEN_BIT) != 0;
-    full444 = (o.base.format & M7_FORMAT_444) != 0;
+    ten = (o.base.format & STREAMING_FORMAT_TEN_BIT) != 0;
+    full444 = (o.base.format & STREAMING_FORMAT_444) != 0;
     // H.264, HEVC and AV1 put chroma samples on the left, PyroWave in the middle.
     leftChroma = !full444 && !(o.base.format & 0xf0000);
 
@@ -125,7 +125,7 @@ public:
   bool stale() const { return seen != live.version(); }
 
   // Called with each decoded frame, before Tsuki draws it.
-  void keep(const uint8_t *yuv, size_t bytes, const M7FrameMeta &m) {
+  void keep(const uint8_t *yuv, size_t bytes, const StreamingFrameMeta &m) {
     const UINT cw = full444 ? width : (width + 1) / 2, ch = full444 ? height : (height + 1) / 2, sample = ten ? 2 : 1;
     if (bytes != (size_t(width) * height + 2 * size_t(cw) * ch) * sample) return;
     // Never the frame on screen, which Tsuki may ask for again.
@@ -149,17 +149,17 @@ public:
     f.ready = true;
   }
 
-  int32_t draw(const M7DrawFrameV1 &d) {
+  int32_t draw(const StreamingDrawFrameV1 &d) {
     if (stale() && !follow()) return -1;
     int which = -1;
-    if (m7_generated(d.frame)) which = shown; // Tsuki repeats the last picture
+    if (streaming_generated(d.frame)) which = shown; // Tsuki repeats the last picture
     else for (int i = 0; i < 3; ++i)
       if (frames[i].ready && frames[i].sequence == d.frame->tags[0] && frames[i].rtp == d.frame->tags[1]) which = i;
     if (which < 0 || !frames[which].ready) return 0;
     const Frame &f = frames[which];
     shown = which;
     // An HDR stream on an SDR screen needs Tsuki's tone mapping.
-    if (f.hdr != (d.colour == M7_COLOUR_PQ_BT2020)) return 0;
+    if (f.hdr != (d.colour == STREAMING_COLOUR_PQ_BT2020)) return 0;
 
     const float *to = d.picture.destination;
     const Area area{int(std::lround(to[0] * d.width)), int(std::lround(to[1] * d.height)),
@@ -252,14 +252,14 @@ private:
            bayer.size(device.Get(), 8, 8, DXGI_FORMAT_R32_FLOAT, 0, orderedPattern().data(), 32);
   }
   // Dither to what the screen shows, which can be less than the window holds.
-  void refreshLevels(const M7DrawFrameV1 &d) {
+  void refreshLevels(const StreamingDrawFrameV1 &d) {
     if (levels && d.epoch == epoch && d.width == lastWidth && d.height == lastHeight) return;
     if (!levels || d.width != lastWidth || d.height != lastHeight || d.now_us - checkedUs > 5000000) {
       screenBits = displayBits(device.Get(), d.width, d.height);
       checkedUs = d.now_us;
     }
     epoch = d.epoch; lastWidth = d.width; lastHeight = d.height;
-    const int target = ten ? 10 : 8, bits = d.colour == M7_COLOUR_SRGB && screenBits >= 6 ? std::min(screenBits, target) : target;
+    const int target = ten ? 10 : 8, bits = d.colour == STREAMING_COLOUR_SRGB && screenBits >= 6 ? std::min(screenBits, target) : target;
     levels = float((1 << bits) - 1);
   }
   void prepare(const Frame &f) {
@@ -332,7 +332,7 @@ private:
     pass(copy, target, a, result);
     return true;
   }
-  void note(const M7DrawFrameV1 &d, const Area &a, const char *what, bool hdr) {
+  void note(const StreamingDrawFrameV1 &d, const Area &a, const char *what, bool hdr) {
     if (said == what && saidWidth == a.w && saidHeight == a.h) return;
     said = what; saidWidth = a.w; saidHeight = a.h;
     std::fprintf(stderr, "[scaler] %ux%u to %dx%d in a %ux%u window: %s%s\n", width, height, a.w, a.h, d.width, d.height, what, hdr ? ", HDR" : "");
@@ -366,9 +366,9 @@ private:
 
 Scaler *current; // the drawing half's, for the filter half
 
-void *openDraw(const M7OpenV1 *info) {
-  const auto *o = reinterpret_cast<const M7DrawOpenV1 *>(info);
-  if (info->size < sizeof(*o) || o->backend != M7_DRAW_D3D11) return nullptr;
+void *openDraw(const StreamingOpenV1 *info) {
+  const auto *o = reinterpret_cast<const StreamingDrawOpenV1 *>(info);
+  if (info->size < sizeof(*o) || o->backend != STREAMING_DRAW_D3D11) return nullptr;
   try {
     auto *s = new Scaler;
     if (s->open(*o)) return current = s;
@@ -380,27 +380,27 @@ void closeDraw(void *p) {
   if (current == p) current = nullptr;
   delete static_cast<Scaler *>(p);
 }
-int32_t effect(void *p, const M7DrawFrameV1 *frame) {
+int32_t effect(void *p, const StreamingDrawFrameV1 *frame) {
   try { return static_cast<Scaler *>(p)->draw(*frame); } catch (...) { return -1; }
 }
-void *openFilter(const M7OpenV1 *) { return &current; }
+void *openFilter(const StreamingOpenV1 *) { return &current; }
 void closeFilter(void *) {}
-int32_t filter(void *, uint8_t *yuv, size_t bytes, const M7FrameMeta *meta) {
+int32_t filter(void *, uint8_t *yuv, size_t bytes, const StreamingFrameMeta *meta) {
   if (current) current->keep(yuv, bytes, *meta);
   return 0;
 }
 }
 
-extern "C" M7_MEDIA_EXPORT const M7MediaV1 *m7_get_provider_v1(const char *contract) {
-  static const M7MediaV1 filterTable = [] {
-    M7MediaV1 t{};
-    t.version = M7_MEDIA_ABI; t.size = sizeof(t); t.id = "core.video-filter.xanderfrangos.scaler"; t.contract = "video-filter/1";
+extern "C" STREAMING_MEDIA_EXPORT const StreamingMediaV1 *streaming_get_provider_v1(const char *contract) {
+  static const StreamingMediaV1 filterTable = [] {
+    StreamingMediaV1 t{};
+    t.version = STREAMING_MEDIA_ABI; t.size = sizeof(t); t.id = "core.video-filter.xanderfrangos.scaler"; t.contract = "video-filter/1";
     t.open = openFilter; t.close = closeFilter; t.filter = filter;
     return t;
   }();
-  static const M7DrawMediaV1 drawTable = [] {
-    M7DrawMediaV1 t{};
-    t.base.version = M7_MEDIA_ABI; t.base.size = sizeof(t); t.base.id = "core.video-draw.xanderfrangos.scaler"; t.base.contract = "video-draw/1";
+  static const StreamingDrawMediaV1 drawTable = [] {
+    StreamingDrawMediaV1 t{};
+    t.base.version = STREAMING_MEDIA_ABI; t.base.size = sizeof(t); t.base.id = "core.video-draw.xanderfrangos.scaler"; t.base.contract = "video-draw/1";
     t.base.open = openDraw; t.base.close = closeDraw; t.effect = effect;
     t.redraw = [](void *p, uint64_t) -> int32_t { return static_cast<Scaler *>(p)->stale(); };
     return t;
