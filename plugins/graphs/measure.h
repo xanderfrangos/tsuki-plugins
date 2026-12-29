@@ -80,6 +80,14 @@ public:
     if (!counted) last = c;
     now = c; counted = true;
   }
+  // Tsuki passes on how often the sound was interrupted. Only used where the Audio
+  // Buffer can't say more itself, as in the sandbox.
+  void sound(const StreamingAudioClockV1 &c) {
+    hold h(lock);
+    if (!c.rate) return;
+    if (haveSound && c.discontinuity > lastBreaks) breaks += c.discontinuity - lastBreaks; // it starts over with a new device
+    lastBreaks = c.discontinuity; haveSound = true;
+  }
   void gap() { hold h(lock); assembledUs = 0; } // some reports are missing
   void presentation(const StreamingPresentationV1 &p) {
     hold h(lock);
@@ -177,7 +185,11 @@ public:
     if (audio.stats) {
       one(AudioTrouble, float(underruns + refusals), true);
       p.second[AudioTrouble] = float(underruns); p.second[AudioBuffer] = float(audio.stats->target_ms);
+    } else if (haveSound) {
+      one(AudioTrouble, float(breaks), true);
+      p.second[AudioTrouble] = -1; // not known
     }
+    breaks = 0;
     hostJerk = Span(); underruns = refusals = pacingDrops = 0;
     return before = p;
   }
@@ -196,14 +208,14 @@ private:
     bool real = false, measured = false, haveCall = false, haveDrawing = false, haveQueue = false, timed = false, shown = false;
   };
   std::mutex lock;
-  bool streaming = false, counted = false, haveNetwork = false, estimated = false, fixed = false, composed = false;
+  bool streaming = false, counted = false, haveNetwork = false, haveSound = false, estimated = false, fixed = false, composed = false;
   CaptureEnd end = CaptureEnd::Present;
   Span spans[GRAPH_COUNT], hostJerk;
   float gauge[GRAPH_COUNT] = {};
   Point before;
   uint64_t assembledUs = 0, videoBytes = 0, lastVideoBytes = 0, drawnId = ~0ull, displayedUs = 0;
   uint32_t shownFrame = 0, paced = 0, underruns = 0, refusals = 0, pacingDrops = 0;
-  uint32_t requests = 0, lastUnderruns = 0, lastRefused = 0;
+  uint32_t requests = 0, lastUnderruns = 0, lastRefused = 0, breaks = 0, lastBreaks = 0;
   StreamingCountersV1 now{}, last{};
   Rtt rtts[64] = {};
   Output outputs[64] = {};
@@ -228,7 +240,7 @@ private:
     undecided.clear(); pacingDrops = 0; composed = false; end = nothingYet();
     before = Point(); hostJerk = Span();
     smoothness = score();
-    counted = haveNetwork = estimated = haveRtp = false;
+    breaks = 0; counted = haveNetwork = haveSound = estimated = haveRtp = false;
     assembledUs = videoBytes = lastVideoBytes = displayedUs = submittedUs = intervalUs = refreshUs = 0;
     refreshPeriod = 0; rtpInterval = 0;
   }

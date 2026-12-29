@@ -4,7 +4,7 @@
 
 ## Settings
 
-Each graph can be turned on or off. You can also set the position, size, graph height, history and background, and whether Tsuki's text shows with them. The style follows the launcher Tsuki starts with.
+Each graph can be turned on or off. You can also set the position, size, graph height, history and background, and whether Tsuki's text shows with them. The style follows the launcher Tsuki starts with, unless you pick Desktop or TV.
 
 | Graphs | Need |
 | --- | --- |
@@ -17,7 +17,7 @@ A graph without numbers stays empty.
 
 ## Known gaps
 
-- **In Tsuki's sandbox,** the graphs get no numbers from Timestamp Pacing or Audio Buffer, and don't follow the launcher's style. Only Ctrl+Alt+Shift+S shows and hides them. See the [main README](../../README.md#tsukis-sandbox).
+- **In Tsuki's sandbox,** the graphs get no numbers from Timestamp Pacing, and from Audio Buffer only how often the sound was interrupted. They can't tell which launcher Tsuki starts with, so pick the style yourself. Only Ctrl+Alt+Shift+S shows and hides them. See the [main README](../../README.md#tsukis-sandbox).
 - **Dropped by frame pacing** only counts decoded frames. Frames skipped before decoding aren't in any graph.
 - The summary at the top names the graphics API, because Tsuki doesn't tell plugins which decoder is running.
 - Tsuki's text stats can be hidden, but not moved or restyled.

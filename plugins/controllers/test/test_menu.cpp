@@ -78,6 +78,7 @@ static void startsWith(bool gamepadUi) {
   gamepadUi ? setenv("TSUKI_GAMEPAD_UI_STREAM", "{}", 1) : unsetenv("TSUKI_GAMEPAD_UI_STREAM");
 #endif
   check(gamepadLauncher() == gamepadUi, "knows the launcher");
+  check(tvStyle("Automatic") == gamepadUi && tvStyle(nullptr) == gamepadUi && tvStyle("TV") && !tvStyle("Desktop"), "a setting can pick the style instead");
 }
 
 int main() {

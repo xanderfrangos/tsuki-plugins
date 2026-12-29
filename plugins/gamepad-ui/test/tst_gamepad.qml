@@ -588,7 +588,7 @@ TestCase {
         compare(win.route, "plugin");
         verify(item("title").text.includes("In-Stream Menu"));
         const settings = item("settingsPage");
-        compare(settings.rows.length, 3);
+        compare(settings.rows.length, 4);
         pad("down", "right"); settled();
         compare(settings.row.text, "Start+Select");
         verify(settings.resettable);

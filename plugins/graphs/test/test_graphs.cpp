@@ -102,6 +102,10 @@ static void numbers() {
   check(!p.main[AudioBuffer].has && !p.main[AudioTrouble].has, "nothing is made up for plugins that aren't there");
   p = f.take(0.1);
   check(is(IncomingFrametime, 100) && is(DecodingTime, 2.5f) && is(Bandwidth, 0) && is(NetworkDrops, 0), "a pause shows as a slow frame, and times keep their last value");
+  f.sound({0, 1, 48000, 4}); f.sound({480, 2, 48000, 4}); f.sound({960, 3, 48000, 6}); f.sound({0, 4, 0, 9});
+  p = f.take(0.1);
+  check(is(AudioTrouble, 2) && p.second[AudioTrouble] < 0 && !p.main[AudioBuffer].has, "interruptions Tsuki reports, without the Audio Buffer's numbers");
+  check((p = f.take(0.1), is(AudioTrouble, 0)), "and once");
   f.gap();
   f.arrival({20, 14400, 1000, 0, 12, 3, 0, at + 900000});
   p = f.take(0.1);

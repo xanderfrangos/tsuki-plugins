@@ -175,7 +175,7 @@ public:
       auto beside = [&](const std::wstring &text, Colour colour) { c.text(b, text, small, colour, Align::Right); b.w -= ink.width(text, small); };
       if (now.has && g.id == CaptureToDisplay && points.back().estimated) beside(L"  (estimated)", p.quiet);
       else if (now.has && (g.flags & GraphSpec::FrameRate)) beside(L"  (" + std::to_wstring(now.mean > 0 ? int(std::lround(1000 / now.mean)) : 0) + L" FPS)", p.quiet);
-      else if (now.has && g.secondName) beside(L"  (" + signless(points.back().second[g.id], g.decimals) + L" " + g.secondName + L")", g.secondColour);
+      else if (now.has && g.secondName && points.back().second[g.id] >= 0) beside(L"  (" + signless(points.back().second[g.id], g.decimals) + L" " + g.secondName + L")", g.secondColour);
       c.text(b, now.has ? signless(now.mean, g.decimals) + g.unit : L"--", value, now.has ? 0xffffffff : p.quiet, Align::Right);
       plotData(c, plotBox(column, row), g, points, look.seconds * 10, g.flags & GraphSpec::FrameRate ? target : 0, fastest, slowest, small, p);
     }
@@ -242,7 +242,7 @@ private:
       c.clip(b);
       c.area(shape, (g.colour & 0xffffff) | (g.flags & GraphSpec::Spread ? 0x40000000 : 0x4d000000));
       c.lines(line, 1.5f, g.colour);
-      if (g.secondName) {
+      if (g.secondName && points.back().second[g.id] >= 0) { // a negative number isn't known
         for (size_t i = first; i < points.size(); ++i) other.push_back({across(i), up(points[i].second[g.id])});
         c.lines(other, 1.5f, g.secondColour);
       }

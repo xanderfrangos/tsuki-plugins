@@ -44,7 +44,7 @@ class Card {
 public:
   bool open(const StreamingOpenV1 *info) {
     const char *keys = streaming_setting(info->settings, "shortcut");
-    ink.reset(new Ink(gamepadLauncher()));
+    ink.reset(new Ink(tvStyle(streaming_setting(info->settings, "style"))));
     overlay = overlay_open(info);
     if (!overlay || !ink->ok) return false;
     const auto is = [&](const char *v) { return keys && !std::strcmp(keys, v); };

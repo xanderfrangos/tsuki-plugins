@@ -54,7 +54,7 @@ Tsuki runs each plugin in a sandbox, without access to your files, the network, 
 | Audio Buffer | Works |
 | Controllers | Several controllers and rumble work. Their order can't be set, and there is no gyro or touchpad |
 | In-Stream Menu | Works, without changing settings, ending the session or reconnecting |
-| Performance Graphs | Work, without the numbers from Timestamp Pacing and Audio Buffer. Only Ctrl+Alt+Shift+S shows and hides them |
+| Performance Graphs | Work, but Audio Buffer only tells them how often the sound was interrupted, and Timestamp Pacing nothing. Only Ctrl+Alt+Shift+S shows and hides them |
 | Gamepad UI | Works, without the Controllers page, settings for single games, waking PCs, and network tests. Changes to stream settings only last until it is closed. Tsuki asks before it starts a stream |
 
 For all of it, turn off **Sandbox core plugins** in Tsuki under Settings → Diagnostics, and restart Tsuki. From the Gamepad UI, F10 opens Tsuki's launcher. Then **every** core plugin runs with full access to everything Tsuki can reach, so only do this if you trust all the ones you have.

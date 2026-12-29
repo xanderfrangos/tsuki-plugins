@@ -94,7 +94,7 @@ class Graphs {
 public:
   bool open(const StreamingDrawOpenV1 &info) {
     live.load(info.base.settings);
-    ink.reset(new Ink(gamepadLauncher()));
+    ink.reset(new Ink(tvStyle(live.text("style").c_str())));
     overlay = overlay_open(&info.base);
     if (!overlay || !ink->ok) return false;
     pacing = reinterpret_cast<TsukiTimestampStatsV2>(pluginExport(PLUGIN_FILE("core.vrr.xanderfrangos.timestamp"), "tsuki_timestamp_stats_v2"));
@@ -260,6 +260,7 @@ extern "C" STREAMING_MEDIA_EXPORT const StreamingMediaV1 *streaming_get_provider
     t.hooks.arrival = [](void *, const StreamingArrivalV1 *a, const uint8_t *) { feed.arrival(*a); };
     t.hooks.decoded = [](void *, const StreamingDecodedV1 *d) { feed.decode(*d); };
     t.hooks.presentation = [](void *, const StreamingPresentationV1 *p) { feed.presentation(*p); };
+    t.hooks.clock = [](void *, const StreamingAudioClockV1 *c) { feed.sound(*c); };
     t.hooks.gap = [](void *, uint64_t missed) { if (missed) feed.gap(); };
     // Asking to be polled is what makes Tsuki send the totals.
     t.hooks.poll = [](void *, uint64_t, StreamingProposalV1 *, uint8_t *, uint32_t) -> int32_t { return STREAMING_HOOK_IDLE; };

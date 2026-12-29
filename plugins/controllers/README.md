@@ -21,10 +21,11 @@ It can disconnect, end the session, press the Guide button, use a controller as 
 | Use this plugin for controllers | On | |
 | In-stream menu | On | When off, Start+Select+L1+R1 disconnects, as in Tsuki |
 | Controller shortcut | Start+Select+L1+R1 | Or Start+Select, Hold Select or Hold Start. The default always works too |
+| Style | Automatic | Follows the launcher Tsuki starts with, or Desktop or TV |
 
 ## Known gaps
 
-- **In Tsuki's sandbox,** controllers can't be put in order or turned off, and have no gyro, touchpad or battery level. The menu can't change settings, end the session or reconnect, and Tsuki handles holding Start for mouse mode. See the [main README](../../README.md#tsukis-sandbox).
+- **In Tsuki's sandbox,** controllers can't be put in order or turned off, and have no gyro, touchpad or battery level. The menu can't change settings, end the session or reconnect, and Tsuki handles holding Start for mouse mode. It can't tell which launcher Tsuki starts with, so pick the style yourself. See the [main README](../../README.md#tsukis-sandbox).
 - **DualSense adaptive triggers, light bar, speaker and detailed haptics don't work** while it is on. Tsuki sends those straight to its built-in input.
 - Only player one gets rumble, touchpad and gyro, because Tsuki doesn't pass them on for the others.
 - If player one changes to another kind of controller, the game keeps seeing the first kind until the next stream.
