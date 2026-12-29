@@ -882,6 +882,20 @@ TestCase {
         }
         compare(sizes.join(), "130,80,150,100,100");
     }
+    function test_in_the_sandbox() { // only what Tsuki does or keeps for it is offered
+        win.isolated = true;
+        const pads = hands(), gone = ["controllers", "calibrate", "tracing", "export", "folder", "update", "prerelease", "guide", "community"];
+        win.openSettings();
+        compare(rowKeys().filter(key => gone.includes(key)).join(), "");
+        verify(rowKeys().includes("sandbox") && rowKeys().includes("version") && rowKeys().includes("demo"));
+        row("interface"); pad("right");
+        compare(win.size, 110);
+        verify(!pads.files.interface, "Tsuki keeps it");
+        win.back();
+        open();
+        pad("west");
+        verify(sheetRows().includes("Play") && !sheetRows().includes("Stream settings for this game"));
+    }
     function test_other_rows() {
         pad("north");
         row("demo"); pad("south");

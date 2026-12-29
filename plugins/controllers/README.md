@@ -24,6 +24,7 @@ It can disconnect, end the session, press the Guide button, use a controller as 
 
 ## Known gaps
 
+- **In Tsuki's sandbox,** controllers can't be put in order or turned off, and have no gyro, touchpad or battery level. The menu can't change settings, end the session or reconnect, and Tsuki handles holding Start for mouse mode. See the [main README](../../README.md#tsukis-sandbox).
 - **DualSense adaptive triggers, light bar, speaker and detailed haptics don't work** while it is on. Tsuki sends those straight to its built-in input.
 - Only player one gets rumble, touchpad and gyro, because Tsuki doesn't pass them on for the others.
 - If player one changes to another kind of controller, the game keeps seeing the first kind until the next stream.

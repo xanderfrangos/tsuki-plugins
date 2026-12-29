@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $Tsuki = (Resolve-Path $Tsuki).Path
 if (!(Test-Path "$Tsuki\portable.dat")) { throw 'This changes plugin settings, so it only runs in the test copy' }
 $exe = "$Tsuki\tsuki.exe"
-$env:STREAMING_CORE_SANDBOX = 'off' # Tsuki doesn't run plugins like these in its sandbox
+if (!$env:STREAMING_CORE_SANDBOX) { $env:STREAMING_CORE_SANDBOX = 'on' } # as in Tsuki. Set it to off to compare
 New-Item -ItemType Directory $Out -Force | Out-Null
 $Out = (Resolve-Path $Out).Path
 Add-Type -AssemblyName System.Drawing

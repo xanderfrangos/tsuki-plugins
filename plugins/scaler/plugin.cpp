@@ -20,6 +20,7 @@
 #include "draw_provider.h"
 #include "ls1.h"
 #include "recipe.h"
+#include "sandbox.h"
 #include "shaders.h"
 
 using Microsoft::WRL::ComPtr;
@@ -369,6 +370,9 @@ Scaler *current; // the drawing half's, for the filter half
 void *openDraw(const StreamingOpenV1 *info) {
   const auto *o = reinterpret_cast<const StreamingDrawOpenV1 *>(info);
   if (info->size < sizeof(*o) || o->backend != STREAMING_DRAW_D3D11) return nullptr;
+  // Tsuki's sandbox draws on the processor, at a few frames a second at best. The other
+  // half has to stay, or the stream wouldn't start, but does nothing without this one.
+  if (sandboxed()) { std::fprintf(stderr, "[scaler] off, because Tsuki's sandbox has no GPU\n"); return nullptr; }
   try {
     auto *s = new Scaler;
     if (s->open(*o)) return current = s;

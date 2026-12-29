@@ -11,7 +11,7 @@ QtObject {
     required property var helper
     required property var endpoints // () => every known PC
     property var games: ({})
-    readonly property bool canKeepGames: !!helper
+    property bool canKeepGames: !!helper
     onHelperChanged: games = helper ? helper.load("games") : {}
 
     function forGame(identity, id) { return games[identity]?.[id]?.settings || {}; }

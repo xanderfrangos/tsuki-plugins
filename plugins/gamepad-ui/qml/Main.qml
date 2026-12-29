@@ -13,16 +13,21 @@ Window {
     property bool gamepadConnected: false
     readonly property bool sessionOwnsInput: task === "stream" || playing
     property var helper: nativeHalf.item // the native half, or null without it
+    // Tsuki's sandbox runs this in a process without files, network or controllers, and does
+    // the rest itself. There, no folder is known, and changes to settings are gone at the end.
+    property bool isolated: !backend.diagnosticsDir()
     property bool startFullScreen: true
     property int size: 100 // of everything on screen, in percent of what fits a 1080p screen
     onHelperChanged: { const kept = helper?.load("interface").size; size = Number.isInteger(kept) ? Math.max(80, Math.min(150, kept)) : 100; }
-    function resize(to) { if (helper?.save("interface", {size: to})) size = to; else note = qsTr("Could not save this."); }
+    function resize(to) { // in the sandbox, Tsuki remembers the property "size"
+        if (isolated || helper?.save("interface", {size: to})) size = to; else note = qsTr("Could not save this.");
+    }
 
     property var trail: ["pcs"] // the page on screen, after the ones that back goes to
     readonly property string route: trail[trail.length - 1] // pcs, games, settings, controllers, plugins or plugin
     readonly property string pads: "core.controller-source.xanderfrangos.pads"
     // On Linux our controller code can take the place of Tsuki's, under Tsuki's name
-    readonly property bool hasControllersPage: !!helper && (store.runs(pads) || store.replaced("core.sdl-gamepad"))
+    readonly property bool hasControllersPage: !isolated && !!helper && (store.runs(pads) || store.replaced("core.sdl-gamepad"))
     property string task: "" // what the backend is working on
     property string note: ""
     // Steam adds a 32-bit and a 64-bit overlay to every program. Linux reports the one that doesn't fit, which isn't an error.
@@ -94,7 +99,7 @@ Window {
     readonly property alias scopes: levels
     Scopes {
         id: levels
-        engine: options; helper: app.helper
+        engine: options; helper: app.helper; canKeepGames: !app.isolated && !!app.helper
         endpoints: () => { const all = Object.keys(backend.savedPcs()); for (let i = 0; i < pcs.count; ++i) if (!all.includes(pcs.get(i).endpoint)) all.push(pcs.get(i).endpoint); return all; }
     }
     SettingsRows {
@@ -151,7 +156,7 @@ Window {
         const rows = [], label = pc.label, status = pc.status;
         if (status === "paired") rows.push({label: qsTr("Open"), run: () => openPc(ep)}, {label: qsTr("Show hidden games too"), run: () => openPc(ep, true)});
         if (status === "candidate" || status === "unverified") rows.push({label: qsTr("Pair"), run: () => openPc(ep)});
-        if (status === "unavailable" && backend.lastInfo(ep).mac) rows.push({label: qsTr("Wake the PC"), run: () => {
+        if (status === "unavailable" && backend.lastInfo(ep).mac && !isolated) rows.push({label: qsTr("Wake the PC"), run: () => {
             note = backend.wakePc(ep) ? qsTr("Waking %1. This can take a minute.").arg(label) : qsTr("Could not send the wake signal.");
         }});
         if (status !== "paired") rows.push({label: qsTr("Check again"), run: () => check(ep)});
@@ -159,7 +164,7 @@ Window {
         rows.push({label: qsTr("Rename..."), run: () => textPad.ask({title: qsTr("Rename %1").arg(label), start: label, valid: name => !!name.trim() && name.trim().length <= 64,
             then: name => { backend.rememberPc(ep, name.trim()); pcs.setProperty(pcAt(ep), "label", name.trim()); }})});
         if (status === "paired") {
-            rows.push({label: qsTr("Test the network"), run: () => { if (run("test-network", [])) note = qsTr("Testing the network..."); }});
+            if (!isolated) rows.push({label: qsTr("Test the network"), run: () => { if (run("test-network", [])) note = qsTr("Testing the network..."); }});
             if (backend.lastInfo(ep).sleep) rows.push({label: qsTr("Put the PC to sleep..."), run: () => sheet.show({title: qsTr("Put %1 to sleep?").arg(label), text: qsTr("Quit games on it first. You need a way to wake it again from here, such as Wake on LAN."), row: 1,
                 rows: [{label: qsTr("Put to sleep"), run: () => { wantSleep = true; if (!run("ui-library-v3", [])) wantSleep = false; else note = qsTr("Contacting the PC..."); }}, {label: qsTr("Cancel")}]})});
         }
@@ -175,7 +180,7 @@ Window {
         const info = backend.lastInfo(ep), names = {name: qsTr("Name"), local: qsTr("Local address"), remote: qsTr("Remote address"), ipv6: "IPv6", mac: "MAC", httpsPort: qsTr("HTTPS port"), id: "ID"};
         sheet.show({title: label, text: [qsTr("Address in use: %1").arg(ep)].concat(Object.keys(names).filter(key => info[key]).map(key => names[key] + ": " + info[key])).join("\n"), rows: [{label: qsTr("Close")}]});
     }
-    readonly property bool canCalibrate: !!backend.calibration
+    readonly property bool canCalibrate: !isolated && !!backend.calibration
     function calibrate(scope) {
         const ready = [];
         for (let i = 0; i < pcs.count; ++i) { const pc = pcs.get(i); if (pc.status === "paired" && pc.identity && (scope.kind === "all" || pc.endpoint === scope.endpoint)) ready.push({endpoint: pc.endpoint, identity: pc.identity, label: pc.label}); }
@@ -634,13 +639,14 @@ Window {
                     Battery { anchors.verticalCenter: parent.verticalCenter; level: controllersButton.levels.length ? Math.min(...controllersButton.levels) : -1; ink: controllersButton.lit ? Theme.accentText : Theme.secondary }
                 }
                 Pill { id: settingsButton; visible: app.route !== "settings"; icon: "art/settings.svg"; text: qsTr("Settings"); compact: bar.compact; onClicked: app.openSettings() }
-                Pill { id: pluginButton; visible: app.route !== "plugins"; icon: "art/plugin.svg"; text: qsTr("Plugins"); compact: bar.compact; onClicked: app.go("plugins") }
+                Pill { id: pluginButton; visible: app.route !== "plugins" && !app.isolated; icon: "art/plugin.svg"; text: qsTr("Plugins"); compact: bar.compact; onClicked: app.go("plugins") }
                 Label {
                     id: clock
                     anchors.verticalCenter: parent.verticalCenter
                     leftPadding: 16
                     font.pixelSize: 28; color: Theme.secondary
                     function tell() { text = new Date().toLocaleTimeString(Qt.locale(), Locale.ShortFormat); }
+                    visible: !app.isolated || new Date().getTimezoneOffset() !== 0 // Tsuki's sandbox on Linux doesn't know the time zone
                     Timer { interval: 5000; repeat: true; triggeredOnStart: true; running: app.visible; onTriggered: clock.tell() }
                 }
             }

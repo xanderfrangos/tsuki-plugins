@@ -17,6 +17,7 @@ A graph without numbers stays empty.
 
 ## Known gaps
 
+- **In Tsuki's sandbox,** the graphs get no numbers from Timestamp Pacing or Audio Buffer, and don't follow the launcher's style. Only Ctrl+Alt+Shift+S shows and hides them. See the [main README](../../README.md#tsukis-sandbox).
 - **Dropped by frame pacing** only counts decoded frames. Frames skipped before decoding aren't in any graph.
 - The summary at the top names the graphics API, because Tsuki doesn't tell plugins which decoder is running.
 - Tsuki's text stats can be hidden, but not moved or restyled.

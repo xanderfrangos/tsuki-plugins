@@ -6,10 +6,10 @@
 #   .\install.ps1 C:\Tsuki -Launcher gamepad            start Tsuki with the Gamepad UI from now on
 #   .\install.ps1 C:\Tsuki -Launcher tsuki              start it with Tsuki's launcher
 # The folder is the one with tsuki.exe. Installing gamepad-ui doesn't switch to it. Settings
-# that a plugin no longer has are cleared. The plugins only run with Tsuki's sandbox for core plugins
-# off, which this leaves to you. With it off, Timestamp Pacing gets picked over Tsuki's pacing, unless
-# you picked one before. The plugins come from the "out" folder next to this script,
-# as in a download, or else from the build folder. -Build is for another one.
+# that a plugin no longer has are cleared. Timestamp Pacing gets picked over Tsuki's pacing, unless
+# you picked one before. While Tsuki's sandbox for core plugins is on, the scaler is left out unless
+# you name it, because it can't run there. The plugins come from the "out" folder next to this
+# script, as in a download, or else from the build folder. -Build is for another one.
 param([Parameter(Mandatory, Position = 0)][string]$Tsuki, [Parameter(Position = 1, ValueFromRemainingArguments)][string[]]$Plugin, [switch]$Remove, [ValidateSet('gamepad', 'tsuki')][string]$Launcher, [string]$Build = $((Test-Path "$PSScriptRoot\out") ? $PSScriptRoot : "$PSScriptRoot\build"))
 $ErrorActionPreference = 'Stop'
 $built = "$Build\out"
@@ -17,7 +17,18 @@ if (!(Test-Path "$Tsuki\tsuki.exe")) { throw "There is no Tsuki in $Tsuki" }
 $Tsuki = (Resolve-Path $Tsuki).Path
 if (!(Test-Path $built)) { throw "There are no built plugins in $built" }
 $onlyLauncher = $Launcher -and !$Plugin -and !$Remove
-if ($onlyLauncher) { $Plugin = 'gamepad-ui' } elseif (!$Plugin) { $Plugin = (Get-ChildItem $built -Directory).Name }
+# Tsuki's setting. Without a saved one, the sandbox is on.
+function Test-Sandbox {
+    if ($env:STREAMING_CORE_SANDBOX) { return $env:STREAMING_CORE_SANDBOX -ne 'off' }
+    (Get-ItemProperty 'HKCU:\Software\Tsuki\Tsuki\launcher\v1' -ErrorAction SilentlyContinue).sandboxCorePlugins -ne 'false'
+}
+$noScaler = $false
+if ($onlyLauncher) { $Plugin = 'gamepad-ui' } elseif (!$Plugin) {
+    $Plugin = (Get-ChildItem $built -Directory).Name
+    # An older one that is already there still gets updated, or Tsuki couldn't load it
+    $noScaler = !$Remove -and $Plugin -contains 'scaler' -and (Test-Sandbox) -and !(Test-Path "$Tsuki\core-plugins\core.video-draw.xanderfrangos.scaler.dll")
+    if ($noScaler) { $Plugin = @($Plugin | Where-Object { $_ -ne 'scaler' }) }
+}
 foreach ($name in $Plugin) { if (!(Test-Path "$built\$name")) { throw "$name is not built" } }
 if (Get-Process | Where-Object { "$($_.Path)".StartsWith("$Tsuki\", 'OrdinalIgnoreCase') }) { throw "Close Tsuki first. It is running from $Tsuki." }
 $ui = "$Tsuki\UI\core-plugins"
@@ -49,11 +60,7 @@ function Clear-RemovedSettings {
 }
 
 # Tsuki runs one pacing plugin, and its core.vrr until another is picked. It also goes back to core.vrr
-# when the picked one is removed. With the sandbox on, picking ours would leave Tsuki without any.
-function Test-Sandbox {
-    if ($env:STREAMING_CORE_SANDBOX) { return $env:STREAMING_CORE_SANDBOX -ne 'off' }
-    (Get-ItemProperty 'HKCU:\Software\Tsuki\Tsuki\launcher\v1' -ErrorAction SilentlyContinue).sandboxCorePlugins -ne 'false'
-}
+# when the picked one is removed.
 function Set-Pacing {
     $id = 'core.vrr.xanderfrangos.timestamp'
     if (!((Get-State).choices | Where-Object { $_.claim -eq 'video-pacing' -and $_.needed })) { return }
@@ -91,14 +98,11 @@ foreach ($name in $Plugin) {
 }
 if (!$Remove) {
     Clear-RemovedSettings
-    $sandbox = Test-Sandbox
-    if ($Plugin -contains 'timestamp-pacing' -and !$sandbox) { Set-Pacing }
+    if ($Plugin -contains 'timestamp-pacing') { Set-Pacing }
     if ($Launcher) { Set-Launcher $Launcher }
     if ($Launcher -or $Plugin -contains 'gamepad-ui') {
         Write-Host $(if ((Get-Launcher) -eq 'gamepad') { 'Tsuki starts with the Gamepad UI. -Launcher tsuki switches back.' } else { "Tsuki starts with the Tsuki launcher. -Launcher gamepad switches to the Gamepad UI." })
     }
-    if ($sandbox) {
-        Write-Host "These plugins don't run yet, because Tsuki's sandbox is on. Turn off ""Sandbox core plugins"" in Tsuki under Settings, Diagnostics, and restart Tsuki."
-        if ($Plugin -contains 'timestamp-pacing') { Write-Host 'After that, pick Timestamp Pacing under Settings, Plugins, Core, or run this script again.' }
-    }
+    if ($noScaler) { Write-Host 'Left out scaler. It needs the graphics card, which plugins can''t use in Tsuki''s sandbox. To use it, turn off "Sandbox core plugins" in Tsuki under Settings, Diagnostics, and run this again.' }
+    elseif ($Plugin -contains 'scaler' -and (Test-Sandbox)) { Write-Host 'The scaler stays off while Tsuki''s sandbox is on. "Sandbox core plugins" is in Tsuki under Settings, Diagnostics.' }
 }

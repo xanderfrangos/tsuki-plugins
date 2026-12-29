@@ -1,6 +1,6 @@
 #Requires -Version 7
 # Loads each built plugin in a copy of your Tsuki on Windows. ctest has the tests that don't need Tsuki.
-#   .\test.ps1 C:\Tsuki          loads and removes each plugin
+#   .\test.ps1 C:\Tsuki          loads and removes each plugin, with Tsuki's sandbox on and off
 #   .\test.ps1 C:\Tsuki -Play    also plays Tsuki's demo clip, with every plugin installed
 # The copy is build\tsuki. It keeps its settings in that folder, so your Tsuki isn't touched.
 # Afterwards it has every plugin installed, for the demo.ps1 scripts and for trying things.
@@ -25,8 +25,8 @@ $before = Get-Listing
 $sandbox = $env:STREAMING_CORE_SANDBOX
 Push-Location $copy
 try {
-    $env:STREAMING_CORE_SANDBOX = 'off' # Tsuki doesn't run plugins like these in its sandbox. This is only for the programs started here
-    foreach ($name in $plugins) {
+    foreach ($mode in 'on', 'off') { foreach ($name in $plugins) {
+        $env:STREAMING_CORE_SANDBOX = $mode # only for the programs started here
         $launcher = if ($name -eq 'gamepad-ui') { @{Launcher = 'gamepad'} } else { @{} }
         & "$PSScriptRoot\install.ps1" -Plugin $name @to @launcher 6>$null
         $ids = Get-ChildItem "$built\$name\*.json" -Recurse | ForEach-Object { Get-Content $_ -Raw | ConvertFrom-Json } | Where-Object id
@@ -35,24 +35,24 @@ try {
             # A client-protocol plugin has no DLL to load. Tsuki lists it if it accepts the file.
             $from = if ($id.contract -eq 'client-protocol/1') { & .\tsuki.exe plugins list 2>&1 | Out-String } else { $said }
             $ok = $from -match "(?m)^(\[pacing\] loaded )?$([regex]::Escape($id.id))\s"
-            Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) $($id.id)"
+            Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) $($id.id), sandbox $mode"
             if (!$ok) { $failed += $id.id }
         }
         # A launcher is loaded by Tsuki's launcher program, without showing a window
         if ($ids.contract -eq 'launcher-ui/1') {
             $saved = $env:QT_QPA_PLATFORM, $env:QT_QUICK_BACKEND, $env:QT_FORCE_STDERR_LOGGING
             $env:QT_QPA_PLATFORM, $env:QT_QUICK_BACKEND, $env:QT_FORCE_STDERR_LOGGING = 'offscreen', 'software', '1'
-            $said = & .\UI\Tsuki.exe --smoke-test-native 2>&1 | Out-String
-            $ok = !$LASTEXITCODE -and $said -match "loaded $([regex]::Escape($ids.id)) "
+            $said = & .\UI\Tsuki.exe $(if ($mode -eq 'on') { '--smoke-test' } else { '--smoke-test-native' }) 2>&1 | Out-String
+            $ok = !$LASTEXITCODE -and $said -match "$(if ($mode -eq 'on') { 'isolated external' } else { 'loaded' }) $([regex]::Escape($ids.id)) "
             $env:QT_QPA_PLATFORM, $env:QT_QUICK_BACKEND, $env:QT_FORCE_STDERR_LOGGING = $saved
-            Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) $($ids.id)"
+            Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) $($ids.id), sandbox $mode"
             if (!$ok) { $failed += $ids.id }
         }
         # Checks that need the plugin inside a running Tsuki
         foreach ($script in Get-ChildItem "$PSScriptRoot\plugins\$name\test\worker.py" -ErrorAction SilentlyContinue) {
             if (!$python) { Write-Host "SKIPPED $name in Tsuki's worker, since there is no Python"; continue }
             & $python $script $copy | Out-Null
-            Write-Host "$(if ($LASTEXITCODE) { 'FAILED' } else { 'ok    ' }) $name in Tsuki's worker"
+            Write-Host "$(if ($LASTEXITCODE) { 'FAILED' } else { 'ok    ' }) $name in Tsuki's worker, sandbox $mode"
             if ($LASTEXITCODE) { $failed += "$name worker" }
         }
         & "$PSScriptRoot\install.ps1" -Plugin $name @to -Remove 6>$null
@@ -61,7 +61,7 @@ try {
             Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) Tsuki's pacing is back after removing it"
             if (!$ok) { $failed += "Tsuki's pacing" }
         }
-    }
+    } }
     $same = !(Compare-Object @($before) @(Get-Listing))
     Write-Host "$(if ($same) { 'ok    ' } else { 'FAILED' }) removing the plugins leaves Tsuki as it was"
     if (!$same) { $failed += 'removal' }
@@ -80,14 +80,15 @@ try {
     & "$PSScriptRoot\install.ps1" @to -Remove 6>$null
     if ($was) { Set-Content $store $was -NoNewline } else { Remove-Item $store }
 
-    if ($Play) {
-        & "$PSScriptRoot\install.ps1" @to 6>$null
-        $log = "$Build\play.log"
+    if ($Play) { foreach ($mode in 'on', 'off') {
+        $env:STREAMING_CORE_SANDBOX = $mode
+        & "$PSScriptRoot\install.ps1" @to -Plugin $plugins 6>$null
+        $log = "$Build\play-$mode.log"
         & .\tsuki.exe demo-video --presentation=borderless,1,1 --vrr=0,8ms,9950,120,500,1 --stats *> $log
         $ok = !$LASTEXITCODE -and ($plugins -notcontains 'timestamp-pacing' -or (Get-Content $log -Raw) -match 'loaded core\.vrr\.xanderfrangos\.timestamp')
-        Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) demo clip, see $log"
+        Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) demo clip, sandbox $mode, see $log"
         if (!$ok) { $failed += 'demo clip' }
-    }
-} finally { Pop-Location; & "$PSScriptRoot\install.ps1" @to 6>$null; $env:STREAMING_CORE_SANDBOX = $sandbox }
+    } }
+} finally { Pop-Location; & "$PSScriptRoot\install.ps1" @to -Plugin $plugins 6>$null; $env:STREAMING_CORE_SANDBOX = $sandbox }
 if ($failed) { Write-Host "`nFAILED: $($failed -join ', ')"; exit 1 }
 Write-Host "`nEverything passed."

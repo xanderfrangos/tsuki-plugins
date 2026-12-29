@@ -157,7 +157,7 @@ public:
     } else if (std::any_of(hands.begin(), hands.end(), [](const auto &one) { return one.second.mouse; })) {
       s.kind = Shown::Notice;
       s.title = L"Gamepad mouse mode is on";
-      s.text = shortcut == Shortcut::HoldStart ? L"Turn it off from the Tsuki menu" : L"Hold Start to turn it off";
+      s.text = shortcut == Shortcut::HoldStart || rows.stream.unknown ? L"Turn it off from the Tsuki menu" : L"Hold Start to turn it off";
     }
     return s;
   }
@@ -235,10 +235,11 @@ private:
   }
   // Holding Start turns gamepad mouse mode on and off, if Tsuki's setting allows
   // it. The game has seen Start by then, so it is let go a moment before Tsuki
-  // would switch to a mouse mode of its own.
+  // would switch to a mouse mode of its own. In the sandbox that setting isn't known,
+  // so there Start is left to Tsuki, and only the menu turns ours on.
   bool canPoint() const { return canAct && (rows.stream.padMouse || rows.stream.address.empty()); }
   void holdStart(Hand &hand, uint32_t now, uint32_t pressed, uint64_t ms) {
-    if (!canPoint() || shortcut == Shortcut::HoldStart) return;
+    if (!canPoint() || rows.stream.unknown || shortcut == Shortcut::HoldStart) return;
     if (pressed & START) hand.startAt = ms;
     if (!hand.startAt) return;
     if (now & START) { if (ms - hand.startAt >= 700) hand.hidden |= START; return; }

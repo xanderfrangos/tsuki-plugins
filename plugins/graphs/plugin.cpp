@@ -102,7 +102,7 @@ public:
     stream.width = int(info.base.width); stream.height = int(info.base.height); stream.fps = int(info.base.fps); stream.format = info.base.format;
     stream.graphics = info.backend == STREAMING_DRAW_D3D11 ? L"D3D11" : info.backend == STREAMING_DRAW_VULKAN ? L"Vulkan" : L"OpenGL";
     const StreamArgs started = StreamArgs::read();
-    stream.vsync = started.vsync; stream.vrr = started.vrr;
+    stream.vsync = started.vsync && !started.unknown; stream.vrr = started.vrr;
     chosen.historySeconds = started.vrrHistory; chosen.toleranceUs = started.vrrTolerance;
     feed.mode(stream.vsync, stream.vrr, chosen);
     stats.open(live.text("shows") == "Graphs only");

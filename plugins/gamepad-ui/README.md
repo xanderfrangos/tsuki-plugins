@@ -24,6 +24,7 @@ Settings for PCs and plugins are the ones Tsuki's launcher uses. A change for al
 
 ## Known gaps
 
+- **In Tsuki's sandbox,** it has no Controllers page, settings for single games, waking of PCs, network test or PyroWave calibration. Changes to stream settings last until it is closed, and plugin settings can only be looked at. Ctrl+Shift+P opens Tsuki's page for them, and F10 opens Tsuki's launcher. On Linux it also has no clock, because the sandbox doesn't know the time zone. See the [main README](../../README.md#tsukis-sandbox).
 - English only.
 - Always starts in full screen.
 - Without its helper, it has a simpler backdrop, no Controllers page, no settings for single games and no interface size. The helper doesn't load if it was built with a newer Qt than Tsuki uses.

@@ -11,11 +11,13 @@
 #include <vector>
 #include "json.h"
 #include "look.h"
+#include "sandbox.h"
 
 struct StreamArgs {
   std::string address, app; // empty for the test clip
   std::string name;         // the game's, if the launcher said
   bool stats = false, vsync = true, vrr = false;
+  bool unknown = false;     // Tsuki's sandbox only tells about the stats
   bool vulkan = false;      // on Linux: Tsuki shows PyroWave, 10-bit and 4:4:4 with Vulkan, and the rest with OpenGL
   int vrrHistory = 0, vrrTolerance = 0; // in seconds and microseconds, 0 without VRR
   bool swapFaces = false, background = false, padMouse = false; // Tsuki's controller options
@@ -27,6 +29,7 @@ struct StreamArgs {
 
   static StreamArgs read() {
     StreamArgs a;
+    a.unknown = sandboxed();
 #ifdef _WIN32
     int count = 0;
     if (LPWSTR *all = CommandLineToArgvW(GetCommandLineW(), &count)) {

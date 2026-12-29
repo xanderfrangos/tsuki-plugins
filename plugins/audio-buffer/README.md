@@ -12,6 +12,7 @@ An adjustable sound buffer, in place of Tsuki's fixed one. When the network stal
 
 ## Known gaps
 
+- In Tsuki's sandbox on Windows, it hands over sound 20 ms at a time instead of 10, which adds some delay. Smaller pieces leave gaps there.
 - On a good network it adds about 10 ms of delay compared to Tsuki's buffer.
 - The fork can stretch the sound to hide a late packet. Tsuki decodes the sound before a plugin gets it, so here it fades out and back in.
 - It hasn't been listened to in a live stream.

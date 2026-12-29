@@ -163,6 +163,8 @@ QtObject {
     function build() {
         const rows = [], f = now;
         const section = (label, list) => { if (list.length) { rows.push({key: "head " + label, kind: "head", label: label}); for (const row of list) rows.push(row); } };
+        if (app?.isolated) section(qsTr("Tsuki's sandbox"), [{key: "sandbox", kind: "text", label: qsTr("Changes last until you exit"), text: "",
+            help: qsTr("Only the interface size, motion and language are kept. Ctrl+Shift+P opens Tsuki's plugin settings, and F10 opens Tsuki's launcher for everything else.")}]);
         section(qsTr("Video"), video());
         section(qsTr("Display and timing"), display());
         if (all) {
@@ -203,7 +205,7 @@ QtObject {
         const languages = [["auto", qsTr("Automatic")]].concat(Array.from(preferences.languages || []).map(l => [l.key, l.label]));
         const sizes = [80, 90, 100, 110, 120, 130, 140, 150].map(size => [size, size + "%"]);
         section(qsTr("Interface"), [
-            ...(app?.helper ? [{key: "interface", kind: "pick", label: qsTr("Interface size"), help: qsTr("Makes text and buttons smaller or larger. At 100%, they fit the screen's size."), list: sizes, value: app.size, fallback: 100,
+            ...(app?.helper || app?.isolated ? [{key: "interface", kind: "pick", label: qsTr("Interface size"), help: qsTr("Makes text and buttons smaller or larger. At 100%, they fit the screen's size."), list: sizes, value: app.size, fallback: 100,
                 text: app.size + "%", set: v => app.resize(v)}] : []),
             {key: "motion", kind: "flag", label: qsTr("Reduce interface motion"), help: "", value: reducedMotion, text: onOff(reducedMotion), set: v => { reducedMotion = v; backend.setReducedMotion(v); }},
             {key: "language", kind: "pick", label: qsTr("Language"), help: qsTr("For Tsuki's launcher and messages. The Gamepad UI is only in English."), list: languages, value: preferences.language,
@@ -215,20 +217,20 @@ QtObject {
         ]);
         section(qsTr("Diagnostics"), [
             action("demo", qsTr("Play a test clip"), qsTr("Plays a short clip from this PC with your display settings and plugins. No game PC is needed."), () => app.playDemo()),
-            flag("tracing", qsTr("Record frame timing"), qsTr("Applies to the next stream. Uses disk space until it ends.")),
+            ...(app?.isolated ? [] : [flag("tracing", qsTr("Record frame timing"), qsTr("Applies to the next stream. Uses disk space until it ends.")),
             action("export", qsTr("Export the latest recording"), qsTr("Makes a ZIP file. Look through it before sharing, since it contains connection details."), () => app.exportRecording()),
-            action("folder", qsTr("Open the diagnostics folder"), "", () => { const url = backend.diagnosticsFolder(); if (!url?.toString() || !Qt.openUrlExternally(url)) note = qsTr("There is no diagnostics folder yet."); })
+            action("folder", qsTr("Open the diagnostics folder"), "", () => { const url = backend.diagnosticsFolder(); if (!url?.toString() || !Qt.openUrlExternally(url)) note = qsTr("There is no diagnostics folder yet."); })])
         ]);
         const state = updates.stateName, web = done => note = done ? qsTr("Opened in the browser.") : qsTr("Could not open the browser.");
         section(qsTr("About"), [
             {key: "version", kind: "text", label: qsTr("Tsuki version"), help: "", text: updates.version},
-            action("update", state === "Available" ? qsTr("Download update %1").arg(updates.pendingVersion) : state === "Checking" ? qsTr("Checking for updates...") : qsTr("Check for updates"),
+            ...(app?.isolated ? [] : [action("update", state === "Available" ? qsTr("Download update %1").arg(updates.pendingVersion) : state === "Checking" ? qsTr("Checking for updates...") : qsTr("Check for updates"),
                 ({Current: qsTr("Tsuki is up to date."), Failed: qsTr("Could not check for updates."), Unconfigured: qsTr("This build of Tsuki has no place to look for updates.")})[state] || "",
                 () => state === "Available" ? web(updates.openDownload()) : updates.check()),
             ...(state === "Available" ? [action("dismiss", qsTr("Dismiss this update"), "", () => updates.dismiss())] : []),
             {key: "prerelease", kind: "flag", label: qsTr("Tell me about test versions"), help: "", value: prereleases, text: onOff(prereleases), set: v => { prereleases = v; updates.notifyPrereleases = v; }},
             action("guide", qsTr("Setup guide"), qsTr("Opens in the browser."), () => web(updates.openSetupGuide())),
-            action("community", qsTr("Community"), qsTr("Opens in the browser."), () => web(updates.openCommunity())),
+            action("community", qsTr("Community"), qsTr("Opens in the browser."), () => web(updates.openCommunity()))]),
             action("quit", qsTr("Exit Tsuki"), "", () => app.askExit())
         ]);
         return rows;

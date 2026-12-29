@@ -6,7 +6,7 @@ In Tsuki's demo clip on a 240 Hz screen with V-Sync, frames off the source's rhy
 
 ## Settings
 
-Tsuki only runs one pacing plugin. Pick this one under Settings → Plugins → Core, where Tsuki asks which to use. On Windows, `install.ps1` does that. Turn off Tsuki's sandbox for core plugins first, see the [main README](../../README.md#tsukis-sandbox). With the sandbox on and this plugin picked, Tsuki has no frame pacing.
+Tsuki only runs one pacing plugin. Pick this one under Settings → Plugins → Core, where Tsuki asks which to use. On Windows, `install.ps1` does that.
 
 | Setting | Default | |
 |---|---|---|
@@ -26,6 +26,7 @@ On Linux with VRR, Frame Pacing and Ultra Low Latency don't matter. In Wayland w
 
 ## Known gaps
 
+- In Tsuki's sandbox on Linux, it can't read the screen's refresh rate or Steam's settings, so it only knows what Tsuki tells it.
 - While it is picked, the settings page of Tsuki's pacing isn't used. That one only has the thickness of the lines in Tsuki's timing graph, which stays at 2 pixels.
 - It helps most with VRR, where it adds about 5 ms of delay. At a fixed refresh rate the gain varies, and there is none when the frame rate is close to it.
 - It can't skip a late frame to catch up, because Tsuki shows every frame it is given.
