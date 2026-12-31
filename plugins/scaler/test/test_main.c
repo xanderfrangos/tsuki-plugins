@@ -3,6 +3,8 @@
 // shown. Parts: colour up10 up8 up444 effects hdr life live cost. Prints a line per check and
 // exits with 1 if any is out of bounds. The windows are off screen.
 #include <math.h>
+void streaming_pacing_detail(StreamingPacingDetailV1 value) { (void)value; }
+StreamingPendingSetting streaming_pacing_setting(void) { return (StreamingPendingSetting){0}; }
 
 static const StreamingMediaV1 *flt;
 static const StreamingDrawMediaV1 *drw;
