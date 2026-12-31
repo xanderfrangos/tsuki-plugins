@@ -19,15 +19,18 @@
 #include "overlay.h"
 #include "provider_extensions.h"
 #include "stream_args.h"
+#include "viewer.h"
 
 namespace {
 Feed feed; // shared by all parts
+Viewer viewer; // only used on Tsuki's thread for session-hooks/1
 LiveSettings live{"core.video-draw.xanderfrangos.graphs"};
 
 // Follows whether Tsuki's stats show. Tsuki doesn't say, so this starts from the
 // same command line and listens for the same shortcuts. With the Timestamp
 // Pacing plugin installed it also corrects itself: Tsuki asks that for its
-// stats text four times a second while they show.
+// stats text four times a second while they show. In the sandbox, Tsuki says it
+// if the user lets us ask.
 class StatsSwitch {
 public:
   void open(bool only) {
@@ -128,6 +131,9 @@ public:
     if (p) {
       if (stream.vsync != !!p->vsync || stream.vrr != !!p->vrr) feed.mode(p->vsync, p->vrr, chosen); // what was asked for isn't always possible
       stream.vsync = p->vsync; stream.vrr = p->vrr; stream.timestamp = p->active;
+    } else if (const Feed::Told t = feed.told(); t.known) {
+      if (stream.vsync != t.vsync || stream.vrr != t.vrr) feed.mode(t.vsync, t.vrr, chosen);
+      stream.vsync = t.vsync; stream.vrr = t.vrr; stream.timestamp = t.timestamp;
     }
     if (f.frame && !streaming_generated(f.frame)) stream.hdr = f.frame->tags[3] != 0;
     if (const char *name = upscaler ? upscaler() : nullptr) stream.upscaler = !std::strcmp(name, "MAKO") ? L"MAKO" : !std::strcmp(name, "LS1") ? L"LS1" : L"FSR"; else stream.upscaler = nullptr;
@@ -255,16 +261,21 @@ extern "C" STREAMING_MEDIA_EXPORT const StreamingMediaV1 *streaming_get_provider
     base.version = STREAMING_MEDIA_ABI; base.size = sizeof(t);
     base.id = "core.session-hooks.xanderfrangos.graphs"; base.contract = "session-hooks/1";
     base.capabilities = STREAMING_EXTENDED_FACTS;
-    base.open = [](const StreamingOpenV1 *) -> void * { feed.start(); return &feed; };
+    base.open = [](const StreamingOpenV1 *) -> void * { feed.start(); viewer.restart(); return &feed; };
     base.close = [](void *) { feed.stop(); };
     t.hooks.arrival = [](void *, const StreamingArrivalV1 *a, const uint8_t *) { feed.arrival(*a); };
     t.hooks.decoded = [](void *, const StreamingDecodedV1 *d) { feed.decode(*d); };
     t.hooks.presentation = [](void *, const StreamingPresentationV1 *p) { feed.presentation(*p); };
     t.hooks.clock = [](void *, const StreamingAudioClockV1 *c) { feed.sound(*c); };
     t.hooks.gap = [](void *, uint64_t missed) { if (missed) feed.gap(); };
-    // Asking to be polled is what makes Tsuki send the totals.
-    t.hooks.poll = [](void *, uint64_t, StreamingProposalV1 *, uint8_t *, uint32_t) -> int32_t { return STREAMING_HOOK_IDLE; };
-    t.hooks.result = [](void *, uint32_t, int32_t, const uint8_t *, size_t) {};
+    // Asking to be polled is also what makes Tsuki send the totals.
+    t.hooks.poll = [](void *, uint64_t now, StreamingProposalV1 *p, uint8_t *out, uint32_t capacity) -> int32_t { return viewer.poll(now, p, out, capacity); };
+    t.hooks.result = [](void *, uint32_t tag, int32_t accepted, const uint8_t *data, size_t size) {
+      const Json reply = viewer.result(tag, accepted != 0, data, size);
+      if (!reply) return;
+      feed.tell(reply);
+      stats.check(viewer.visible);
+    };
     t.counters = [](void *, const StreamingCountersV1 *c) { feed.counters(*c); };
     return t;
   }();

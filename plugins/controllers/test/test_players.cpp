@@ -41,5 +41,10 @@ int main() {
     p.update(many);
     check(p.count == 16 && p.device(15) == 31, "sixteen players at most");
   }
+  {
+    Players p; p.asGiven = true;
+    p.update({xbox, sony});
+    check(p.device(0) == 1 && p.device(1) == 3, "in Tsuki's sandbox they come in the right order already");
+  }
   return finish("players");
 }

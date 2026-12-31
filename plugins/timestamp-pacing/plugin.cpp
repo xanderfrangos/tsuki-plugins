@@ -15,6 +15,7 @@
 #include "core_vrr.h"
 #include "pacer.h"
 #include "settings.h"
+#include "tell.h"
 
 #define EXPORT TSUKI_EXPORT
 
@@ -194,6 +195,8 @@ EXPORT const StreamingPacingV1 *streaming_get_pacing_v1() {
     table.disjoint = disjoint;
     table.snapshot = snapshot;
     table.capture_reader = captureReader;
+    table.detail = [](Policy *, StreamingPacingDetailV1 *out) -> int32_t { return lastFrame(published, out); };
+    table.apply_setting = [](Policy *, const char *key, const char *value) -> int32_t { return applySetting(live, key, value); };
     return &table;
   }();
   return chosen;

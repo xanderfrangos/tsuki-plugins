@@ -27,7 +27,8 @@ QtObject {
     property var saves: []
     signal changed
     signal asked(string what)
-    function showSettings() { ++opened; }
+    property string shown: ""
+    function showSettings(id) { ++opened; shown = id || ""; }
     function cancel() {}
     function read(file) {
         const r = new XMLHttpRequest();

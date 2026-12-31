@@ -23,6 +23,7 @@ class Players {
 public:
   static constexpr int MAX = 16;
   std::vector<std::string> listed, off; // from the Gamepad UI's Controllers page, by key
+  bool asGiven = false; // Tsuki's sandbox has them in the order the user chose
 
   void update(const std::vector<Pad> &all) {
     std::vector<const Pad *> pads = wanted(all);
@@ -46,6 +47,7 @@ public:
   // Lower goes first when several controllers join at once: the page's order,
   // then PlayStation and Nintendo, then the rest
   size_t place(const Pad &pad) const {
+    if (asGiven) return 0;
     const size_t at = size_t(std::find(listed.begin(), listed.end(), pad.key) - listed.begin());
     return at < listed.size() || pad.family == PlayStationPad || pad.family == NintendoPad ? at : at + 1;
   }

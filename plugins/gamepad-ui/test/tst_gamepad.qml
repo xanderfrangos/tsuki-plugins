@@ -896,6 +896,108 @@ TestCase {
         pad("west");
         verify(sheetRows().includes("Play") && !sheetRows().includes("Stream settings for this game"));
     }
+    // The newer sandbox, where Tsuki does more after asking the user
+    function asked() {
+        backend.actions = backend.asker;
+        win.isolated = true;
+        verify(win.canAsk);
+        return backend.asker;
+    }
+    function saves() { return backend.calls.filter(call => call.startsWith("save ")); }
+    function test_sandbox_saves_once() {
+        backend.profiles = {[studio]: {codec: "hevc", vsync: true}, "192.0.2.11": {vsync: false, fps: 30, fpsPreset: "fixed"}};
+        asked();
+        online();
+        win.openSettings();
+        verify(["calibrate", "tracing"].every(key => !rowKeys().includes(key)) && rowKeys().includes("controllers"));
+        row("size"); pad("right");
+        row("stats"); pad("right");
+        row("absolute"); pad("right");
+        const page = item("settingsPage"), size = page.model.now.size.split("x").map(Number);
+        verify(page.model.now.stats && !saves().length, "nothing is asked while changing things");
+        compare(page.model.others.find(pc => pc.name === "Studio PC").flat.stats, true, "PCs that had the same go along");
+        pad("east");
+        compare(saves().length, 1);
+        compare(JSON.stringify(JSON.parse(saves()[0].slice(9))), JSON.stringify({width: size[0], height: size[1], stats: true, input: {absolute: true}}), "only what changed");
+        backend.streamProfileChanged("", true);
+        compare(saves().map(call => call.split(" ")[1]).join(), ["all", studio, "192.0.2.11"].sort((a, b) => a === "all" ? -1 : b === "all" ? 1 : saves().findIndex(c => c.includes(a)) - saves().findIndex(c => c.includes(b))).join());
+        compare(backend.profiles[studio].codec, "hevc"); verify(backend.profiles[studio].stats && !backend.profiles["192.0.2.11"].vsync);
+        win.openSettings(); row("stats"); pad("left"); pad("east");
+        backend.profiles = {}; // the user said no
+        const before = saves().length;
+        backend.streamProfileChanged("", false);
+        compare(saves().length, before, "no answer changes nothing else");
+        win.openSettings(); verify(!item("settingsPage").model.now.stats);
+    }
+    function test_sandbox_games() {
+        const tsuki = asked();
+        tsuki.games = {"2": {video: {vsync: false}}};
+        open();
+        tryVerify(() => item("gameGrid").activeFocus);
+        pad("west"); choose("Stream settings for this game");
+        compare(tsuki.asked.action, "loadStream"); compare(win.route, "games");
+        tsuki.answer(true);
+        compare(win.route, "settings");
+        const page = item("settingsPage");
+        row("vsync"); compare(page.model.status(page.row), "Set for this game. PC setting: On");
+        row("hdr"); row("stats"); pad("right");
+        row("vrr"); pad("right");
+        verify(!tsuki.busy); pad("east");
+        compare(tsuki.asked.action, "saveStream"); compare(tsuki.asked.app, "2");
+        compare(JSON.stringify(tsuki.asked.patch), JSON.stringify({vrr: "1,8ms,9950,120,500,1", video: {stats: true, vsync: false}}));
+        tsuki.answer(true);
+        pad("south"); // play
+        compare(win.task, ""); compare(tsuki.asked.action, "loadStream");
+        pad("south"); // once is enough
+        tsuki.answer(true);
+        compare(win.task, "stream"); verify(backend.lastArgs.includes("--stats") && backend.lastArgs.includes("--vrr=1,8ms,9950,120,500,1"));
+        backend.done(false); backend.done(true);
+        pad("west"); choose("Stream settings for this game"); tsuki.answer(true);
+        row("vsync"); pad("west"); row("stats"); pad("west"); row("vrr"); pad("west"); pad("east");
+        compare(tsuki.asked.action, "clearGame"); tsuki.answer(false);
+        verify(win.note.includes("not saved"));
+        pad("right", "south"); tsuki.reply(false);
+        compare(win.task, "stream", "it still starts if Tsuki doesn't tell"); verify(!backend.lastArgs.includes("--stats"));
+    }
+    function test_sandbox_controllers() {
+        const tsuki = asked(), page = item("controllersPage"), pads = () => page.pads.map(p => p.id + (p.enabled ? "" : " off") + (p.shares ? " shared" : "")).join();
+        win.go("controllers");
+        compare(tsuki.asked.action, "controllers"); compare(page.pads.length, 0);
+        tsuki.reply(false); verify(page.helper.status.includes("again"));
+        win.back(); verify(!tsuki.busy); win.go("controllers");
+        const one = (id, family, can) => ({id: id, family: family, visible: true, telemetry: false, telemetryAvailable: can});
+        tsuki.reply(true, {controllers: [one("a", "playstation", true), one("b", "xbox", false)]});
+        compare(pads(), "a,b"); compare(page.hint, "Share"); compare(page.pads[0].name, "PlayStation controller");
+        pad("south"); compare(pads(), "a shared,b"); compare(page.hint, "Stop sharing");
+        page.press(1, 0); compare(pads(), "a shared,b", "one with nothing to share");
+        page.press(1, 2); compare(pads(), "b,a shared");
+        page.press(0, 1); compare(pads(), "b off,a shared"); compare(page.pads[1].player, 1);
+        verify(!tsuki.busy); win.back();
+        compare(JSON.stringify(tsuki.asked.rows), JSON.stringify([{id: "b", visible: false, telemetry: false}, {id: "a", visible: true, telemetry: true}]));
+        tsuki.reply(false); verify(win.note.includes("not saved"));
+        win.go("controllers"); tsuki.reply(true, {controllers: [one("c", "xbox", true)]});
+        tsuki.controllersChanged(); compare(tsuki.asked.action, "controllers", "a new one is asked about while the page is open");
+        tsuki.reply(true, {controllers: [one("d", "steam", true)]}); compare(pads(), "d");
+        win.back(); verify(!tsuki.busy, "nothing changed");
+    }
+    function test_sandbox_pc_actions() {
+        const tsuki = asked();
+        backend.profiles = {"": {codec: "pyrowave"}};
+        backend.infos = {"192.0.2.12": {canWake: true}};
+        online();
+        win.pcMenu("192.0.2.12"); choose("Wake the PC");
+        verify(backend.calls.includes("wake 192.0.2.12"));
+        win.pcMenu(studio); verify(sheetRows().includes("Test the network")); choose("Remove from the list"); choose("Remove");
+        verify(win.pcAt(studio) >= 0, "Tsuki asks first");
+        tsuki.finished("forgetPc", true, {ep: studio, present: false}); compare(win.pcAt(studio), -1);
+        tsuki.finished("renamePc", true, {ep: "192.0.2.11", present: true, label: "Den"}); compare(win.pcName("192.0.2.11"), "Den");
+        win.openSettings({kind: "pc", endpoint: "192.0.2.11", name: "Den"}); verify(rowKeys().includes("calibrate"));
+        win.back();
+        const manager = backend.plugins; verify(win.plugins.elsewhere);
+        tryVerify(() => manager.loaded);
+        win.openSettings(); const key = rowKeys().find(key => key.includes("/")); row(key); pad("south");
+        compare(manager.shown, key.split("/")[0]); compare(manager.saves.length, 0);
+    }
     function test_other_rows() {
         pad("north");
         row("demo"); pad("south");

@@ -9,6 +9,7 @@
 #include "hands.h"
 #include "pages.h"
 #include "shared_files.h"
+#include "viewer.h"
 
 class Menu {
 public:
@@ -17,7 +18,7 @@ public:
   void drawing(bool on, Shortcut how = Shortcut::FourButtons) {
     hold h(lock);
     canDraw = on; shortcut = how;
-    if (on) { rows.stream = StreamArgs::read(); game = wide(rows.stream.name); findName(); } else shut();
+    if (on) { rows = {}; rows.stream = StreamArgs::read(); game = wide(rows.stream.name); findName(); } else shut();
     ended(h, on);
   }
   void listening(bool on) { hold h(lock); canAct = on; actions = 0; mouse.drop(); ended(h, on); }
@@ -25,6 +26,32 @@ public:
   bool isOpen() { hold h(lock); return open; }
   // Called after every change, with our lock held
   void tell(std::function<void()> who) { hold h(lock); onChange = std::move(who); }
+
+  // In Tsuki's sandbox, the controller half is in another process. Tsuki then opens the
+  // menu for player one's Start+Y, passes on what is pressed in it, and does what it is asked.
+  void asking(bool on) { hold h(lock); tsuki.restart(); if (rows.take({}) && on) rebuild(); }
+  Viewer &viewer() { return tsuki; } // for the tests
+  int32_t poll(uint64_t nowUs, StreamingProposalV1 *proposal, uint8_t *out, uint32_t capacity) { hold h(lock); return tsuki.poll(nowUs, proposal, out, capacity); }
+  void answered(uint32_t tag, bool accepted, const uint8_t *data, size_t size) {
+    hold h(lock);
+    const Json reply = tsuki.result(tag, accepted, data, size);
+    if (!reply && tsuki.allowed) return;
+    if (rows.take(reply) && open) rebuild();
+    for (const auto &one : reply["navigation"].members) {
+      const std::string &what = one.second.text;
+      if (what == "open") {
+        if (!canDraw || open) continue;
+        Pad someone; someone.device = NAVIGATOR; // Tsuki doesn't say what kind it is
+        show(&someone);
+        continue;
+      }
+      if (!open) break;
+      if (opener != NAVIGATOR) { opener = NAVIGATOR; family = UnknownPad; changed(); }
+      if (what == "up" || what == "down") move(what == "up" ? -1 : 1);
+      else if (what == "select") pick(SDL_GetTicks64());
+      else if (what == "back") back();
+    }
+  }
 
   // Takes the menu's input out of what the controllers sent.
   void filter(std::vector<Pad> &pads, uint64_t ms) {
@@ -170,9 +197,11 @@ private:
   struct Level { Page page; Item setting = Item::None; int index = 0, first = 0; };
   struct Row { Item item; std::string value; };
   static constexpr int MOST = 8;
+  static constexpr uint32_t NAVIGATOR = ~0u; // stands for the controller that Tsuki passes on
   std::mutex lock;
   std::function<void()> onChange;
   LiveRows rows;
+  Viewer tsuki;
   std::wstring game;
   Background background;
   Shortcut shortcut = Shortcut::FourButtons;
@@ -237,7 +266,7 @@ private:
   // it. The game has seen Start by then, so it is let go a moment before Tsuki
   // would switch to a mouse mode of its own. In the sandbox that setting isn't known,
   // so there Start is left to Tsuki, and only the menu turns ours on.
-  bool canPoint() const { return canAct && (rows.stream.padMouse || rows.stream.address.empty()); }
+  bool canPoint() const { return canAct && hasPads && (rows.stream.padMouse || rows.stream.address.empty()); }
   void holdStart(Hand &hand, uint32_t now, uint32_t pressed, uint64_t ms) {
     if (!canPoint() || rows.stream.unknown || shortcut == Shortcut::HoldStart) return;
     if (pressed & START) hand.startAt = ms;
@@ -266,7 +295,7 @@ private:
       case Page::Main:
         view.title = L"Tsuki"; view.subtitle = game;
         add(Item::Disconnect, L"Disconnect");
-        if (!rows.stream.address.empty()) add(Item::EndSession, L"End Session");
+        if (!rows.stream.address.empty() || rows.remote) add(Item::EndSession, L"End Session");
         if (canPoint() && opener) add(Item::PadMouse, pointing() ? L"Turn Off Gamepad Mouse Mode" : L"Turn On Gamepad Mouse Mode");
         if (hasPads && count) add(Item::Guide, L"Press Guide Button");
         if (canAct || !rows.settings().empty()) add(Item::Advanced, L"Advanced", true);
@@ -283,7 +312,7 @@ private:
         break;
       case Page::Settings:
         view.title = L"Advanced"; view.subtitle = L"Change Settings";
-        view.footnote = L"Changes apply now and are saved for later streams.";
+        view.footnote = rows.remote ? L"Tsuki asks before it changes anything. V-Sync and bitrate reconnect the stream." : L"Changes apply now and are saved for later streams.";
         for (const Item i : rows.settings()) setting(i);
         break;
       case Page::Vsync:
@@ -338,11 +367,12 @@ private:
     shut();
     const auto local = [&](int id) { actions |= 1u << id; };
     switch (row.item) {
-      case Item::EndSession: quitting = true; leave(); break;
+      case Item::EndSession: if (rows.remote) tsuki.ask("{\"op\":\"end\"}"); else { quitting = true; leave(); } break;
       case Item::Disconnect: leave(); break;
       case Item::PadMouse: { const auto at = hands.find(opener); if (at != hands.end()) point(at->second, ms); break; }
       case Item::Guide: guideFor = opener; guideUntil = ms + 300; break;
       case Item::Stats: {
+        if (rows.remote) { tsuki.toggleStats(); break; }
         const auto also = reinterpret_cast<int (*)()>(graphs("tsuki_graphs_toggle_v1"));
         if (!also || also()) local(STREAMING_LOCAL_STATS);
         break;
@@ -358,6 +388,7 @@ private:
   void leave() { leaving = hasPads; if (canAct) actions |= 1u << STREAMING_LOCAL_DISCONNECT; }
   void change(Item item, const std::string &to) {
     const LiveRows::Change c = rows.change(item, to);
+    if (!c.ask.empty()) tsuki.ask(c.ask); // the row changes once the user agreed
     if (!c.page.empty()) background.save(c.page, c.key, c.value);
     if (!c.again.empty()) { // the Gamepad UI saves it and starts the stream again
       if (writeFile(rows.stream.answer, c.again)) { shut(); return leave(); }

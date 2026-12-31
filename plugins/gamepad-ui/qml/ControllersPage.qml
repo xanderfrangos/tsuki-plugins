@@ -9,10 +9,12 @@ FocusScope {
     readonly property alias view: list
     property int column: 0
     readonly property bool narrow: width < 1400 // leaves more room for the names
-    readonly property string hint: column === 1 ? (pads[list.currentIndex]?.enabled ? qsTr("Turn off") : qsTr("Turn on")) : column > 1 ? qsTr("Move") : qsTr("Identify")
+    readonly property bool asks: helper?.asks === true // Tsuki's sandbox, see SharedPads.qml
+    readonly property string hint: column === 1 ? (pads[list.currentIndex]?.enabled ? qsTr("Turn off") : qsTr("Turn on")) : column > 1 ? qsTr("Move") : first(pads[list.currentIndex])
     signal leftTop
 
     function can(row, column) { const pad = pads[row]; return !!pad && [pad.canIdentify, true, pad.canMoveUp, pad.canMoveDown][column]; }
+    function first(pad) { return !asks ? qsTr("Identify") : pad?.shares ? qsTr("Stop sharing") : qsTr("Share"); }
     function nearest(row) { // a button that can be used, close to the one before
         for (let far = 0; far < 4; ++far) for (const c of [page.column + far, page.column - far]) if (c >= 0 && c < 4 && can(row, c)) return c;
         return page.column;
@@ -37,13 +39,14 @@ FocusScope {
     Label {
         id: about
         x: 24; width: parent.width - 48; y: 8
-        text: qsTr("Controllers are passed to the PC in this order.") + " " + qsTr("Press a button on a controller to find its row.")
+        text: qsTr("Controllers are passed to the PC in this order.") + " " + (page.asks ? qsTr("Share one to use its touchpad, motion and battery. Tsuki asks before it saves this, when you leave the page.") : qsTr("Press a button on a controller to find its row."))
         font.pixelSize: 21; color: Theme.secondary; wrapMode: Text.Wrap
     }
     Label {
         anchors.centerIn: parent
         visible: !page.pads.length
-        text: qsTr("No controllers detected"); font.family: Theme.display; font.pixelSize: 39
+        width: parent.width - 48; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+        text: page.helper?.status || qsTr("No controllers detected"); font.family: Theme.display; font.pixelSize: 39
     }
     ListView {
         id: list
@@ -124,7 +127,7 @@ FocusScope {
                     available: !!page.pads.length && page.can(row.index, at)
                     onClicked: { list.forceActiveFocus(); page.press(row.index, at); }
                 }
-                Button { id: identify; at: 0; text: qsTr("Identify") }
+                Button { id: identify; at: 0; text: page.first(row.pad) }
                 Rectangle {
                     id: onOff
                     width: page.narrow ? 96 : 232; height: 56; radius: 28; color: "transparent"

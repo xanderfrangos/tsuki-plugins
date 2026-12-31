@@ -3,16 +3,26 @@
 #ifdef TSUKI_REPLACES // see replacement.cpp
 #include "no_menu.h"
 #else
+#include "knock.h"
 #include "menu.h"
 #endif
 #include "players.h"
+#include "sandbox.h"
 #include "sdl_pads.h"
 
 class Controllers {
 public:
   explicit Controllers(Menu &shared) : menu(shared) {}
   ~Controllers() { menu.playing(false); }
-  bool open() {
+  bool open(const StreamingSettingV1 *settings) {
+#ifndef TSUKI_REPLACES
+    const char *const keys = streaming_setting(settings, "sandbox_shortcut");
+    knock.on = sandboxed() && !(keys && !std::strcmp(keys, "Only Start+Y"));
+    knock.how = shortcutNamed(keys);
+#else
+    (void)settings;
+#endif
+    players.asGiven = sandboxed();
     const Json chosen = Json::parse(Menu::savedOrder());
     for (const auto &one : chosen["order"].members) players.listed.push_back(one.second.text);
     for (const auto &one : chosen["off"].members) players.off.push_back(one.second.text);
@@ -29,6 +39,9 @@ public:
     menu.filter(pads, ms);
     players.update(pads);
     primary = players.device(0);
+#ifndef TSUKI_REPLACES
+    knock.look(players.out[0].state, primary, ms);
+#endif
     // Tsuki shows or hides its stats when player one presses these, if it is listening.
     const bool chord = (players.out[0].state.buttons & STATS) == STATS, listening = background || !SDL_WasInit(SDL_INIT_VIDEO) || SDL_GetKeyboardFocus();
     if (chord && !statsHeld && listening) if (auto tell = reinterpret_cast<void (*)()>(Menu::graphs("tsuki_graphs_stats_toggled_v1"))) tell();
@@ -52,6 +65,9 @@ public:
     const uint32_t device = players.device(index);
     return device && sdl.battery(device, state, percent);
   }
+
+  // Touch, motion and battery in Tsuki's sandbox, from the controllers the user shares with us
+  void shared(const StreamingPadSnapshotV1 *pads, uint32_t count) { sdl.shared(pads, count); }
 
   // Tsuki only passes on what the game sends to player one.
   void feedback(const StreamingFeedbackV1 &f) {
@@ -78,6 +94,9 @@ public:
 private:
   Players players;
   Menu &menu;
+#ifndef TSUKI_REPLACES
+  Knock knock;
+#endif
   SdlPads sdl;
   std::vector<Pad> pads;
   Rates rates;

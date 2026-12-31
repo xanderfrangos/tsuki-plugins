@@ -6,6 +6,7 @@ Example plugins for [Tsuki](https://github.com/Nonary/Tsuki) on Windows and Linu
 | --- | --- |
 | [Timestamp Pacing](plugins/timestamp-pacing) | Shows frames at the rhythm the host captured them |
 | [Upscalers and Picture Effects](plugins/scaler) | FSR1, MAKO and LS1 upscaling, debanding, dithering |
+| [Picture Effects for the Sandbox](plugins/picture-effects) | Sharper upscaling, debanding and dithering, also in Tsuki's sandbox |
 | [Audio Buffer](plugins/audio-buffer) | Adjustable sound buffer with fades instead of clicks |
 | [Controllers and In-Stream Menu](plugins/controllers) | Several controllers at once, and a menu over the stream |
 | [Performance Graphs](plugins/graphs/) | Graphs over the stream |
@@ -19,17 +20,19 @@ Example plugins for [Tsuki](https://github.com/Nonary/Tsuki) on Windows and Linu
 | Take over from a part of Tsuki, and still use it | `claims`, and loading that part's library | [timestamp-pacing](plugins/timestamp-pacing/core_vrr.h) |
 | Get each decoded frame | `video-filter/1` | [scaler](plugins/scaler/plugin.cpp) |
 | Change the whole picture | `video-draw/1` with `effect` | [scaler](plugins/scaler/plugin.cpp) |
+| Have Tsuki change the picture, without the graphics card | `effectPlan` | [picture-effects](plugins/picture-effects/plugin.c) |
 | Draw text and shapes over the stream | `video-draw/1` with `layer` | [graphs](plugins/graphs/plugin.cpp), [common/overlay.h](common/overlay.h) |
 | Take keyboard, mouse and touch from the game | `desktop-input/1` with a `video-draw/1` layer | [controllers](plugins/controllers/plugin.cpp) |
 | Only watch for a shortcut | `desktop-input/1` with empty `claims` | [graphs](plugins/graphs/desktop-input.xanderfrangos.graphs.json) |
 | Read controllers and send rumble | `controller-source/1` | [controllers](plugins/controllers/source.h) |
 | Get the stream's numbers | `session-hooks/1` | [graphs](plugins/graphs/plugin.cpp) |
 | Ask Tsuki for extra network numbers | `client-protocol/1` | [graphs](plugins/graphs/core.client-protocol.xanderfrangos.graphs.json) |
+| Ask Tsuki to do something in its sandbox, or for what other plugins measured | `viewer` in `client-protocol/1` | [common/viewer.h](common/viewer.h), [controllers](plugins/controllers/core.client-protocol.xanderfrangos.moonlight-menu.json) |
 | Play the sound | `audio-output/1` | [audio-buffer](plugins/audio-buffer/plugin.cpp) |
 | Replace the launcher | `launcher-ui/1` | [gamepad-ui](plugins/gamepad-ui/qml/Main.qml) |
 | Put several plugins in one library | `library` | [controllers](plugins/controllers/video-draw.xanderfrangos.moonlight-menu.json), [graphs](plugins/graphs/session-hooks.xanderfrangos.graphs.json) |
 | Have settings on Tsuki's plugin page | `settings` | [audio-buffer](plugins/audio-buffer/audio-output.xanderfrangos.buffer.json) |
-| Change settings during a stream | Nothing yet, so this is ours | [common/live.h](common/live.h) |
+| Change settings during a stream | `liveSettings`, and ours without the sandbox | [timestamp-pacing](plugins/timestamp-pacing/tell.h), [common/live.h](common/live.h) |
 
 Tsuki's guides explain how these work: [core plugins](https://github.com/Nonary/Tsuki/blob/main/docs/core-plugins.md), [drawing](https://github.com/Nonary/Tsuki/blob/main/docs/draw-plugins.md) and [client protocol](https://github.com/Nonary/Tsuki/blob/main/docs/client-protocol.md).
 
@@ -41,7 +44,7 @@ Tsuki's guides explain how these work: [core plugins](https://github.com/Nonary/
 
 Your Tsuki folder is the one with `tsuki.exe` in it, or `tsuki` on Linux. The examples use `C:\Tsuki` and `~/Tsuki`.
 
-These plugins need a Tsuki from December 29, 2026 or newer. Older versions of these plugins don't load in it, so update all of them together with Tsuki.
+These plugins need a Tsuki from December 30, 2026 or newer. Older versions of these plugins don't load in it, so update all of them together with Tsuki.
 
 ### Tsuki's sandbox
 
@@ -50,12 +53,14 @@ Tsuki runs each plugin in a sandbox, without access to your files, the network, 
 | Plugin | In the sandbox |
 | --- | --- |
 | Timestamp Pacing | Works. On Linux it can't read the screen's refresh rate or Steam's settings |
-| Upscalers and Picture Effects | **Off**, because it needs the graphics card. Tsuki scales the picture instead |
+| Upscalers and Picture Effects | **Off**, because it needs the graphics card. Use Picture Effects for the Sandbox instead |
 | Audio Buffer | Works |
-| Controllers | Several controllers and rumble work. Their order can't be set, and there is no gyro or touchpad |
-| In-Stream Menu | Works, without changing settings, ending the session or reconnecting |
-| Performance Graphs | Work, but Audio Buffer only tells them how often the sound was interrupted, and Timestamp Pacing nothing. Only Ctrl+Alt+Shift+S shows and hides them |
-| Gamepad UI | Works, without the Controllers page, settings for single games, waking PCs, and network tests. Changes to stream settings only last until it is closed. Tsuki asks before it starts a stream |
+| Controllers | Work. For touchpad, gyro and battery, share the controller on the Gamepad UI's Controllers page |
+| In-Stream Menu | Works, without the Guide button, mouse mode and VRR. While it is open, the game still gets sticks, triggers and other buttons |
+| Performance Graphs | Work |
+| Gamepad UI | Works. Settings of plugins open in Tsuki's window |
+
+**Tsuki asks you first** when a stream starts with the menu or the graphs, once for each PC and again after an update of the plugin. Without your OK, controllers can't open the menu, and the graphs have fewer numbers. Tsuki also asks before each change that the menu or the Gamepad UI makes. This only works in streams that are started from a launcher.
 
 For all of it, turn off **Sandbox core plugins** in Tsuki under Settings → Diagnostics, and restart Tsuki. From the Gamepad UI, F10 opens Tsuki's launcher. Then **every** core plugin runs with full access to everything Tsuki can reach, so only do this if you trust all the ones you have.
 
@@ -78,7 +83,7 @@ pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki -Launcher tsuki        #
 pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki -Remove                # remove every plugin you unpacked there
 ```
 
-The Gamepad UI only replaces Tsuki's launcher once you use `-Launcher gamepad`. Timestamp Pacing is picked over Tsuki's pacing, unless you picked one yourself before. While the sandbox is on, the scaler is left out unless you name it. The script doesn't change the sandbox setting.
+The Gamepad UI only replaces Tsuki's launcher once you use `-Launcher gamepad`. Timestamp Pacing is picked over Tsuki's pacing, unless you picked one yourself before. While the sandbox is on, you get `picture-effects`, and else `scaler`, unless you name one. The script doesn't change the sandbox setting.
 
 ### Windows, by hand
 

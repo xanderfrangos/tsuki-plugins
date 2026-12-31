@@ -8,6 +8,8 @@
 #include <mutex>
 #include "session_hooks.h"
 #include "audio_stats.h"
+#include "json.h"
+#include "pacing_provider.h"
 #include "timestamp_stats.h"
 #include "settings/vrrtimingoptions.h"
 #include "streaming/video/incomingframetiming.h"
@@ -81,7 +83,7 @@ public:
     now = c; counted = true;
   }
   // Tsuki passes on how often the sound was interrupted. Only used where the Audio
-  // Buffer can't say more itself, as in the sandbox.
+  // Buffer can't say more, as in the sandbox before the user allows it.
   void sound(const StreamingAudioClockV1 &c) {
     hold h(lock);
     if (!c.rate) return;
@@ -89,6 +91,36 @@ public:
     lastBreaks = c.discontinuity; haveSound = true;
   }
   void gap() { hold h(lock); assembledUs = 0; } // some reports are missing
+  // What our other plugins measured, when Tsuki passes it on in its sandbox. It comes
+  // a moment later than what they tell us themselves.
+  struct Told { bool known = false, vsync = false, vrr = false, timestamp = false; };
+  Told told() { hold h(lock); return said; }
+  void tell(const Json &reply) {
+    hold h(lock);
+    if (const Json &profile = reply["profile"]; profile && !said.known) said = {true, profile["vsync"].on(), profile["vrr"].on(), false};
+    for (const auto &one : reply["pacing"].members) {
+      const Json &from = one.second;
+      const uint32_t flags = uint32_t(from["flags"].whole());
+      TimestampFrame f{};
+      f.id = from["id"].whole(); f.submitted_us = from["submitted_us"].whole(); f.drawing_us = uint32_t(from["drawing_us"].whole());
+      late = true;
+      if (drawnId != ~0ull && f.id <= drawnId && drawnId - f.id < 60) { // or its place belongs to another picture by now
+        Shot &s = shot(f.id);
+        // Tsuki said at once when the picture was handed over, if it says so at all
+        if (haveCalls) { s.drawingUs = f.drawing_us; s.haveDrawing = true; } else handed(f);
+        if (flags & STREAMING_DETAIL_QUEUE) { s.queueUs = uint32_t(from["queue_us"].whole()); s.haveQueue = true; }
+      }
+      said = {true, (flags & STREAMING_DETAIL_VSYNC) != 0, (flags & STREAMING_DETAIL_VRR) != 0, (flags & STREAMING_DETAIL_ACTIVE) != 0};
+    }
+    for (const auto &one : reply["audio"].members) {
+      const Json &from = one.second;
+      const uint32_t u = uint32_t(from["underruns"].whole()), f = uint32_t(from["refused"].whole());
+      spans[AudioBuffer].add(double(from["buffered_us"].whole()) / 1000);
+      targetMs = float(from["target_us"].whole()) / 1000;
+      if (haveBuffer) { underruns += u > lastUnderruns ? u - lastUnderruns : 0; refusals += f > lastRefused ? f - lastRefused : 0; } // a new device starts over
+      lastUnderruns = u; lastRefused = f; haveBuffer = true;
+    }
+  }
   void presentation(const StreamingPresentationV1 &p) {
     hold h(lock);
     switch (p.kind) {
@@ -102,6 +134,7 @@ public:
         break;
       case STREAMING_PRESENT_CALL: {
         Shot &s = shot(p.id);
+        haveCalls = true;
         if (p.observed_us >= p.time_us) { s.callUs = uint32_t(std::min<uint64_t>(p.observed_us - p.time_us, 1000000)); s.haveCall = true; }
         presented(s, p.time_us);
         break;
@@ -135,7 +168,7 @@ public:
     }
     if (id == drawnId) return; // the same picture again
     drawnId = id;
-    settle();
+    settle(nowUs);
     Shot &s = shot(id);
     s.drawnUs = nowUs;
     if (streaming_generated(&m)) return;
@@ -182,9 +215,9 @@ public:
     p.second[PresentedSmoothness] = hostJerk.count ? float(hostJerk.sum / hostJerk.count) : before.second[PresentedSmoothness];
     p.estimated = estimated; p.end = end;
     if (end == CaptureEnd::Waiting) p.main[CaptureToDisplay].has = false;
-    if (audio.stats) {
+    if (audio.stats || haveBuffer) {
       one(AudioTrouble, float(underruns + refusals), true);
-      p.second[AudioTrouble] = float(underruns); p.second[AudioBuffer] = float(audio.stats->target_ms);
+      p.second[AudioTrouble] = float(underruns); p.second[AudioBuffer] = audio.stats ? float(audio.stats->target_ms) : targetMs;
     } else if (haveSound) {
       one(AudioTrouble, float(breaks), true);
       p.second[AudioTrouble] = -1; // not known
@@ -208,6 +241,9 @@ private:
     bool real = false, measured = false, haveCall = false, haveDrawing = false, haveQueue = false, timed = false, shown = false;
   };
   std::mutex lock;
+  Told said;
+  bool late = false, haveBuffer = false, haveCalls = false;
+  float targetMs = 0;
   bool streaming = false, counted = false, haveNetwork = false, haveSound = false, estimated = false, fixed = false, composed = false;
   CaptureEnd end = CaptureEnd::Present;
   Span spans[GRAPH_COUNT], hostJerk;
@@ -240,6 +276,7 @@ private:
     undecided.clear(); pacingDrops = 0; composed = false; end = nothingYet();
     before = Point(); hostJerk = Span();
     smoothness = score();
+    said = {}; late = haveBuffer = haveCalls = false;
     breaks = 0; counted = haveNetwork = haveSound = estimated = haveRtp = false;
     assembledUs = videoBytes = lastVideoBytes = displayedUs = submittedUs = intervalUs = refreshUs = 0;
     refreshPeriod = 0; rtpInterval = 0;
@@ -294,8 +331,9 @@ private:
     return true;
   }
   // By now everything is known about pictures from a moment ago.
-  void settle() {
+  void settle(uint64_t nowUs) {
     for (Shot &s : shots) {
+      if (late && nowUs < s.submittedUs + 150000 && drawnId - s.id < 50) continue; // the pacing plugin's part may still come
       if (!s.id || s.timed || !s.submittedUs || drawnId - s.id > 62 || drawnId - s.id < 2) continue;
       s.timed = true;
       if (s.haveCall || s.haveDrawing) spans[RenderingTime].add((s.callUs + s.drawingUs) / 1000.0);

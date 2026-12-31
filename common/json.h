@@ -6,6 +6,7 @@
 #endif
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -25,6 +26,7 @@ struct Json {
   explicit operator bool() const { return kind != Null; }
   bool on(bool otherwise = false) const { return kind == Bool ? text == "true" : otherwise; }
   int number(int otherwise = 0) const { return kind == Number ? int(std::atof(text.c_str())) : otherwise; }
+  uint64_t whole() const { return kind == Number && text[0] != '-' ? std::strtoull(text.c_str(), nullptr, 10) : 0; } // up to 64 bits
 
   static Json parse(const std::string &s) {
     size_t at = 0;

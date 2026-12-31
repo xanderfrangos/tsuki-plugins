@@ -1,1 +1,1 @@
-{"extensions": {"transport": {"samples": true, "poll_ms": 50}}}
+{"extensions": {"transport": {"samples": true, "poll_ms": 50, "viewer": ["visibility.read", "stream.read", "metrics.audio", "metrics.pacing"]}}}

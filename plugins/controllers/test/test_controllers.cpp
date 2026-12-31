@@ -87,6 +87,44 @@ static void ordinary(const StreamingPadSourceV2 *table) {
   for (int i = 0; i < 20; ++i) { Plugin c(table); check(c.poll() >= 2, "opens again"); }
 }
 
+// Tsuki's sandbox: every controller is a copy with the same name, and touch, motion and
+// battery come on the side for those the user shares
+static void copies(const StreamingPadSourceV2 *table, StreamingPadTelemetryV1 tell) {
+  check(tell != nullptr, "takes what Tsuki shares");
+  if (!tell) return;
+  Virtual one("Stream controller", 0x054c, 0x0ce6), two("Stream controller", 0x045e, 0x028e);
+  Plugin c(table);
+  c.poll();
+  auto pad = [](uint32_t token, uint8_t slot, uint8_t percent) {
+    StreamingPadSnapshotV1 s{};
+    s.token = token; s.slot = slot; s.battery_state = 2; s.battery_percent = percent;
+    s.capabilities = STREAMING_PAD_POWER | STREAMING_PAD_TOUCH | STREAMING_PAD_ACCEL | STREAMING_PAD_GYRO;
+    s.motion = 3; s.sensor[0][1] = 9.8f; s.sensor[1][2] = 45;
+    s.fingers[0] = 2; s.contact[0][1][0] = 0.25f; s.contact[0][1][1] = 0.5f; s.contact[0][1][2] = 1.5f;
+    return s;
+  };
+  uint8_t state = 0, percent = 0;
+  auto battery = [&](int player) { return c.t->battery_at(c.p, uint8_t(player), &state, &percent) == 1 ? int(percent) : -1; };
+  StreamingPadSnapshotV1 both[] = {pad(7, 0, 80), pad(8, 1, 30)};
+  tell(c.p, both, 2); c.poll();
+  StreamingPadDetailsV2 d{};
+  check(c.t->details(c.p, &d) == 1 && (d.capabilities & (HAS_TOUCHPAD | HAS_ACCEL | HAS_GYRO)) == (HAS_TOUCHPAD | HAS_ACCEL | HAS_GYRO) && !d.motion, "player one has a touchpad and motion, which waits for the game to ask");
+  check(d.fingers == 2 && d.contact[1][0] == 0.25f && d.contact[1][2] == 1 && !d.contact[0][0], "a finger on the touchpad");
+  c.send(STREAMING_MOTION_RATE, 2, 100); d = {};
+  check(c.t->details(c.p, &d) == 1 && d.motion == 2 && d.sensor[1][2] == 45 && !d.sensor[0][1], "gyro once the game wants it");
+  check(battery(0) == 80 && battery(1) == 30, "each battery with the right player");
+  tell(c.p, both + 1, 1); c.poll(); d = {};
+  check(battery(1) == 30 && battery(0) != 80 && c.t->details(c.p, &d) == 1 && !d.motion && !(d.capabilities & HAS_GYRO), "nothing about one that isn't shared");
+  tell(c.p, nullptr, 0); c.poll();
+  check(battery(1) != 30, "and nothing at all once it stops");
+  // The first is replaced, so its copy is now the newest, while the second keeps its own
+  tell(c.p, both, 2);
+  one.unplug(); Virtual again("Stream controller", 0x054c, 0x0ce6);
+  both[0] = pad(9, 0, 55);
+  tell(c.p, both, 2); c.poll();
+  check(battery(0) == 55 && battery(1) == 30, "follows a controller that was replaced");
+}
+
 int main(int, char **argv) {
   home = std::filesystem::absolute(argv[0]).string() + "-home";
   page("{}");
@@ -101,14 +139,17 @@ int main(int, char **argv) {
 #ifdef _WIN32
   HMODULE dll = LoadLibraryA(PLUGIN);
   auto get = dll ? reinterpret_cast<StreamingGetProviderV1>(reinterpret_cast<void *>(GetProcAddress(dll, "streaming_get_provider_v1"))) : nullptr;
+  auto tell = dll ? reinterpret_cast<StreamingPadTelemetryV1>(reinterpret_cast<void *>(GetProcAddress(dll, "streaming_pad_telemetry_v1"))) : nullptr;
 #else
   void *dll = dlopen(PLUGIN, RTLD_NOW | RTLD_LOCAL);
   if (!dll) std::printf("%s\n", dlerror());
   auto get = dll ? reinterpret_cast<StreamingGetProviderV1>(dlsym(dll, "streaming_get_provider_v1")) : nullptr;
+  auto tell = dll ? reinterpret_cast<StreamingPadTelemetryV1>(dlsym(dll, "streaming_pad_telemetry_v1")) : nullptr;
 #endif
   auto *table = get ? reinterpret_cast<const StreamingPadSourceV2 *>(get("controller-source/1")) : nullptr;
   check(table && table->controller.base.size == sizeof(*table), "the plugin loads");
   if (table) ordinary(table);
+  if (table && (tell || !std::string(PLUGIN).find("replacement"))) copies(table, tell);
   SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
   return finish("controllers");
 }

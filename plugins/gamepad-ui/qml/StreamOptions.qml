@@ -77,7 +77,33 @@ Item {
 
     // What is saved for a PC, or with "" for PCs without saved settings
     function read(ep) { restore(backend.videoProfile(ep), backend.vrr(ep), backend.preference(ep, "grayscale"), backend.preference(ep, "overlay")); return flat(); }
+    // The settings that differ from those of a PC, in the form Tsuki's sandbox takes
+    function patch(ep, to) {
+        const now = () => ({video: profile(), vrr: vrr.values.join(","), grayscale: plain.grayscale, overlay: plain.overlay});
+        read(ep); const was = now();
+        load(to); const want = now(), set = {}, video = {}, pads = {};
+        for (const key of ["vrr", "grayscale", "overlay"]) if (want[key] !== was[key]) set[key] = want[key];
+        for (const key in want.video) if (key !== "input" && key !== "tracing" && want.video[key] !== was.video[key]) video[key] = want.video[key];
+        for (const key in want.video.input) if (want.video.input[key] !== was.video.input[key]) pads[key] = want.video.input[key];
+        for (const pair of [["width", "height"], ["fps", "fpsPreset"]]) if (pair.some(key => key in video)) for (const key of pair) video[key] = want.video[key];
+        if (Object.keys(pads).length) video.input = pads;
+        if (Object.keys(video).length) set.video = video;
+        return set;
+    }
+    function patched(ep, set) { // and back
+        const p = backend.videoProfile(ep), video = set.video || {};
+        restore(Object.assign({}, p, video, {input: Object.assign({}, p.input, video.input)}), set.vrr ?? backend.vrr(ep), set.grayscale ?? backend.preference(ep, "grayscale"), set.overlay ?? backend.preference(ep, "overlay"));
+        return flat();
+    }
+    property bool sparing: false // Tsuki's sandbox shows the user everything that is sent
     function write(ep, to) {
+        if (sparing) {
+            const set = patch(ep, to);
+            if (set.vrr) backend.saveVrr(ep, set.vrr);
+            for (const name of ["grayscale", "overlay"]) if (name in set) backend.savePreference(ep, name, set[name]);
+            if (set.video) backend.saveVideo(ep, set.video);
+            return;
+        }
         const was = read(ep), changed = Object.keys(to).filter(key => to[key] !== was[key]);
         load(to);
         if (changed.some(key => key.startsWith("vrr"))) backend.saveVrr(ep, vrr.values.join(","));

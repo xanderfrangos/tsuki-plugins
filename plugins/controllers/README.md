@@ -22,10 +22,16 @@ It can disconnect, end the session, press the Guide button, use a controller as 
 | In-stream menu | On | When off, Start+Select+L1+R1 disconnects, as in Tsuki |
 | Controller shortcut | Start+Select+L1+R1 | Or Start+Select, Hold Select or Hold Start. The default always works too |
 | Style | Automatic | Follows the launcher Tsuki starts with, or Desktop or TV |
+| Menu shortcut in Tsuki's sandbox | Start+Select+L1+R1 | Or one of the others, or Only Start+Y |
 
 ## Known gaps
 
-- **In Tsuki's sandbox,** controllers can't be put in order or turned off, and have no gyro, touchpad or battery level. The menu can't change settings, end the session or reconnect, and Tsuki handles holding Start for mouse mode. It can't tell which launcher Tsuki starts with, so pick the style yourself. See the [main README](../../README.md#tsukis-sandbox).
+- **In Tsuki's sandbox,** see also the [main README](../../README.md#tsukis-sandbox):
+  - Tsuki opens the menu, and only for player one's Start+Y. So the shortcut presses that for you, and the game sees it if the menu may not open. Hold Start+Select+L1+R1 for 1.5 seconds to disconnect.
+  - While the menu is open, Tsuki only keeps the D-pad, A and B from the game. B closes it. The shortcut doesn't.
+  - The menu can't press the Guide button, turn mouse mode on or change VRR. Tsuki handles holding Start for mouse mode.
+  - Touchpad, gyro and battery only work for controllers you share, and Tsuki only offers that for those with a serial number.
+  - It can't tell which launcher Tsuki starts with, so pick the style yourself.
 - **DualSense adaptive triggers, light bar, speaker and detailed haptics don't work** while it is on. Tsuki sends those straight to its built-in input.
 - Only player one gets rumble, touchpad and gyro, because Tsuki doesn't pass them on for the others.
 - If player one changes to another kind of controller, the game keeps seeing the first kind until the next stream.
@@ -36,14 +42,15 @@ It can disconnect, end the session, press the Guide button, use a controller as 
 
 | File or folder | What it does |
 |---|---|
-| `plugin.cpp` | The three plugins in this library: controllers, the menu's picture, and its keyboard and mouse input |
+| `plugin.cpp` | The four plugins in this library: controllers, the menu's picture, its keyboard and mouse input, and what it asks of Tsuki in the sandbox |
 | `source.h`, `controllers.h` | The controller half: what Tsuki calls, and what goes to the game and back |
 | `players.h` | Decides who is which player |
 | `sdl_pads.h` | Reads the controllers with SDL2 |
 | `hands.h` | The buttons that open the menu, and using a controller as a mouse |
+| `knock.h` | Turns the shortcut into Start+Y in the sandbox |
 | `menu.h`, `pages.h`, `menu_card.h` | What the menu does, what is in it, and how it looks |
 | `replacement.cpp`, `no_menu.h` | The controller half alone, for `TSUKI_REPLACEMENTS` in the top `CMakeLists.txt`. The normal build doesn't use them |
-| `*.json` | Tell Tsuki about the three plugins and their settings |
+| `*.json` | Tell Tsuki about the plugins, their settings and what the menu may ask for |
 | `CMakeLists.txt` | Builds the plugin and the tests |
 | `test` | The tests, with virtual controllers and stand-ins for Tsuki and the other plugins |
 
@@ -56,7 +63,7 @@ cmake -S . -B build
 cmake --build build --target core.controller-source.xanderfrangos.pads
 ```
 
-`build/out/controllers/core-plugins` then has the library, `core.controller-source.xanderfrangos.pads.dll` or `.so`, and three JSON files. Close Tsuki and copy them into the `core-plugins` folder next to `tsuki`:
+`build/out/controllers/core-plugins` then has the library, `core.controller-source.xanderfrangos.pads.dll` or `.so`, and six JSON files. Close Tsuki and copy them into the `core-plugins` folder next to `tsuki`:
 
 ```powershell
 Copy-Item build\out\controllers\* C:\Tsuki -Recurse -Force     # Windows

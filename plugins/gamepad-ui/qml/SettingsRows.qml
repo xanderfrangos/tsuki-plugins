@@ -28,6 +28,7 @@ QtObject {
 
     readonly property string timestamp: "core.vrr.xanderfrangos.timestamp"
     readonly property string scaler: "core.video-draw.xanderfrangos.scaler"
+    readonly property string picture: "core.video-draw.xanderfrangos.picture"
     readonly property string frames: "core.video-filter.xanderfrangos.scaler"
     readonly property string sound: "core.audio-output.xanderfrangos.buffer"
     readonly property string pads: "core.controller-source.xanderfrangos.pads"
@@ -44,7 +45,7 @@ QtObject {
     }
     function refresh() {
         const base = scopes.under(scope);
-        others = all ? scopes.endpoints().map(ep => ({name: app.pcName(ep), flat: engine.read(ep)})) : [];
+        others = all ? scopes.endpoints().map(ep => ({name: app.pcName(ep), flat: scopes.read(ep)})) : [];
         info = engine.inspect(scopes.values(scope)); under = base; now = info.flat;
     }
     function change(what) {
@@ -148,7 +149,8 @@ QtObject {
     }
     // Only its switch while a plugin is off
     function switched(id, key) { const rows = plugin(id); return store.value(id, key) ? rows : rows.filter(row => row.key === id + "/" + key); }
-    function scaling() {
+    function scaling() { return upscalers().concat(switched(picture, "enabled")); } // the second is for the sandbox
+    function upscalers() {
         if (!store.page(scaler)) return [];
         const both = store.page(frames) ? [scaler, frames] : [scaler], on = both.every(id => store.value(id, "enabled")), value = key => store.value(scaler, key);
         const first = {key: "scaling", plugin: scaler, kind: "flag", label: qsTr("Upscalers and picture effects"), value: on, text: onOff(on), set: v => { for (const id of both) store.set(id, "enabled", v); },
@@ -163,8 +165,8 @@ QtObject {
     function build() {
         const rows = [], f = now;
         const section = (label, list) => { if (list.length) { rows.push({key: "head " + label, kind: "head", label: label}); for (const row of list) rows.push(row); } };
-        if (app?.isolated) section(qsTr("Tsuki's sandbox"), [{key: "sandbox", kind: "text", label: qsTr("Changes last until you exit"), text: "",
-            help: qsTr("Only the interface size, motion and language are kept. Ctrl+Shift+P opens Tsuki's plugin settings, and F10 opens Tsuki's launcher for everything else.")}]);
+        if (app?.isolated) section(qsTr("Tsuki's sandbox"), [{key: "sandbox", kind: "text", label: qsTr("Tsuki asks before it saves"), text: "",
+            help: all ? qsTr("It asks once, when you leave this page. To change a plugin's settings, pick one, and Tsuki opens them. F10 opens Tsuki's launcher for everything else.") : qsTr("It asks once, when you leave this page.")}]);
         section(qsTr("Video"), video());
         section(qsTr("Display and timing"), display());
         if (all) {
@@ -191,7 +193,7 @@ QtObject {
             flag("padMouse", qsTr("Hold Start to control the mouse"), ""),
             flag("forcePad", qsTr("Always connect a controller"), qsTr("Games see a controller even when none is connected here.")),
             flag("background", qsTr("Use controllers while Tsuki is in the background"), ""),
-            ...(all ? switched(pads, "enabled") : [])
+            ...(all ? switched(pads, "enabled").filter(row => app?.isolated || !row.key.endsWith("/sandbox_shortcut")) : [])
         ]);
         const measured = all ? switched(graphs, "enabled") : [], first = measured.findIndex(row => row.key === graphs + "/incoming_frametime");
         if (first > 0) measured.splice(first, 0, {key: "sub graphs", kind: "sub", label: qsTr("Graphs")});

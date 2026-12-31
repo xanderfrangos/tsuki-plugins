@@ -14,7 +14,7 @@ Window {
     readonly property bool sessionOwnsInput: task === "stream" || playing
     property var helper: nativeHalf.item // the native half, or null without it
     // Tsuki's sandbox runs this in a process without files, network or controllers, and does
-    // the rest itself. There, no folder is known, and changes to settings are gone at the end.
+    // the rest itself, after asking the user. There, no folder is known.
     property bool isolated: !backend.diagnosticsDir()
     property bool startFullScreen: true
     property int size: 100 // of everything on screen, in percent of what fits a 1080p screen
@@ -27,7 +27,8 @@ Window {
     readonly property string route: trail[trail.length - 1] // pcs, games, settings, controllers, plugins or plugin
     readonly property string pads: "core.controller-source.xanderfrangos.pads"
     // On Linux our controller code can take the place of Tsuki's, under Tsuki's name
-    readonly property bool hasControllersPage: !isolated && !!helper && (store.runs(pads) || store.replaced("core.sdl-gamepad"))
+    readonly property bool hasControllersPage: isolated ? canAsk : !!helper && (store.runs(pads) || store.replaced("core.sdl-gamepad"))
+    readonly property bool canAsk: isolated && backend.actions?.version === 1
     property string task: "" // what the backend is working on
     property string note: ""
     // Steam adds a 32-bit and a 64-bit overlay to every program. Linux reports the one that doesn't fit, which isn't an error.
@@ -88,18 +89,19 @@ Window {
     readonly property alias plugins: store
     // The control with focus. In a list that is the list, not the row.
     readonly property Item held: { let item = activeFocusItem; while (item && item.hint === undefined) item = item.parent; return item; }
-    PluginStore { id: store; manager: backend.plugins; helper: app.helper; onFailed: why => app.note = why }
+    PluginStore { id: store; manager: backend.plugins; helper: app.helper; elsewhere: app.isolated && typeof backend.plugins.showSettings === "function"; onFailed: why => app.note = why }
     onActiveChanged: if (active) store.load()
 
     // PCs
     ListModel { id: pcs }
     Tsuki.GameList { id: library }
-    StreamOptions { id: options; refreshRates: app.launcherPreferences.refreshRates || []; paces: settingRows.paces; smoothsFrames: !!store.page(settingRows.repair)?.settings.some(s => s.key === "enabled") }
+    StreamOptions { id: options; refreshRates: app.launcherPreferences.refreshRates || []; paces: settingRows.paces; smoothsFrames: !!store.page(settingRows.repair)?.settings.some(s => s.key === "enabled"); sparing: app.canAsk }
     property bool swapPad: false // of the selected PC
     readonly property alias scopes: levels
     Scopes {
         id: levels
-        engine: options; helper: app.helper; canKeepGames: !app.isolated && !!app.helper
+        engine: options; helper: app.helper; canKeepGames: app.isolated ? app.canAsk : !!app.helper; asks: app.canAsk
+        onFailed: why => app.note = why
         endpoints: () => { const all = Object.keys(backend.savedPcs()); for (let i = 0; i < pcs.count; ++i) if (!all.includes(pcs.get(i).endpoint)) all.push(pcs.get(i).endpoint); return all; }
     }
     SettingsRows {
@@ -109,9 +111,35 @@ Window {
         onNoteChanged: if (note) app.note = note
         onReducedMotionChanged: Theme.still = reducedMotion
     }
+    SharedPads { id: sharedPads; actions: app.canAsk ? backend.actions : null; onFailed: why => app.note = why }
+    onRouteChanged: { if (route !== "settings") levels.store(); if (route !== "controllers") sharedPads.stop(); }
+    // In the sandbox, Tsuki keeps the settings of a game, and tells them without asking the user
+    property var loading: null
+    function known(scope, then) {
+        if (loading) return;
+        if (canAsk && backend.actions.loadStream(scope.endpoint, scope.id)) loading = {scope: scope, then: then}; else then();
+    }
+    Connections {
+        target: backend.actions ?? null
+        ignoreUnknownSignals: true
+        function onFinished(action, ok, value) {
+            const at = value.ep ? app.pcAt(value.ep) : -1;
+            if (action === "loadStream" && app.loading) { const was = app.loading; app.loading = null; if (ok) levels.loaded(was.scope, value.overrides || {}); was.then(); }
+            else if ((action === "saveStream" || action === "clearGame") && value.app && !ok) app.note = qsTr("The game's settings were not saved.");
+            else if (action === "forgetPc" && ok && at >= 0) pcs.remove(at);
+            else if (action === "renamePc" && value.label && at >= 0) pcs.setProperty(at, "label", value.label);
+            else if (action === "setAutoDiscovery") settingRows.discovers = backend.autoDiscovery();
+        }
+    }
+    Connections {
+        target: backend
+        ignoreUnknownSignals: true // only the sandbox has them
+        function onStreamProfileChanged(ep, ok) { levels.saved(ep, ok); app.reread(); if (app.route === "settings") settingRows.refresh(); }
+        function onLibraryViewChanged() { const at = gameGrid.currentIndex; app.rebuild(at >= 0 && at < library.count ? library.get(at).appid : ""); }
+    }
     PluginRows { id: pluginRows; store: store; settings: settingRows }
     function openPlugin(id) { pluginRows.plugin = id; go("plugin"); settingsPage.open(); }
-    function reread() { swapPad = options.read(endpoint).swapPad; }
+    function reread() { swapPad = levels.read(endpoint).swapPad; }
     readonly property bool isFullScreen: visibility === Window.FullScreen
     function pcName(ep) { const at = pcAt(ep); return at >= 0 ? pcs.get(at).label : backend.savedPcs()[ep] || ep; }
     function pcAt(ep) {
@@ -156,22 +184,22 @@ Window {
         const rows = [], label = pc.label, status = pc.status;
         if (status === "paired") rows.push({label: qsTr("Open"), run: () => openPc(ep)}, {label: qsTr("Show hidden games too"), run: () => openPc(ep, true)});
         if (status === "candidate" || status === "unverified") rows.push({label: qsTr("Pair"), run: () => openPc(ep)});
-        if (status === "unavailable" && backend.lastInfo(ep).mac && !isolated) rows.push({label: qsTr("Wake the PC"), run: () => {
+        if (status === "unavailable" && (isolated ? canAsk && backend.lastInfo(ep).canWake : backend.lastInfo(ep).mac)) rows.push({label: qsTr("Wake the PC"), run: () => {
             note = backend.wakePc(ep) ? qsTr("Waking %1. This can take a minute.").arg(label) : qsTr("Could not send the wake signal.");
         }});
         if (status !== "paired") rows.push({label: qsTr("Check again"), run: () => check(ep)});
         rows.push({label: qsTr("Stream settings for this PC"), run: () => openSettings({kind: "pc", endpoint: ep, name: label})});
         rows.push({label: qsTr("Rename..."), run: () => textPad.ask({title: qsTr("Rename %1").arg(label), start: label, valid: name => !!name.trim() && name.trim().length <= 64,
-            then: name => { backend.rememberPc(ep, name.trim()); pcs.setProperty(pcAt(ep), "label", name.trim()); }})});
+            then: name => { backend.rememberPc(ep, name.trim()); if (!canAsk) pcs.setProperty(pcAt(ep), "label", name.trim()); }})});
         if (status === "paired") {
-            if (!isolated) rows.push({label: qsTr("Test the network"), run: () => { if (run("test-network", [])) note = qsTr("Testing the network..."); }});
+            if (!isolated || canAsk) rows.push({label: qsTr("Test the network"), run: () => { if (run("test-network", [])) note = qsTr("Testing the network..."); }});
             if (backend.lastInfo(ep).sleep) rows.push({label: qsTr("Put the PC to sleep..."), run: () => sheet.show({title: qsTr("Put %1 to sleep?").arg(label), text: qsTr("Quit games on it first. You need a way to wake it again from here, such as Wake on LAN."), row: 1,
                 rows: [{label: qsTr("Put to sleep"), run: () => { wantSleep = true; if (!run("ui-library-v3", [])) wantSleep = false; else note = qsTr("Contacting the PC..."); }}, {label: qsTr("Cancel")}]})});
         }
         if (Object.keys(backend.lastInfo(ep)).length) rows.push({label: qsTr("Details"), run: () => details(ep, label)});
         rows.push({label: qsTr("Remove from the list"), run: () => sheet.show({
             title: qsTr("Remove %1?").arg(label), text: qsTr("It stays paired, and comes back if it is found on the network."),
-            rows: [{label: qsTr("Remove"), run: () => { backend.forgetPc(ep); pcs.remove(pcAt(ep)); }}, {label: qsTr("Cancel")}]
+            rows: [{label: qsTr("Remove"), run: () => { backend.forgetPc(ep); if (!canAsk) pcs.remove(pcAt(ep)); }}, {label: qsTr("Cancel")}]
         })});
         sheet.show({title: label, text: ep, rows: rows});
     }
@@ -180,7 +208,7 @@ Window {
         const info = backend.lastInfo(ep), names = {name: qsTr("Name"), local: qsTr("Local address"), remote: qsTr("Remote address"), ipv6: "IPv6", mac: "MAC", httpsPort: qsTr("HTTPS port"), id: "ID"};
         sheet.show({title: label, text: [qsTr("Address in use: %1").arg(ep)].concat(Object.keys(names).filter(key => info[key]).map(key => names[key] + ": " + info[key])).join("\n"), rows: [{label: qsTr("Close")}]});
     }
-    readonly property bool canCalibrate: !isolated && !!backend.calibration
+    readonly property bool canCalibrate: !!backend.calibration
     function calibrate(scope) {
         const ready = [];
         for (let i = 0; i < pcs.count; ++i) { const pc = pcs.get(i); if (pc.status === "paired" && pc.identity && (scope.kind === "all" || pc.endpoint === scope.endpoint)) ready.push({endpoint: pc.endpoint, identity: pc.identity, label: pc.label}); }
@@ -280,7 +308,12 @@ Window {
         note = "";
         streamed = id;
         starting.show(game, qsTr("Contacting the PC..."));
-        const set = options.inspect(levels.values({kind: "game", endpoint: endpoint, identity: backend.libraryIdentity(), id: id}));
+        const scope = {kind: "game", endpoint: endpoint, identity: backend.libraryIdentity(), id: id, name: game.name};
+        known(scope, () => start(scope));
+    }
+    function start(scope) {
+        const id = scope.id, game = scope, set = options.inspect(levels.values(scope));
+        if (!starting.visible) return; // given up meanwhile
         if (helper) helper.announce({app: id, name: game.name, default_bitrate: set.recommended, min_bitrate: set.from, max_bitrate: set.to, vrr_possible: !noVrr});
         if (!run("stream", options.args(id, !!runningId))) { starting.visible = false; if (helper) helper.answer(); }
     }
@@ -298,14 +331,14 @@ Window {
     }
     function playDemo() {
         if (task) return;
-        options.read("");
+        options.load(levels.values({kind: "all"}));
         task = "demo-video"; note = "";
         if (backend.run("demo-video", "", options.demoArgs())) { shownAs = visibility; playing = true; hide(); return; }
         task = ""; note = qsTr("Tsuki could not start this.");
     }
     function exportRecording() { note = backend.exportLatest() ? qsTr("Exporting...") : qsTr("There is nothing to export, or a stream is running."); }
     function askExit() {
-        sheet.show({title: qsTr("Exit Tsuki?"), rows: [{label: qsTr("Exit"), run: () => { leaving = true; close(); }}, {label: qsTr("Cancel")}]});
+        sheet.show({title: qsTr("Exit Tsuki?"), rows: [{label: qsTr("Exit"), run: () => { if (levels.waits) { go("pcs"); note = qsTr("Tsuki asks about the changed settings first."); return; } leaving = true; close(); }}, {label: qsTr("Cancel")}]});
     }
     function quit() {
         starting.show(catalog.find(entry => entry.appid === runningId) || {name: runningName, boxart: ""}, qsTr("Quitting the game..."));
@@ -325,7 +358,7 @@ Window {
         if (running) rows.push({label: qsTr("Quit game"), run: askQuit});
         if (!hidden) rows.push({label: direct ? qsTr("Stop starting this with the PC") : qsTr("Start this when opening the PC"), run: () => backend.setDirect(direct ? "" : id)});
         if (hidden || (!running && !direct)) rows.push({label: hidden ? qsTr("Show in the list") : qsTr("Hide from the list"), run: () => { backend.setHidden(id, !hidden); rebuild(id); }});
-        if (levels.canKeepGames) rows.push({label: qsTr("Stream settings for this game"), run: () => openSettings({kind: "game", endpoint: endpoint, identity: backend.libraryIdentity(), id: id, name: game.name})});
+        if (levels.canKeepGames) rows.push({label: qsTr("Stream settings for this game"), run: () => { const scope = {kind: "game", endpoint: endpoint, identity: backend.libraryIdentity(), id: id, name: game.name}; known(scope, () => openSettings(scope)); }});
         rows.push({label: qsTr("Stream settings for this PC"), run: () => openSettings({kind: "pc", endpoint: endpoint, name: hostName})});
         sheet.show({title: game.name, rows: rows});
     }
@@ -354,7 +387,7 @@ Window {
     }
     function go(page) { // or back to it, if it is further up the trail
         if (task || route === page) return;
-        if (page === "controllers") controllersPage.open();
+        if (page === "controllers") { if (canAsk) sharedPads.start(); controllersPage.open(); }
         if (page === "plugins") { pluginsPage.now = options.read(""); pluginsPage.open(); }
         const at = trail.indexOf(page);
         trail = at >= 0 ? trail.slice(0, at + 1) : trail.concat([page]);
@@ -661,7 +694,7 @@ Window {
                 objectName: "controllersPage"
                 visible: app.route === "controllers"
                 x: scene.side - 24; width: parent.width - 2 * x; height: parent.height
-                helper: app.helper
+                helper: app.canAsk ? sharedPads : app.helper
                 onLeftTop: top.enter()
             }
 
@@ -831,7 +864,7 @@ Window {
                 text: {
                     const pad = Tsuki.LauncherNavigation.inputMethod === "controller";
                     if (!store.runs(settingRows.menu)) return pad ? qsTr("Start+Select+L1+R1 disconnects.") : qsTr("Ctrl+Alt+Shift+Q disconnects.");
-                    const how = store.value(settingRows.menu, "shortcut"), hold = /^Hold (.*)$/.exec(how);
+                    const how = !app.isolated ? store.value(settingRows.menu, "shortcut") : (store.value(app.pads, "sandbox_shortcut") || "Start+Y").replace("Only ", ""), hold = /^Hold (.*)$/.exec(how);
                     return !pad ? qsTr("Ctrl+Alt+Shift+O opens the menu.") : hold ? qsTr("Hold %1 to open the menu.").arg(hold[1]) : qsTr("%1 opens the menu.").arg(how);
                 }
                 font.pixelSize: 21; color: Theme.tertiary

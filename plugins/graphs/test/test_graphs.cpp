@@ -12,6 +12,7 @@
 #include "save_png.h"
 #include "scene.h"
 #include "test_screen.h"
+#include "viewer.h"
 
 static bool about(float a, float b, float within = 0.01f) { return std::fabs(a - b) <= within; }
 
@@ -153,6 +154,51 @@ static void numbers() {
     p = f.take(0.1);
     check(is(AudioTrouble, 0), "a gap counts once");
   }
+}
+
+// What Tsuki passes on in its sandbox, some frames later
+static void passedOn() {
+  std::unique_ptr<Feed> feed(new Feed);
+  Feed &f = *feed;
+  f.start();
+  check(!f.told().known, "nothing is known about the mode at first");
+  f.tell(Json::parse(R"({"version":1,"profile":{"kbps":0,"vsync":true,"vrr":false},"visible":true,"revision":3})"));
+  check(f.told().known && f.told().vsync && !f.told().vrr && !f.told().timestamp, "what the stream was started with");
+  uint64_t at = 1000000;
+  for (uint32_t i = 1; i <= 60; ++i, at += 8000) {
+    StreamingFrameMeta m{}; m.tags[0] = i; m.tags[1] = i * 720; m.reassembled_us = at - 1000;
+    f.drawing(i, m, at, nullptr);
+    f.presentation({i, at + 2000, at + 2300, STREAMING_PRESENT_CALL, 0, 0, 0, 0, 0});
+    if (i == 25) f.take(0.1); // pictures from before it said anything don't have its part
+    if (i <= 10) continue;
+    const std::string s = "{\"version\":1,\"pacing\":[{\"id\":" + std::to_string(i - 10) + ",\"submitted_us\":" + std::to_string(at - 78000) + ",\"rtp\":1,\"flags\":" +
+      std::to_string(STREAMING_DETAIL_ACTIVE | STREAMING_DETAIL_VRR | STREAMING_DETAIL_QUEUE) + ",\"queue_us\":700,\"drawing_us\":900,\"error_us\":-5}]}";
+    f.tell(Json::parse(s));
+  }
+  Point p = f.take(0.1);
+  auto is = [&](GraphId id, float mean) { return p.main[id].has && about(p.main[id].mean, mean); };
+  check(is(RenderingTime, 1.2f) && is(FrameQueue, 0.7f) && is(RenderingFrametime, 8) && about(p.main[RenderingFrametime].high, 8), "the pacing plugin's part joins the picture it is about");
+  check(f.told().timestamp && f.told().vrr && !f.told().vsync, "and tells the mode in use");
+  f.tell(Json::parse(R"({"version":1,"audio":[{"sequence":1,"buffered_us":25000,"target_us":30000,"interval_us":0,"request_us":10000,"underruns":4,"refused":1},
+    {"sequence":2,"buffered_us":27000,"target_us":30000,"interval_us":10000,"request_us":10000,"underruns":6,"refused":2}]})"));
+  p = f.take(0.1);
+  check(is(AudioBuffer, 26) && about(p.second[AudioBuffer], 30) && is(AudioTrouble, 3) && about(p.second[AudioTrouble], 2), "the sound buffer, and only new gaps");
+  f.stop();
+
+  Viewer v; v.asks = true;
+  StreamingProposalV1 q{}; uint8_t out[1024];
+  auto asked = [&](uint64_t now) { return v.poll(now, &q, out, sizeof out) == STREAMING_HOOK_VIEWER ? std::string(reinterpret_cast<char *>(out), q.length) : std::string(); };
+  auto answer = [&](bool yes, const char *s) { return bool(v.result(q.tag, yes, reinterpret_cast<const uint8_t *>(s), std::strlen(s))); };
+  v.ask("{\"op\":\"end\"}");
+  check(asked(1) == "{\"op\":\"snapshot\"}" && asked(50000).empty() && !answer(false, "") && !v.allowed, "asks once, and nothing before the user agreed");
+  check(asked(1000000).empty() && !asked(2100000).empty() && answer(true, "{\"version\":1,\"revision\":18446744073709551615,\"visible\":true}") && v.allowed && v.visible, "tries again a little later");
+  v.toggleStats(); v.ask("{\"op\":\"end\"}"); v.ask("{\"op\":\"disconnect\"}");
+  check(asked(2200000) == "{\"op\":\"visibility\",\"revision\":18446744073709551615,\"visible\":false}" && answer(true, "{\"version\":1,\"revision\":4,\"visible\":false}") && !v.visible, "switches the stats it last saw");
+  check(asked(2250000) == "{\"op\":\"end\"}" && asked(9000000).empty() && !answer(true, "{}") && v.allowed, "waits for the user's answer");
+  check(asked(2300000) == "{\"op\":\"snapshot\"}" && answer(true, "{\"version\":1}") && asked(4400000) == "{\"op\":\"disconnect\"}", "leaves Tsuki's two seconds between requests");
+  answer(true, "");
+  v.asks = false;
+  check(asked(99000000).empty(), "never asks without the sandbox");
 }
 
 static std::deque<Point> history() {
@@ -334,7 +380,7 @@ int main(int count, char **) {
   SDL_SetMainReady();
   SDL_Init(SDL_INIT_EVENTS);
   std::filesystem::create_directories(PICTURES);
-  if (count == 1) { numbers(); pictures(); }
+  if (count == 1) { numbers(); passedOn(); pictures(); }
   plugin(count > 1); // the second run is started with --stats
   SDL_Quit();
   return finish("graphs");

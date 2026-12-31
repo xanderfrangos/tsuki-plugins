@@ -7,6 +7,7 @@
 #endif
 #include <SDL.h>
 #include "check.h"
+#include "knock.h"
 #include "menu.h"
 
 #ifdef _WIN32
@@ -296,13 +297,105 @@ static void gamepadUi() {
   SDL_setenv("TSUKI_GAMEPAD_UI_STREAM", "{}", 1);
 }
 
+// In Tsuki's sandbox, where the controllers are elsewhere and Tsuki does what the menu can't
+static void sandbox() {
+  Menu m;
+  uint64_t now = 1000;
+  StreamingProposalV1 q{};
+  uint8_t out[1024];
+  std::string profile = R"("profile":{"kbps":0,"vsync":true,"vrr":false})", fields;
+  auto ask = [&] { now += 50000; return m.poll(now, &q, out, sizeof out) == STREAMING_HOOK_VIEWER ? std::string(reinterpret_cast<char *>(out), q.length) : std::string(); };
+  auto answer = [&](const std::string &s, bool yes = true) { m.answered(q.tag, yes, reinterpret_cast<const uint8_t *>(s.data()), s.size()); };
+  auto press = [&](const char *what) { // on the controller, which Tsuki passes on with its next answer
+    const std::string s = ask();
+    check(s == "{\"op\":\"snapshot\"}", "looks at the stream");
+    answer("{\"version\":1,\"navigation\":[" + std::string(what) + "]," + profile + ",\"fields\":[" + fields + "],\"revision\":2,\"visible\":false}");
+  };
+  auto rows = [&] { std::wstring all; const auto s = m.look(); if (s.kind == Menu::Shown::Card) for (size_t i = 0; i < s.view.rows.size(); ++i) all += (i ? L", " : L"") + std::wstring(int(i) == s.view.selected ? L">" : L"") + s.view.rows[i].label + (s.view.rows[i].value.empty() ? L"" : L"=" + s.view.rows[i].value); return all; };
+  auto is = [&](const wchar_t *want, const char *what) { const std::wstring got = rows(); if (got != want) std::printf("got  %s\nwant %s\n", narrow(got).c_str(), narrow(want).c_str()); check(got == want, what); };
+  auto local = [&] { StreamingFocusedEventV1 e{}; e.base.kind = STREAMING_FOCUSED_POLL; StreamingInputReportV1 r[4]; const int n = m.input(e, r, 4, 1); return n == 1 ? r[0].base.x : -n; };
+  SDL_setenv("TSUKI_GAMEPAD_UI_STREAM", "{}", 1);
+  m.viewer().asks = true;
+  m.listening(true); m.asking(true); m.drawing(true);
+  // The command line of this test names a PC. The sandbox's doesn't.
+  check(ask() == "{\"op\":\"snapshot\"}" && ask().empty(), "asks for permission once");
+  answer("", false);
+  check(!m.isOpen() && ask().empty(), "goes on without it");
+  now += 2000000;
+  press("\"open\"");
+  check(m.isOpen() && m.look().view.hints[0].glyph == L"A", "Start+Y opens it, with hints for a controller");
+  is(L">Disconnect, End Session, Advanced", "without the rows that need the controllers");
+  press("\"down\",\"down\",\"select\"");
+  is(L">Toggle Stream Statistics, Change Settings, Toggle Full Screen, Minimize, Use Mouse Mode for the Desktop", "several presses at once, in order");
+  press("\"select\"");
+  check(!m.isOpen() && ask() == "{\"op\":\"visibility\",\"revision\":2,\"visible\":true}" && local() == 0, "Tsuki shows its stats");
+  answer("{\"version\":1,\"revision\":3,\"visible\":true}");
+  press("\"open\",\"down\",\"select\"");
+  check(!m.isOpen() && ask() == "{\"op\":\"end\"}" && local() == 0, "ending the session is up to Tsuki, which asks first");
+  answer("", false); now += 2100000;
+  press("\"open\",\"select\"");
+  check(!m.isOpen() && local() == STREAMING_LOCAL_DISCONNECT, "disconnecting isn't");
+  fields = R"({"handle":4,"contract":"video-pacing/1","key":"pacing","revision":"aa","value":true,"kind":"boolean","min":null,"max":null,"choices":[]},)"
+           R"({"handle":5,"contract":"video-draw/1","key":"dithering","revision":"bb","value":"Off","kind":"choice","choices":["Off","Light","Normal"]},)"
+           R"({"handle":6,"contract":"video-draw/1","key":"other","revision":"cc","value":1,"kind":"integer","choices":[]})";
+  press("\"open\",\"up\",\"select\",\"down\",\"select\"");
+  is(L">V-Sync=On, Bitrate=Automatic, Timestamp pacing=On, Dither video=Off", "settings of the stream, and of plugins that offer them");
+  check(m.look().view.footnote.find(L"Tsuki asks") == 0, "says that Tsuki asks first");
+  press("\"down\",\"down\",\"select\"");
+  check(ask() == "{\"op\":\"set\",\"handle\":4,\"revision\":\"aa\",\"value\":false}", "a switch");
+  is(L"V-Sync=On, Bitrate=Automatic, >Timestamp pacing=On, Dither video=Off", "which keeps its value until the user agreed");
+  answer("{\"saved\":true,\"confirmed_live\":true}");
+  fields.replace(fields.find("true"), 4, "false"); press("");
+  is(L"V-Sync=On, Bitrate=Automatic, >Timestamp pacing=Off, Dither video=Off", "and then shows the new one");
+  now += 2100000;
+  press("\"down\",\"select\"");
+  is(L">Off, Light, Normal", "a list, as the other plugin has it");
+  press("\"down\",\"down\",\"select\"");
+  check(ask() == "{\"op\":\"set\",\"handle\":5,\"revision\":\"bb\",\"value\":\"Normal\"}", "one of it");
+  answer("", false); now += 2100000;
+  press("\"up\",\"up\",\"up\",\"select\"");
+  check(ask() == "{\"op\":\"reconnect\",\"patch\":{\"video\":{\"vsync\":false}}}", "V-Sync");
+  answer("", false); now += 2100000;
+  profile = R"("profile":{"kbps":42000,"vsync":false,"vrr":false})";
+  press("\"down\",\"select\"");
+  check(rows().find(L"40 Mbps, >42 Mbps, 50 Mbps") != std::wstring::npos, "the bitrate in use is one of the list");
+  press("\"down\",\"select\"");
+  check(ask() == "{\"op\":\"reconnect\",\"patch\":{\"video\":{\"kbps\":50000}}}", "bitrate");
+  answer("", false);
+  press("\"back\",\"back\",\"back\"");
+  check(!m.isOpen(), "B goes back and closes it");
+  press("\"up\",\"select\""); check(!m.isOpen(), "late presses do nothing");
+  check(!ask().empty(), "looks on"); answer("", false);
+  m.watch(18, true, false); is(L">Disconnect, End Session, Advanced", "without Tsuki's answers it does what it can. The command line here knows the PC");
+  m.watch(18, true, false);
+  m.asking(false); m.drawing(false); m.listening(false);
+  check(asked().find("quit") == std::string::npos, "ends nothing by itself");
+
+  Knock k; k.on = true;
+  uint64_t t = 1000;
+  auto give = [&](uint32_t buttons, int after, uint32_t device = 1) { t += uint64_t(after); StreamingPadV1 p{}; p.buttons = buttons; p.lx = 9000; k.look(p, device, t); return p; };
+  check(give(CHORD, 0).buttons == CHORD && give(0, 5).buttons == 0, "what is held at the start doesn't count");
+  check(give(START | BACK, 5).buttons == (START | BACK), "nothing changes until all four are down");
+  StreamingPadV1 p = give(CHORD, 5);
+  check(p.buttons == (START | Y) && !p.lx, "then Tsuki gets Start+Y and nothing else");
+  check(give(CHORD, 70).buttons == (START | Y) && give(CHORD, 20).buttons == 0 && give(START, 20).buttons == 0 && give(START | A, 20).buttons == A && give(0, 20).buttons == 0, "for a moment, and the four stay hidden until they are let go");
+  check(give(START, 20).buttons == START && give(0, 20).buttons == 0, "after that they are the game's again");
+  give(CHORD, 5); check(give(CHORD, 1400).buttons == 0 && give(CHORD, 110).buttons == CHORD, "holding them disconnects");
+  give(0, 5); give(0, 5); check(give(START | Y, 5).buttons == (START | Y) && give(START | Y, 200).buttons == (START | Y), "Start+Y itself stays as it is");
+  give(0, 5); check(give(CHORD, 5, 2).buttons == CHORD, "another controller starts over");
+  k = {}; k.on = true; k.how = Shortcut::HoldSelect; give(0, 5);
+  check(give(BACK, 5).buttons == 0 && give(BACK, 760).buttons == (START | Y) && give(BACK, 100).buttons == 0 && give(0, 5).buttons == 0, "another shortcut");
+  check(give(BACK, 5).buttons == 0 && give(0, 100).buttons == BACK, "whose tap is still the game's");
+  k = {}; give(0, 5); check(give(CHORD, 5).buttons == CHORD, "and nothing without the sandbox");
+}
+
 int main() {
   SDL_SetMainReady();
 #ifdef _WIN32
   SetConsoleOutputCP(CP_UTF8);
 #endif
   asked();
-  shortcuts(); pages(); keyboard(); pointing(); settings(); gamepadUi();
+  shortcuts(); pages(); keyboard(); pointing(); settings(); gamepadUi(); sandbox();
   { // changed settings while the plugin page saved something else, and strings with quotes
     const Json j = Json::parse(R"({"a":[1,-2.5,true,null,"x\"\\\u00e9\ud83d\ude00"],"b":{}})");
     check(j["a"].members.size() == 5 && j["a"].members[4].second.text == "x\"\\\xc3\xa9\xf0\x9f\x98\x80" && Json::parse(Json::quote("a\"\n\\")).text == "a\"\n\\" && !Json::parse("{\"a\":1") && !Json::parse("[1,]x"), "reads JSON");

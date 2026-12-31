@@ -49,9 +49,8 @@ struct CoreVrr {
   // Its functions, to replace some of. The rest are called with what its open returned.
   StreamingPacingV1 copy() const {
     StreamingPacingV1 t{};
-    const uint32_t size = uint32_t(std::min<size_t>(table->size, sizeof t));
-    std::memcpy(static_cast<void *>(&t), table, size);
-    t.size = size;
+    std::memcpy(static_cast<void *>(&t), table, std::min<size_t>(table->size, sizeof t));
+    t.size = sizeof t; // what an older one doesn't have stays empty
     return t;
   }
 

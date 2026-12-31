@@ -3,6 +3,7 @@
 // plugins, if they are in this stream, and what our Gamepad UI can apply by
 // connecting again.
 #include <algorithm>
+#include <tuple>
 #include "json.h"
 #include "live.h"
 #include "menu_card.h"
@@ -12,7 +13,7 @@
 enum class Item {
   Disconnect, EndSession, PadMouse, Guide, Advanced,
   Stats, Settings, FullScreen, Minimize, MouseMode,
-  VsyncPage, Vsync, Vrr, Bitrate, Timestamp,
+  VsyncPage, Vsync, Vrr, Bitrate, Timestamp, Sharp,
   Fsr1, Fsr1Sharpness, Ls1, Ls1Sharpness, Mako, MakoSharpness, Dithering, Deband,
   Choice, None
 };
@@ -22,6 +23,28 @@ class LiveRows {
 public:
   static constexpr PluginFile SCALER = PLUGIN_FILE("core.video-draw.xanderfrangos.scaler"), TIMESTAMP = PLUGIN_FILE("core.vrr.xanderfrangos.timestamp");
   StreamArgs stream;
+  // In Tsuki's sandbox, settings go through Tsuki, which asks the user before each change
+  struct Field { std::string contract, key, handle, revision, value; bool text = false; std::vector<std::string> choices; };
+  bool remote = false, known = false; // Tsuki answers, and says how this stream was started
+  std::vector<Field> fields;
+  // Takes in what Tsuki answered. Returns whether something is different.
+  bool take(const Json &reply) {
+    const bool was = remote;
+    const auto before = std::make_tuple(known, stream.vsync, stream.vrr, stream.bitrate);
+    std::string had, has;
+    for (const Field &f : fields) had += f.contract + f.key + f.value + "\n";
+    remote = bool(reply);
+    fields.clear();
+    if (const Json &p = reply["profile"]) { known = true; stream.vsync = p["vsync"].on(); stream.vrr = p["vrr"].on(); stream.bitrate = p["kbps"].number(); }
+    for (const auto &one : reply["fields"].members) {
+      const Json &j = one.second;
+      Field f{j["contract"].text, j["key"].text, j["handle"].text, j["revision"].text, j["value"].text, j["value"].kind == Json::Text, {}};
+      for (const auto &c : j["choices"].members) f.choices.push_back(c.second.text);
+      has += f.contract + f.key + f.value + "\n";
+      fields.push_back(std::move(f));
+    }
+    return was != remote || had != has || before != std::make_tuple(known, stream.vsync, stream.vrr, stream.bitrate);
+  }
 
   static std::wstring label(Item i) {
     switch (i) {
@@ -29,6 +52,7 @@ public:
       case Item::Vrr: return L"VRR";
       case Item::Bitrate: return L"Bitrate";
       case Item::Timestamp: return L"Timestamp pacing";
+      case Item::Sharp: return L"Sharper upscaling";
       case Item::Fsr1: return L"FSR1 upscaling";
       case Item::Fsr1Sharpness: return L"FSR1 sharpening";
       case Item::Ls1: return L"LS1 upscaling";
@@ -43,6 +67,11 @@ public:
   // Only what makes a difference to this stream, as in the fork
   std::vector<Item> settings() const {
     std::vector<Item> all;
+    if (remote) {
+      if (known) { all.push_back(Item::Vsync); all.push_back(Item::Bitrate); }
+      for (const Item i : {Item::Timestamp, Item::Sharp, Item::Dithering, Item::Deband}) if (field(i)) all.push_back(i);
+      return all;
+    }
     if (!stream.answer.empty()) { all.push_back(Item::VsyncPage); all.push_back(Item::Bitrate); }
     else if (timestampFits()) all.push_back(Item::Timestamp);
     if (!plugin(SCALER)) return all;
@@ -67,18 +96,18 @@ public:
     return all;
   }
   // On the page of settings. Empty for one that opens a list
-  bool toggles(Item i) const { return i == Item::Vsync || i == Item::Vrr || i == Item::Timestamp || i == Item::Fsr1 || i == Item::Ls1 || i == Item::Mako; }
+  bool toggles(Item i) const { return i == Item::Vsync || i == Item::Vrr || i == Item::Timestamp || i == Item::Sharp || i == Item::Fsr1 || i == Item::Ls1 || i == Item::Mako; }
   std::wstring shown(Item i) const {
     const auto onOff = [](bool on) { return std::wstring(on ? L"On" : L"Off"); };
     switch (i) {
       case Item::VsyncPage: return onOff(stream.vsync) + (stream.vrr ? L", VRR" : timestampFits() && value(Item::Timestamp) == "true" ? L", Timestamp" : L"");
       case Item::Vsync: return onOff(stream.vsync);
       case Item::Vrr: return onOff(stream.vrr);
-      case Item::Timestamp: return onOff(value(i) == "true");
+      case Item::Timestamp: case Item::Sharp: return onOff(value(i) == "true");
       case Item::Fsr1: return onOff(value(i) == "FSR1");
       case Item::Ls1: return onOff(value(i) == "LS1");
       case Item::Mako: return onOff(value(i) == "MAKO");
-      case Item::Bitrate: return rate(stream.bitrate);
+      case Item::Bitrate: return stream.bitrate || !remote ? rate(stream.bitrate) : L"Automatic";
       default: break;
     }
     const std::string now = value(i);
@@ -87,6 +116,7 @@ public:
   }
   std::vector<Choice> choices(Item i) const {
     std::vector<Choice> all;
+    if (const Field *f = field(i)) { for (const std::string &c : f->choices) all.push_back({c, wide(c), L""}); return all; }
     const auto steps = [&](int step, int usual) { for (int v = 0; v <= 100; v += step) all.push_back({std::to_string(v), std::to_wstring(v), v == usual ? L"Default" : L""}); };
     switch (i) {
       case Item::Dithering: return {{"Off", L"Off", L""}, {"Fast", L"Fast", L""}, {"Balanced", L"Balanced", L""}};
@@ -97,6 +127,13 @@ public:
       case Item::Bitrate: {
         // Around the default, in numbers that read well. The one in use is always there.
         std::vector<int> rates;
+        if (remote) { // Tsuki doesn't tell what is usual or possible here. Any of these fits every format
+          rates = {0, 5000, 10000, 15000, 20000, 30000, 40000, 50000, 75000, 100000, 150000, 200000, 300000, 500000, stream.bitrate};
+          std::sort(rates.begin(), rates.end());
+          rates.erase(std::unique(rates.begin(), rates.end()), rates.end());
+          for (const int kbps : rates) all.push_back({std::to_string(kbps), kbps ? rate(kbps) : L"Automatic", L""});
+          break;
+        }
         const int usual = stream.defaultBitrate;
         for (const double by : {0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0}) {
           int kbps = int(std::lround(usual * by));
@@ -115,6 +152,7 @@ public:
   }
   std::string value(Item i) const {
     if (i == Item::Bitrate) return std::to_string(stream.bitrate);
+    if (const Field *f = field(i)) return f->value;
     const Place p = place(i);
     const TsukiLiveV1 *from = p.dll ? plugin(p.dll) : nullptr;
     char text[64];
@@ -134,18 +172,31 @@ public:
   }
   // Applies it to the running stream. Tells where to save it, or that the stream
   // has to connect again, with what the Gamepad UI should change first.
-  struct Change { std::string page, key, value, again; };
+  struct Change { std::string page, key, value, again, ask; }; // or what to ask Tsuki for
   Change change(Item i, const std::string &to) const {
-    if (i == Item::Bitrate) return {"", "", "", to == value(i) ? "" : "{\"bitrate\":" + to + "}"};
-    if (i == Item::Vsync) return {"", "", "", "{\"vsync\":" + to + "}"};
-    if (i == Item::Vrr) return {"", "", "", "{\"vrr\":" + to + "}"};
+    if (remote) {
+      const Field *f = field(i);
+      if (to == (i == Item::Vsync ? stream.vsync ? "true" : "false" : value(i))) return {};
+      if (i == Item::Vsync || i == Item::Bitrate) return {"", "", "", "", std::string("{\"op\":\"reconnect\",\"patch\":{\"video\":{\"") + (i == Item::Vsync ? "vsync" : "kbps") + "\":" + to + "}}}"};
+      if (!f) return {};
+      return {"", "", "", "", "{\"op\":\"set\",\"handle\":" + f->handle + ",\"revision\":" + Json::quote(f->revision) + ",\"value\":" + (f->text ? Json::quote(to) : to) + "}"};
+    }
+    if (i == Item::Bitrate) return {"", "", "", to == value(i) ? "" : "{\"bitrate\":" + to + "}", ""};
+    if (i == Item::Vsync) return {"", "", "", "{\"vsync\":" + to + "}", ""};
+    if (i == Item::Vrr) return {"", "", "", "{\"vrr\":" + to + "}", ""};
     const Place p = place(i);
     const TsukiLiveV1 *at = p.dll ? plugin(p.dll) : nullptr;
     if (!at || value(i) == to || at->set(at->self, p.key, to.c_str()) != 1) return {};
-    return {at->id, p.key, to, ""};
+    return {at->id, p.key, to, "", ""};
   }
 
 private:
+  const Field *field(Item i) const {
+    const char *const contract = i == Item::Timestamp ? "video-pacing/1" : "video-draw/1";
+    const char *const key = i == Item::Sharp ? "sharp" : place(i).key;
+    if (remote && key) for (const Field &f : fields) if (f.contract == contract && f.key == key) return &f;
+    return nullptr;
+  }
   struct Place { PluginFile dll; const char *key; };
   static Place place(Item i) {
     switch (i) {

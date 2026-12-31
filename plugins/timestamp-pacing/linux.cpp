@@ -29,6 +29,7 @@
 #include "pacer.h"
 #include "settings.h"
 #include "stream_args.h"
+#include "tell.h"
 
 // Tsuki also looks these up by name, for its own pacing under Wayland. They jump
 // to the original's. One that it doesn't have answers 0, which is no time at all.
@@ -258,6 +259,8 @@ TSUKI_EXPORT const StreamingPacingV1 *streaming_get_pacing_v1() {
     table.commit = commit;
     table.snapshot = snapshot;
     if (streaming_pacing_has_proposal(vrr)) table.plan_with_proposal = planWithProposal;
+    table.detail = [](Policy *, StreamingPacingDetailV1 *out) -> int32_t { return lastFrame(published, out); };
+    table.apply_setting = [](Policy *, const char *key, const char *value) -> int32_t { return applySetting(live, key, value); };
     return &table;
   }();
   return chosen;

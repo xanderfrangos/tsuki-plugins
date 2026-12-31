@@ -10,6 +10,7 @@ QtObject {
     property var queue: [] // [{action, args, then}]
     property var asking: null
     signal failed(string why)
+    property bool elsewhere: false // in Tsuki's sandbox, only a window of Tsuki can change them
 
     // On Linux our plugins can take the place of parts that Tsuki has no settings page
     // for. Those settings are in a file of the native half.
@@ -44,6 +45,7 @@ QtObject {
     function set(id, key, to) {
         if (!page(id) || value(id, key) === to) return;
         if (own.some(page => page.id === id)) return keep(id, key, to);
+        if (elsewhere) return manager.showSettings(id);
         waiting = waiting.filter(one => one.id !== id || one.key !== key).concat([{id: id, key: key, value: to}]);
         next();
     }

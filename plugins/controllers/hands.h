@@ -4,12 +4,17 @@
 // gamepad.cpp), and using a controller as a mouse. The menu calls this with its
 // lock held.
 #include <cmath>
+#include <cstring>
 #include <map>
 #include <vector>
 #include "players.h"
 #include "provider_extensions.h"
 
 enum class Shortcut { FourButtons, StartSelect, HoldSelect, HoldStart };
+inline Shortcut shortcutNamed(const char *setting) {
+  const auto is = [&](const char *v) { return setting && !std::strcmp(setting, v); };
+  return is("Start+Select") ? Shortcut::StartSelect : is("Hold Select") ? Shortcut::HoldSelect : is("Hold Start") ? Shortcut::HoldStart : Shortcut::FourButtons;
+}
 enum : uint32_t { STATS = BACK | L1 | R1 | 0x4000, UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000 };
 
 struct Hand { // one controller

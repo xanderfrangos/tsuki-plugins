@@ -15,6 +15,7 @@
 #include "file_settings.h"
 #endif
 #include <SDL.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -110,6 +111,13 @@ public:
     *out = shown;
     return 1;
   }
+  // For the graphs in Tsuki's sandbox, where they can't read our shared memory
+  int32_t metrics(StreamingAudioMetricsV1 *out) {
+    std::lock_guard<std::mutex> hold(clockLock);
+    if (!measured.sequence) return 0;
+    *out = measured;
+    return 1;
+  }
 
 private:
   bool openDevice() {
@@ -129,14 +137,18 @@ private:
   void request(float *out, int bytes) {
     const int count = bytes / int(sizeof(float) * channels);
     const int played = buffer->render(out, count);
+    const uint64_t now = nowUs(), sinceUs = requestedUs ? now - requestedUs : 0;
+    const int waiting = buffer->queuedFrames();
+    requestedUs = now;
     if (AudioStats *n = numbers.stats) {
-      const uint64_t now = nowUs();
       n->target_ms = uint32_t(buffer->targetMs); n->underruns = uint32_t(buffer->underruns); n->refused = uint32_t(buffer->refused);
-      n->add({requestedUs ? float(now - requestedUs) / 1000 : 0, count * 1000.0f / rate, buffer->queuedFrames() * 1000.0f / rate});
-      requestedUs = now;
+      n->add({float(sinceUs) / 1000, count * 1000.0f / rate, waiting * 1000.0f / rate});
     }
     const int dropped = buffer->dropped;
+    const auto us = [&](int frames) { return uint32_t(std::max<int64_t>(0, int64_t(frames) * 1000000 / rate)); };
     std::lock_guard<std::mutex> hold(clockLock);
+    measured = {measured.sequence + 1, us(waiting), uint32_t(buffer->targetMs) * 1000, uint32_t(std::min<uint64_t>(sinceUs, 10000000)), us(count), uint32_t(buffer->underruns), uint32_t(buffer->refused)};
+    if (!measured.sequence) measured.sequence = 1; // 0 is for none
     // Position counts the stream's samples, so a gap or a drop is a new start.
     if ((played < count && wasPlaying) || dropped != lastDropped) ++shown.discontinuity;
     position += uint64_t(played) + uint64_t(dropped - lastDropped);
@@ -162,6 +174,7 @@ private:
   int logged[4] = {-1, 0, 0, 0};
   std::mutex clockLock;
   StreamingAudioClockV1 shown{};
+  StreamingAudioMetricsV1 measured{};
   uint64_t position = 0;
   int lastDropped = 0;
   AudioStatsMap numbers;
@@ -179,17 +192,19 @@ void *open(const StreamingOpenV1 *info) {
 }
 
 extern "C" STREAMING_MEDIA_EXPORT const StreamingMediaV1 *streaming_get_media_v1() {
-  static const StreamingAudioOutputV2 table = [] {
-    StreamingAudioOutputV2 t{};
-    t.base.version = STREAMING_MEDIA_ABI; t.base.size = sizeof(t);
-    t.base.id = Id; t.base.contract = "audio-output/1";
-    t.base.capabilities = STREAMING_ROLE_V2;
-    t.base.open = open;
-    t.base.close = [](void *p) { delete static_cast<Output *>(p); };
-    t.base.reset = [](void *p) { static_cast<Output *>(p)->clear(); };
-    t.base.audio = [](void *p, const int16_t *pcm, uint32_t frames) -> int32_t { return static_cast<Output *>(p)->play(pcm, frames); };
-    t.clock = [](void *p, uint64_t, StreamingAudioClockV1 *out) -> int32_t { return static_cast<Output *>(p)->clock(out); };
+  static const StreamingAudioOutputMetricsV2 table = [] {
+    StreamingAudioOutputMetricsV2 t{};
+    StreamingMediaV1 &base = t.output.output.base;
+    base.version = STREAMING_MEDIA_ABI; base.size = sizeof(t);
+    base.id = Id; base.contract = "audio-output/1";
+    base.capabilities = STREAMING_ROLE_V2 | STREAMING_AUDIO_METRICS;
+    base.open = open;
+    base.close = [](void *p) { delete static_cast<Output *>(p); };
+    base.reset = [](void *p) { static_cast<Output *>(p)->clear(); };
+    base.audio = [](void *p, const int16_t *pcm, uint32_t frames) -> int32_t { return static_cast<Output *>(p)->play(pcm, frames); };
+    t.metrics = [](void *p, StreamingAudioMetricsV1 *out) -> int32_t { return static_cast<Output *>(p)->metrics(out); };
+    t.output.output.clock = [](void *p, uint64_t, StreamingAudioClockV1 *out) -> int32_t { return static_cast<Output *>(p)->clock(out); };
     return t;
   }();
-  return &table.base;
+  return &table.output.output.base;
 }

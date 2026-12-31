@@ -17,7 +17,7 @@ A graph without numbers stays empty.
 
 ## Known gaps
 
-- **In Tsuki's sandbox,** the graphs get no numbers from Timestamp Pacing, and from Audio Buffer only how often the sound was interrupted. They can't tell which launcher Tsuki starts with, so pick the style yourself. Only Ctrl+Alt+Shift+S shows and hides them. See the [main README](../../README.md#tsukis-sandbox).
+- **In Tsuki's sandbox,** Tsuki asks whether the graphs may see what other plugins measured, and whether its stats are shown. Without your OK, some graphs stay empty and only Ctrl+Alt+Shift+S shows and hides them. They can't tell which launcher Tsuki starts with, so pick the style yourself. See the [main README](../../README.md#tsukis-sandbox).
 - **Dropped by frame pacing** only counts decoded frames. Frames skipped before decoding aren't in any graph.
 - The summary at the top names the graphics API, because Tsuki doesn't tell plugins which decoder is running.
 - Tsuki's text stats can be hidden, but not moved or restyled.
@@ -29,7 +29,7 @@ A graph without numbers stays empty.
 | `plugin.cpp` | The three plugins in this library: one gets the stream's numbers, one shows the graphs, and one watches for the stats shortcut |
 | `measure.h` | Turns the numbers into points on the graphs |
 | `card.h` | Paints the graphs. The plugin does this on a separate thread, so that no frame waits for it |
-| `core.client-protocol.*.json` | Asks Tsuki for extra numbers. It needs no code |
+| `core.client-protocol.*.json` | Asks Tsuki for extra numbers, and in the sandbox for those of other plugins. It needs no code |
 | The other `*.json` | Tell Tsuki about the plugins and their settings |
 | `CMakeLists.txt` | Builds the plugin and the tests |
 | `test` | The tests, and a demo |

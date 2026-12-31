@@ -73,8 +73,38 @@ Item {
         function setHidden(id, hide) { hidden = hide ? hidden.concat([id]) : hidden.filter(other => other !== id); }
         function recentIds() { return []; }
         function selectApp(id) {}
+        // Tsuki's sandbox, once a test sets actions to asker. answer() is the user's.
+        property var actions: null
+        readonly property var asker: QtObject {
+            readonly property int version: 1
+            property bool busy: false
+            property var asked: null
+            property var games: ({}) // Tsuki's settings for them
+            signal finished(string action, bool ok, var value)
+            signal controllersChanged
+            function ask(action, what) { if (busy) return false; busy = true; asked = Object.assign({action: action}, what); client.log(action); return true; }
+            function reply(ok, value) { const a = asked; busy = false; asked = null; finished(a.action, ok, value || {}); }
+            function answer(ok) {
+                const a = asked;
+                if (a.action === "saveStream" && ok) games[a.app] = a.patch;
+                if (a.action === "clearGame" && ok) delete games[a.app];
+                reply(ok, {ep: a.ep, app: a.app, overrides: games[a.app] || {}});
+            }
+            function loadStream(ep, app) { return ask("loadStream", {ep: ep, app: app}); }
+            function saveStream(ep, app, patch) { return ask("saveStream", {ep: ep, app: app, patch: patch}); }
+            function clearGame(ep, app) { return ask("clearGame", {ep: ep, app: app}); }
+            function requestControllers() { return ask("controllers"); }
+            function saveControllers(rows) { return ask("saveControllers", {rows: rows}); }
+        }
+        signal streamProfileChanged(string ep, bool saved)
+        signal libraryViewChanged
         function videoProfile(ep) { return profiles[ep] || profiles[""] || ({}); }
-        function saveVideo(ep, values) { profiles[ep] = values; log("save " + ep); }
+        function saveVideo(ep, values) {
+            if (!actions) { profiles[ep] = values; log("save " + ep); return; }
+            const p = videoProfile(ep); // the sandbox gets only what changed
+            profiles[ep] = Object.assign({}, p, values, {input: Object.assign({}, p.input, values.input)});
+            log("save " + (ep || "all") + " " + JSON.stringify(values));
+        }
         function vrr(ep) { return vrrSaved[ep] || vrrSaved[""] || "0,8ms,9950,120,500,1"; }
         function saveVrr(ep, value) { vrrSaved[ep] = value; }
         function preference(ep, name) { return (flags[ep + name] ?? flags[name]) === true; }

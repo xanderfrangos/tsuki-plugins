@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "name": "Timestamp Pacing (xanderfrangos)",
   "claims": {"video-pacing": "exclusive"},
+  "liveSettings": ["pacing", "smoothing"],
   "settings": [
     {"key": "pacing", "kind": "boolean", "label": "Use Timestamp Pacing", "default": true,
      "help": "Shows each frame at the time the host captured it. Works with VRR, or with V-Sync and Frame Pacing on. Ultra Low Latency has to be off without VRR. In other modes, and in Wayland windows, Tsuki's own pacing is used."},

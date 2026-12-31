@@ -1,6 +1,7 @@
 // The finished plugin in Tsuki's own plugin loader, with a stand-in for core.vrr
 // (fake_vrr.cpp) in the folder where the plugin looks for Tsuki's.
 //   timestamp-stack-test <plugin> <core.vrr>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include "check.h"
@@ -74,6 +75,11 @@ static Seen play(char **files, const char *pacing, int vsync = VrrAndVsync) {
   }
   check(behind.planned == 200 && behind.prepared == 200 && behind.committed == 200, "Tsuki's own hears about every frame once");
   check(behind.feedback == 200 && behind.displayed == 200, "and when it was shown");
+  StreamingPacingDetailV1 last{};
+  check(streaming_pacing_has_detail(table) && table->detail(p, &last) == (stats()->count ? 1 : 0), "tells Tsuki about the last frame");
+  if (stats()->count) check(last.id == 200 && last.submitted_us == now + 1000 && last.drawing_us == 300 && last.flags & STREAMING_DETAIL_QUEUE && !(last.flags & ~1023u) && std::abs(last.error_us) <= 1000000 &&
+        !(last.flags & STREAMING_DETAIL_ACTIVE) == !stats()->active, "with its times");
+  check(streaming_pacing_has_apply_setting(table) && table->apply_setting(p, "smoothing", "Off") == 1 && table->apply_setting(p, "colour", "red") == 0, "Tsuki can change its settings, and only those");
   check(table->points(p, now, nullptr, 0) == 7 && !behind.strangers, "what ours leaves out goes there");
   char text[128] = "";
   StreamingPolicyStats numbers{};

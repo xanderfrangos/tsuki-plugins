@@ -2,6 +2,8 @@
 // Everything here runs on Tsuki's viewer thread.
 #pragma once
 #include <SDL.h>
+#include <algorithm>
+#include <map>
 #include <memory>
 #include <vector>
 #include "pad_identity.h"
@@ -53,6 +55,7 @@ public:
     Controller *c = by(device);
     if (!c) return false;
     d.device = device; d.capabilities = c->can;
+    if (const StreamingPadSnapshotV1 *from = sharedBy(*c)) return detailsFrom(*from, *c, rates, d);
     if (c->can & HAS_TOUCHPAD)
       for (int f = 0; f < 2 && f < SDL_GameControllerGetNumTouchpadFingers(c->handle, 0); ++f) {
         Uint8 down = 0;
@@ -89,6 +92,11 @@ public:
   bool battery(uint32_t device, uint8_t &state, uint8_t &percent) {
     Controller *c = by(device);
     if (!c) return false;
+    if (const StreamingPadSnapshotV1 *from = sharedBy(*c)) {
+      if (!(from->capabilities & STREAMING_PAD_POWER)) return false;
+      state = from->battery_state; percent = from->battery_percent;
+      return true;
+    }
     switch (SDL_JoystickCurrentPowerLevel(SDL_GameControllerGetJoystick(c->handle))) {
       case SDL_JOYSTICK_POWER_WIRED: state = 3; percent = 255; break;
       case SDL_JOYSTICK_POWER_EMPTY: state = 2; percent = 5; break;
@@ -98,6 +106,30 @@ public:
       default: state = 0; percent = 255;
     }
     return true;
+  }
+  // In Tsuki's sandbox, the controllers here are copies with buttons, sticks and rumble. The rest
+  // comes on the side, for those the user shares. It belongs to the nth copy, counted by age: Tsuki
+  // makes them in that order, and makes them again when the order changes.
+  void shared(const StreamingPadSnapshotV1 *pads_, uint32_t count) {
+    std::vector<StreamingPadSnapshotV1> before;
+    before.swap(told);
+    if (!pads_) return;
+    std::vector<SDL_JoystickID> copies;
+    for (int i = 0; i < SDL_NumJoysticks(); ++i) if (const SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(i); id >= 0 && SDL_IsGameController(i)) copies.push_back(id);
+    std::sort(copies.begin(), copies.end());
+    for (uint32_t i = 0; i < std::min(count, 16u); ++i) if (pads_[i].token && pads_[i].slot < 16) told.push_back(pads_[i]);
+    std::map<uint32_t, SDL_JoystickID> now;
+    std::vector<SDL_JoystickID> taken;
+    for (const auto &p : told) // one that was there before kept its copy
+      if (const auto at = belongs.find(p.token); at != belongs.end() && std::binary_search(copies.begin(), copies.end(), at->second)) { now[p.token] = at->second; taken.push_back(at->second); }
+    for (const auto &p : told) {
+      if (now.count(p.token)) continue;
+      const auto free = [&](SDL_JoystickID id) { return std::find(taken.begin(), taken.end(), id) == taken.end(); };
+      SDL_JoystickID id = p.slot < copies.size() && free(copies[p.slot]) ? copies[p.slot] : -1;
+      for (size_t n = copies.size(); id < 0 && n--;) if (free(copies[n])) id = copies[n]; // it took the place of another, so it is the newest
+      if (id >= 0) { now[p.token] = id; taken.push_back(id); }
+    }
+    belongs = std::move(now);
   }
   void rumble(uint32_t device, uint16_t low, uint16_t high, uint32_t ms = 30000) {
     if (Controller *c = by(device)) SDL_GameControllerRumble(c->handle, low, high, ms);
@@ -121,8 +153,30 @@ private:
   };
   struct Hint { std::string name, before; bool had; };
   std::vector<std::unique_ptr<Controller>> pads;
+  std::vector<StreamingPadSnapshotV1> told;
+  std::map<uint32_t, SDL_JoystickID> belongs; // what is told, by its number there
   std::vector<Hint> hints;
   bool started = false;
+
+  const StreamingPadSnapshotV1 *sharedBy(const Controller &c) const {
+    for (const auto &p : told) if (const auto at = belongs.find(p.token); at != belongs.end() && at->second == c.id) return &p;
+    return nullptr;
+  }
+  static bool detailsFrom(const StreamingPadSnapshotV1 &from, const Controller &c, const Rates &rates, StreamingPadDetailsV2 &d) {
+    d.capabilities |= from.capabilities & (HAS_ACCEL | HAS_GYRO | (c.pad.family == PlayStationPad ? HAS_TOUCHPAD : 0));
+    if (d.capabilities & HAS_TOUCHPAD)
+      for (int f = 0; f < 2; ++f) {
+        if (!(from.fingers[0] & 1 << f)) continue;
+        for (int i = 0; i < 3; ++i) d.contact[f][i] = std::clamp(from.contact[0][f][i], 0.0f, 1.0f);
+        d.fingers |= uint8_t(1 << f);
+      }
+    for (int kind = 0; kind < 2; ++kind) {
+      if (!rates.hz[kind] || !(from.motion & 1 << kind)) continue;
+      std::copy(from.sensor[kind], from.sensor[kind] + 3, d.sensor[kind]);
+      d.motion |= uint8_t(1 << kind);
+    }
+    return true;
+  }
 
   void hint(const char *name, const char *value) {
     const char *now = SDL_GetHint(name);

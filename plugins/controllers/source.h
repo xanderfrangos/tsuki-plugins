@@ -9,10 +9,10 @@ Menu menu; // shared by all parts of the plugin
 
 Controllers *self(void *p) { return static_cast<Controllers *>(p); }
 
-void *open(const StreamingOpenV1 *) {
+void *open(const StreamingOpenV1 *info) {
   try {
     std::unique_ptr<Controllers> c(new Controllers(menu));
-    if (c->open()) return c.release();
+    if (c->open(info ? info->settings : nullptr)) return c.release();
     std::fprintf(stderr, "[controllers] SDL could not start: %s\n", SDL_GetError());
   } catch (...) {}
   return nullptr;
