@@ -1,0 +1,19 @@
+{
+  "contract": "video-draw/1",
+  "id": "core.video-draw.xanderfrangos.picture",
+  "version": "0.1.0",
+  "name": "Picture Effects for the Sandbox (xanderfrangos)",
+  "effectPlan": true,
+  "claims": ["picture.effect"],
+  "liveSettings": ["sharp", "debanding", "dithering"],
+  "settings": [
+    {"key": "enabled", "kind": "boolean", "label": "Use picture effects", "default": true,
+     "help": "Turn this off to use Upscalers and Picture Effects instead. Tsuki can't use both. On Linux, 10-bit and HDR streams don't get these effects."},
+    {"key": "sharp", "kind": "boolean", "label": "Sharper upscaling", "default": true,
+     "help": "Used when the window is larger than the stream. Keeps edges sharper than Tsuki's normal scaling."},
+    {"key": "debanding", "kind": "choice", "label": "Debanding", "choices": ["Off", "Light", "Medium", "Strong"], "default": "Off",
+     "help": "Smooths visible steps in skies, fog and dark scenes. Costs some fine detail."},
+    {"key": "dithering", "kind": "choice", "label": "Dithering", "choices": ["Off", "Light", "Normal"], "default": "Off",
+     "help": "Hides the steps that appear when the picture is rounded to the screen's color depth."}
+  ]
+}

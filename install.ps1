@@ -7,9 +7,10 @@
 #   .\install.ps1 C:\Tsuki -Launcher tsuki              start it with Tsuki's launcher
 # The folder is the one with tsuki.exe. Installing gamepad-ui doesn't switch to it. Settings
 # that a plugin no longer has are cleared. Timestamp Pacing gets picked over Tsuki's pacing, unless
-# you picked one before. While Tsuki's sandbox for core plugins is on, the scaler is left out unless
-# you name it, because it can't run there. The plugins come from the "out" folder next to this
-# script, as in a download, or else from the build folder. -Build is for another one.
+# you picked one before. Tsuki can't use the scaler and picture-effects together. So unless you name
+# one, you get picture-effects while Tsuki's sandbox for core plugins is on, where the scaler can't
+# run, and else the scaler. The plugins come from the "out" folder next to this script, as in a
+# download, or else from the build folder. -Build is for another one.
 param([Parameter(Mandatory, Position = 0)][string]$Tsuki, [Parameter(Position = 1, ValueFromRemainingArguments)][string[]]$Plugin, [switch]$Remove, [ValidateSet('gamepad', 'tsuki')][string]$Launcher, [string]$Build = $((Test-Path "$PSScriptRoot\out") ? $PSScriptRoot : "$PSScriptRoot\build"))
 $ErrorActionPreference = 'Stop'
 $built = "$Build\out"
@@ -22,12 +23,17 @@ function Test-Sandbox {
     if ($env:STREAMING_CORE_SANDBOX) { return $env:STREAMING_CORE_SANDBOX -ne 'off' }
     (Get-ItemProperty 'HKCU:\Software\Tsuki\Tsuki\launcher\v1' -ErrorAction SilentlyContinue).sandboxCorePlugins -ne 'false'
 }
-$noScaler = $false
+$left = @()
 if ($onlyLauncher) { $Plugin = 'gamepad-ui' } elseif (!$Plugin) {
     $Plugin = (Get-ChildItem $built -Directory).Name
-    # An older one that is already there still gets updated, or Tsuki couldn't load it
-    $noScaler = !$Remove -and $Plugin -contains 'scaler' -and (Test-Sandbox) -and !(Test-Path "$Tsuki\core-plugins\core.video-draw.xanderfrangos.scaler.dll")
-    if ($noScaler) { $Plugin = @($Plugin | Where-Object { $_ -ne 'scaler' }) }
+    if (!$Remove) {
+        # One that is already there still gets updated, or Tsuki couldn't load it. The other then stays out.
+        $there = @{ scaler = Test-Path "$Tsuki\core-plugins\core.video-draw.xanderfrangos.scaler.dll"; 'picture-effects' = Test-Path "$Tsuki\core-plugins\core.video-draw.xanderfrangos.picture.dll" }
+        $other = (Test-Sandbox) ? 'scaler' : 'picture-effects'
+        $fits = (Test-Sandbox) ? 'picture-effects' : 'scaler'
+        $left = @(if (!$there[$other]) { $other } elseif (!$there[$fits]) { $fits }) | Where-Object { $_ -in $Plugin }
+        $Plugin = @($Plugin | Where-Object { $_ -notin $left })
+    }
 }
 foreach ($name in $Plugin) { if (!(Test-Path "$built\$name")) { throw "$name is not built" } }
 if (Get-Process | Where-Object { "$($_.Path)".StartsWith("$Tsuki\", 'OrdinalIgnoreCase') }) { throw "Close Tsuki first. It is running from $Tsuki." }
@@ -103,6 +109,7 @@ if (!$Remove) {
     if ($Launcher -or $Plugin -contains 'gamepad-ui') {
         Write-Host $(if ((Get-Launcher) -eq 'gamepad') { 'Tsuki starts with the Gamepad UI. -Launcher tsuki switches back.' } else { "Tsuki starts with the Tsuki launcher. -Launcher gamepad switches to the Gamepad UI." })
     }
-    if ($noScaler) { Write-Host 'Left out scaler. It needs the graphics card, which plugins can''t use in Tsuki''s sandbox. To use it, turn off "Sandbox core plugins" in Tsuki under Settings, Diagnostics, and run this again.' }
-    elseif ($Plugin -contains 'scaler' -and (Test-Sandbox)) { Write-Host 'The scaler stays off while Tsuki''s sandbox is on. "Sandbox core plugins" is in Tsuki under Settings, Diagnostics.' }
+    if ($left -contains 'scaler') { Write-Host 'Left out scaler. It needs the graphics card, which plugins can''t use in Tsuki''s sandbox. picture-effects does a part of it there.' }
+    if ($left -contains 'picture-effects') { Write-Host "Left out picture-effects. It is for Tsuki's sandbox, and Tsuki can't use it together with the scaler." }
+    if ($Plugin -contains 'scaler' -and (Test-Sandbox)) { Write-Host "The scaler stays off while Tsuki's sandbox is on. To use picture-effects instead, remove the scaler and run this again." }
 }

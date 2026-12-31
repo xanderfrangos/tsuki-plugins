@@ -18,7 +18,7 @@ env:
   # The released aqtinstall 3.3.0 can't get Qt 6.11 for Windows
   AQT: git+https://github.com/miurahr/aqtinstall@4c759852b1108cc801d8e24979136b895b5155d4
   # The tests that don't depend on how fast the PC is or on a graphics card. Run all of them on a PC before a release.
-  TESTS: ^(timestamp-.*|scaler-recipe|audio-buffer|players|controllers|menu-card|overlay)$
+  TESTS: ^(timestamp-.*|scaler-recipe|picture-effects|audio-buffer|players|controllers|menu-card|overlay)$
   TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
 
 jobs:

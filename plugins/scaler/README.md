@@ -2,7 +2,7 @@
 
 FSR1, MAKO and LS1 upscaling, debanding and dithering.
 
-**It only works with Tsuki's sandbox off,** because plugins can't use the graphics card in it. With the sandbox on, it steps aside and Tsuki scales the picture. Turn both plugins off or remove them then, because Tsuki still hands them every frame. At 4K, that can cost about 5% of the frames. See the [main README](../../README.md#tsukis-sandbox).
+**It only works with Tsuki's sandbox off,** because plugins can't use the graphics card in it. With the sandbox on, it steps aside and Tsuki scales the picture. Turn both plugins off or remove them then, because Tsuki still hands them every frame. At 4K, that can cost about 5% of the frames. [Picture Effects for the Sandbox](../picture-effects/README.md) does a part of this there. See the [main README](../../README.md#tsukis-sandbox).
 
 It shows up as two plugins in Tsuki. **Keep both on, or turn both off.** *Upscalers and Picture Effects* draws the picture and has the settings. *Upscalers and Picture Effects (frame copy)* gives it each decoded frame.
 

@@ -6,7 +6,7 @@ set -euo pipefail
 build=$1; system=$2; tag=${3:-$(git rev-parse HEAD)}
 tsuki=external/Tsuki
 rm -rf dist; mkdir -p dist
-for plugin in timestamp-pacing scaler audio-buffer controllers graphs gamepad-ui; do
+for plugin in timestamp-pacing scaler picture-effects audio-buffer controllers graphs gamepad-ui; do
   files=$build/out/$plugin
   # The build leaves out what it can't make, which is fine for a user but not for a release
   if [ "$system" = windows ]; then library='*.dll'; else library='*.so'; fi

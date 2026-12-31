@@ -130,6 +130,7 @@ endif()
 
 add_subdirectory(plugins/timestamp-pacing)
 add_subdirectory(plugins/scaler)
+add_subdirectory(plugins/picture-effects)
 add_subdirectory(plugins/audio-buffer)
 add_subdirectory(plugins/controllers)
 add_subdirectory(plugins/graphs)

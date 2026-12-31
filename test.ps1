@@ -1,9 +1,9 @@
 #Requires -Version 7
 # Loads each built plugin in a copy of your Tsuki on Windows. ctest has the tests that don't need Tsuki.
 #   .\test.ps1 C:\Tsuki          loads and removes each plugin, with Tsuki's sandbox on and off
-#   .\test.ps1 C:\Tsuki -Play    also plays Tsuki's demo clip, with every plugin installed
+#   .\test.ps1 C:\Tsuki -Play    also plays Tsuki's demo clip, with the plugins that go together
 # The copy is build\tsuki. It keeps its settings in that folder, so your Tsuki isn't touched.
-# Afterwards it has every plugin installed, for the demo.ps1 scripts and for trying things.
+# Afterwards it has all the plugins that go together installed, for the demo.ps1 scripts and for trying things.
 param([Parameter(Mandatory, Position = 0)][string]$Tsuki, [switch]$Play, [string]$Build = "$PSScriptRoot\build")
 $ErrorActionPreference = 'Stop'
 $failed = @()
@@ -82,13 +82,14 @@ try {
 
     if ($Play) { foreach ($mode in 'on', 'off') {
         $env:STREAMING_CORE_SANDBOX = $mode
-        & "$PSScriptRoot\install.ps1" @to -Plugin $plugins 6>$null
+        & "$PSScriptRoot\install.ps1" @to -Remove 6>$null
+        & "$PSScriptRoot\install.ps1" @to 6>$null # with the scaler or picture-effects, whichever fits
         $log = "$Build\play-$mode.log"
         & .\tsuki.exe demo-video --presentation=borderless,1,1 --vrr=0,8ms,9950,120,500,1 --stats *> $log
         $ok = !$LASTEXITCODE -and ($plugins -notcontains 'timestamp-pacing' -or (Get-Content $log -Raw) -match 'loaded core\.vrr\.xanderfrangos\.timestamp')
         Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) demo clip, sandbox $mode, see $log"
         if (!$ok) { $failed += 'demo clip' }
     } }
-} finally { Pop-Location; & "$PSScriptRoot\install.ps1" @to -Plugin $plugins 6>$null; $env:STREAMING_CORE_SANDBOX = $sandbox }
+} finally { Pop-Location; $env:STREAMING_CORE_SANDBOX = $sandbox; & "$PSScriptRoot\install.ps1" @to -Remove 6>$null; & "$PSScriptRoot\install.ps1" @to 6>$null }
 if ($failed) { Write-Host "`nFAILED: $($failed -join ', ')"; exit 1 }
 Write-Host "`nEverything passed."
