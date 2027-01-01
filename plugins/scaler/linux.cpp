@@ -7,7 +7,6 @@
 #include <cstdio>
 #include <cstring>
 #include "gpu.h"
-#include "sandbox.h"
 
 namespace {
 LiveSettings live{"core.video-draw.xanderfrangos.scaler"};
@@ -165,9 +164,12 @@ Scaler *current; // the drawing half's, for the filter half
 void *openDraw(const StreamingOpenV1 *info) {
   const auto *o = reinterpret_cast<const StreamingDrawOpenV1 *>(info);
   if (info->size < sizeof(*o) || !o->device || (o->backend != STREAMING_DRAW_OPENGL && o->backend != STREAMING_DRAW_VULKAN)) return nullptr;
-  // Tsuki's sandbox draws on the processor, at a few frames a second at best. The other
-  // half has to stay, or the stream wouldn't start, but does nothing without this one.
-  if (sandboxed()) { std::fprintf(stderr, "[scaler] off, because Tsuki's sandbox has no GPU\n"); return nullptr; }
+  // In Tsuki's sandbox, this draws on the processor until the user picks a graphics card for
+  // it, which takes a few frames a second at best. Tsuki then leaves out the other half too.
+  if (o->base.flags & STREAMING_OPEN_ISOLATED && !(o->base.flags & STREAMING_DRAW_ACCELERATED)) {
+    std::fprintf(stderr, "[scaler] off, because it has no graphics card in Tsuki's sandbox. Pick one on Tsuki's plugin page\n");
+    return nullptr;
+  }
   try {
     auto s = std::make_unique<Scaler>();
     if (s->open(*o)) return current = s.release();

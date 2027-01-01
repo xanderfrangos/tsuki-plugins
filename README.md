@@ -44,23 +44,23 @@ Tsuki's guides explain how these work: [core plugins](https://github.com/Nonary/
 
 Your Tsuki folder is the one with `tsuki.exe` in it, or `tsuki` on Linux. The examples use `C:\Tsuki` and `~/Tsuki`.
 
-These plugins need a Tsuki from December 30, 2026 or newer. Older versions of these plugins don't load in it, so update all of them together with Tsuki.
+These plugins need Tsuki 1.0.8 or newer. Update all of them together with Tsuki.
 
 ### Tsuki's sandbox
 
-Tsuki runs each plugin in a sandbox, without access to your files, the network, the graphics card or other plugins. Most of these plugins work there, but not everything in them:
+Tsuki runs each plugin in a sandbox, without access to your files, the network or other plugins, and with a graphics card only if you give it one. Most of these plugins work there, but not everything in them:
 
 | Plugin | In the sandbox |
 | --- | --- |
-| Timestamp Pacing | Works. On Linux it can't read the screen's refresh rate or Steam's settings |
-| Upscalers and Picture Effects | **Off**, because it needs the graphics card. Use Picture Effects for the Sandbox instead |
+| Timestamp Pacing | Works |
+| Upscalers and Picture Effects | **Off until you give it a graphics card:** in Tsuki, under Settings → Plugins → Core → **GPU for custom shaders**. LS1 also needs `Lossless.dll` there, under **Optional shader files**. Without a graphics card, use Picture Effects for the Sandbox instead |
 | Audio Buffer | Works |
 | Controllers | Work. For touchpad, gyro and battery, share the controller on the Gamepad UI's Controllers page |
-| In-Stream Menu | Works, without the Guide button, mouse mode and VRR. While it is open, the game still gets sticks, triggers and other buttons |
+| In-Stream Menu | Works, without the Guide button, mouse mode and VRR. Tsuki's controls have those, with Start+Select+X |
 | Performance Graphs | Work |
 | Gamepad UI | Works. Settings of plugins open in Tsuki's window |
 
-**Tsuki asks you first** when a stream starts with the menu or the graphs, once for each PC and again after an update of the plugin. Without your OK, controllers can't open the menu, and the graphs have fewer numbers. Tsuki also asks before each change that the menu or the Gamepad UI makes. This only works in streams that are started from a launcher.
+**Tsuki asks you first** when a stream starts with the menu or the graphs, once for each PC and again after an update of the plugin. Without your OK, controllers can't open the menu, and the graphs have fewer numbers. Tsuki also asks before each change that the menu makes. This only works in streams that are started from a launcher.
 
 For all of it, turn off **Sandbox core plugins** in Tsuki under Settings → Diagnostics, and restart Tsuki. From the Gamepad UI, F10 opens Tsuki's launcher. Then **every** core plugin runs with full access to everything Tsuki can reach, so only do this if you trust all the ones you have.
 
@@ -83,7 +83,7 @@ pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki -Launcher tsuki        #
 pwsh -ExecutionPolicy Bypass -File install.ps1 C:\Tsuki -Remove                # remove every plugin you unpacked there
 ```
 
-The Gamepad UI only replaces Tsuki's launcher once you use `-Launcher gamepad`. Timestamp Pacing is picked over Tsuki's pacing, unless you picked one yourself before. While the sandbox is on, you get `picture-effects`, and else `scaler`, unless you name one. The script doesn't change the sandbox setting.
+The Gamepad UI only replaces Tsuki's launcher once you use `-Launcher gamepad`. Timestamp Pacing is picked over Tsuki's pacing, unless you picked one yourself before. Tsuki can't use `scaler` and `picture-effects` together, so the script keeps the one you have. At first you get `picture-effects` while the sandbox is on, and else `scaler`, unless you name one. To switch, remove one by name and install the other. The script doesn't change the sandbox or give a plugin the graphics card.
 
 ### Windows, by hand
 
@@ -96,9 +96,7 @@ C:\Tsuki\core-plugins\core.video-draw.xanderfrangos.scaler.dll
 
 **For the Gamepad UI,** first make a copy of Tsuki's `UI\core-plugins\launcher-ui.json` named `launcher-ui.json.tsuki`, in the same folder. Skip this if you already have that copy. Then copy what is in `out\gamepad-ui` and replace `launcher-ui.json`. Tsuki now starts with the Gamepad UI.
 
-**For Timestamp Pacing,** also pick it in Tsuki. Under Settings → Plugins → Core, Tsuki asks which plugin to use for pacing. Until then, Tsuki's pacing is used.
-
-**If Tsuki doesn't start after updating a plugin by hand,** the new version may have dropped a setting you had saved. Installing it with the script clears those.
+**For Timestamp Pacing,** also pick it in Tsuki. Under Settings → Plugins → Core, Tsuki asks which plugin to use for pacing. Until then, it uses none.
 
 ### Linux
 
@@ -127,7 +125,8 @@ cp -R out/gamepad-ui/. ~/Tsuki/
 2. If Tsuki starts with the Gamepad UI, delete `launcher-ui.json` and rename `launcher-ui.json.tsuki` to `launcher-ui.json`. They are in `UI\core-plugins` on Windows and `core-plugins` on Linux. This brings back Tsuki's launcher.
 3. Delete the files with `xanderfrangos` in the name from `core-plugins`, and on Windows also from `UI\core-plugins`.
 4. Delete the `XanderFrangos` folder, if there is one. It is in `UI\qml` on Windows and in the Tsuki folder on Linux.
-5. If you turned off **Sandbox core plugins** in Tsuki, turn it back on under Settings → Diagnostics.
+5. If you gave the scaler a graphics card, take it away under Settings → Plugins → Core.
+6. If you turned off **Sandbox core plugins** in Tsuki, turn it back on under Settings → Diagnostics.
 
 ## Build
 

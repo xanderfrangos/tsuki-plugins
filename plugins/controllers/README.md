@@ -28,10 +28,10 @@ It can disconnect, end the session, press the Guide button, use a controller as 
 
 - **In Tsuki's sandbox,** see also the [main README](../../README.md#tsukis-sandbox):
   - Tsuki opens the menu, and only for player one's Start+Y. So the shortcut presses that for you, and the game sees it if the menu may not open. Hold Start+Select+L1+R1 for 1.5 seconds to disconnect.
-  - While the menu is open, Tsuki only keeps the D-pad, A and B from the game. B closes it. The shortcut doesn't.
-  - The menu can't press the Guide button, turn mouse mode on or change VRR. Tsuki handles holding Start for mouse mode.
+  - The shortcut goes back in the menu, like B, instead of closing it.
+  - The menu can't press the Guide button, turn mouse mode on or change VRR. Tsuki's controls do, with Start+Select+X. Tsuki also handles holding Start for mouse mode.
+  - It can't tell whether the stream is enlarged or LS1 is there, so it always offers all the upscalers.
   - Touchpad, gyro and battery only work for controllers you share, and Tsuki only offers that for those with a serial number.
-  - It can't tell which launcher Tsuki starts with, so pick the style yourself.
 - **DualSense adaptive triggers, light bar, speaker and detailed haptics don't work** while it is on. Tsuki sends those straight to its built-in input.
 - Only player one gets rumble, touchpad and gyro, because Tsuki doesn't pass them on for the others.
 - If player one changes to another kind of controller, the game keeps seeing the first kind until the next stream.

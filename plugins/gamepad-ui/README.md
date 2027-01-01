@@ -24,7 +24,7 @@ Settings for PCs and plugins are the ones Tsuki's launcher uses. A change for al
 
 ## Known gaps
 
-- **In Tsuki's sandbox,** Tsuki asks before it saves settings, wakes a PC or shows the controllers. Settings are saved together when you leave their page. The Controllers page only knows what kind each controller is, without names, battery or a way to find one. Settings of plugins open in Tsuki's window, and F10 opens Tsuki's launcher. On Linux it has no clock, because the sandbox doesn't know the time zone. See the [main README](../../README.md#tsukis-sandbox).
+- **In Tsuki's sandbox,** Tsuki asks before it wakes or forgets a PC, and before it shares a controller's touchpad, gyro and battery. The Controllers page only knows what kind each controller is, without names, battery or a way to find one. Settings of plugins open in Tsuki's window, and F10 opens Tsuki's launcher. See the [main README](../../README.md#tsukis-sandbox).
 - English only.
 - Always starts in full screen.
 - Without its helper, it has a simpler backdrop, no Controllers page, no settings for single games and no interface size. The helper doesn't load if it was built with a newer Qt than Tsuki uses.

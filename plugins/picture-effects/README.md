@@ -2,7 +2,7 @@
 
 Sharper upscaling, debanding and dithering that also work in Tsuki's sandbox. It draws nothing. It tells Tsuki what to do while Tsuki scales the picture, so it needs no graphics card and adds no extra step.
 
-**Use either this or [Upscalers and Picture Effects](../scaler/README.md), not both.** With both, Tsuki uses neither until you pick one. That one has FSR1, MAKO and LS1, but only works with the sandbox off.
+**Use either this or [Upscalers and Picture Effects](../scaler/README.md), not both.** With both, Tsuki uses neither until you pick one. That one has FSR1, MAKO and LS1, but needs a graphics card, which you have to give it in the sandbox.
 
 ## Settings
 

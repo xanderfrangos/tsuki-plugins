@@ -72,7 +72,7 @@ QtObject {
         }
         manager.run("save-settings", [id, p.revision, JSON.stringify(overrides)]);
     }
-    readonly property var unsure: ["timeout", "invalid_response", "backend_unavailable", "reload_required", "stale_settings", "stale"]
+    readonly property var unsure: ["timeout", "invalid_response", "backend_unavailable", "reload_required", "review_required", "stale_settings", "stale"]
     function settle() {
         if (manager.busy || (!asking && !saving.length)) return;
         const what = asking, ok = manager.ok && (!what || manager.action === what.action), why = ok ? "" : manager.message || qsTr("Tsuki could not do this. Please try again.");

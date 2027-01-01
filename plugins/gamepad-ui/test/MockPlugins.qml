@@ -41,7 +41,8 @@ QtObject {
             sha256: "a".repeat(64), platforms: [], dependencies: [], conflicts: [], min_version: "", enabled: false, compatible: true, installable: true, updateAvailable: false, updateCompatible: true, updateReason: "", reason: "", packageStatus: "verified"}, more);
     }
     function fill() {
-        installed = [plugin("some.lift", "Shadow Lift", {enabled: true, updateAvailable: true, conflictingPreference: "grayscale"})];
+        installed = [plugin("some.lift", "Shadow Lift", {enabled: true, updateAvailable: true, conflictingPreference: "grayscale"}),
+            plugin("some.tint", "Evening Tint", {updateAvailable: true, review: {contract: "sandbox/video-filter/1", pin: "d".repeat(64)}})];
         available = [plugin("some.paper", "Evening Paper"), plugin("some.old", "Old Thing", {installable: false, compatible: false, reason: "Needs a newer Tsuki."})];
         repositories = [{address: "moonlight:collection", name: "Moonlight Collection", description: "", fingerprint: "b".repeat(64), official: true, pluginCount: 3}];
         providers = settingsPages.map(p => ({id: p.id, name: p.name, contract: p.contract, version: "0.2.0", packaged: true})).concat([{id: "core.video-decoder", name: "Video decoder", contract: "video-decode/1", version: "7", packaged: false}]);

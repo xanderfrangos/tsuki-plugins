@@ -356,6 +356,28 @@ static void sandbox() {
   press("\"up\",\"up\",\"up\",\"select\"");
   check(ask() == "{\"op\":\"reconnect\",\"patch\":{\"video\":{\"vsync\":false}}}", "V-Sync");
   answer("", false); now += 2100000;
+  { // the upscalers, one at a time, each with its sharpness
+    const std::string was = fields;
+    const auto scaler = [](const char *up) {
+      return R"({"handle":7,"contract":"video-draw/1","key":"upscaler","revision":"dd","value":")" + std::string(up) + R"(","kind":"choice","choices":["Off","FSR1","MAKO","LS1"]},)"
+             R"({"handle":8,"contract":"video-draw/1","key":"fsr1_sharpness","revision":"dd","value":20,"kind":"integer","min":0,"max":100,"choices":[]},)"
+             R"({"handle":9,"contract":"video-draw/1","key":"mako_sharpness","revision":"dd","value":80,"kind":"integer","min":0,"max":100,"choices":[]},)"
+             R"({"handle":10,"contract":"video-draw/1","key":"ls1_sharpness","revision":"dd","value":25,"kind":"integer","min":0,"max":100,"choices":[]})";
+    };
+    fields = scaler("FSR1"); press("");
+    is(L">V-Sync=On, Bitrate=Automatic, FSR1 upscaling=On, FSR1 sharpening=20, LS1 upscaling=Off, MAKO Scaler upscaling=Off", "the upscalers, with the sharpness of the one in use");
+    press("\"down\",\"down\",\"down\",\"select\"");
+    check(rows().find(L"10, >20=Default, 30") != std::wstring::npos, "its sharpness is a list of numbers");
+    press("\"down\",\"select\"");
+    check(ask() == "{\"op\":\"set\",\"handle\":8,\"revision\":\"dd\",\"value\":30}", "sent as a number");
+    answer("", false); now += 2100000;
+    press("\"down\",\"select\"");
+    check(ask() == "{\"op\":\"set\",\"handle\":7,\"revision\":\"dd\",\"value\":\"LS1\"}", "another upscaler takes its place");
+    answer("", false); now += 2100000;
+    fields = scaler("LS1"); press("");
+    is(L"V-Sync=On, Bitrate=Automatic, FSR1 upscaling=Off, LS1 upscaling=On, >LS1 sharpening=25, MAKO Scaler upscaling=Off", "and brings its own sharpness");
+    fields = was; press(""); press("\"up\",\"up\",\"up\"");
+  }
   profile = R"("profile":{"kbps":42000,"vsync":false,"vrr":false})";
   press("\"down\",\"select\"");
   check(rows().find(L"40 Mbps, >42 Mbps, 50 Mbps") != std::wstring::npos, "the bitrate in use is one of the list");
@@ -386,6 +408,7 @@ static void sandbox() {
   k = {}; k.on = true; k.how = Shortcut::HoldSelect; give(0, 5);
   check(give(BACK, 5).buttons == 0 && give(BACK, 760).buttons == (START | Y) && give(BACK, 100).buttons == 0 && give(0, 5).buttons == 0, "another shortcut");
   check(give(BACK, 5).buttons == 0 && give(0, 100).buttons == BACK, "whose tap is still the game's");
+  k = {}; k.on = true; t = 0; give(0, 0); check(give(CHORD, 0).buttons == (START | Y), "also in the first moment");
   k = {}; give(0, 5); check(give(CHORD, 5).buttons == CHORD, "and nothing without the sandbox");
 }
 

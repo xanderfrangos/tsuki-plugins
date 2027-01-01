@@ -14,7 +14,7 @@ Window {
     readonly property bool sessionOwnsInput: task === "stream" || playing
     property var helper: nativeHalf.item // the native half, or null without it
     // Tsuki's sandbox runs this in a process without files, network or controllers, and does
-    // the rest itself, after asking the user. There, no folder is known.
+    // the rest itself. It asks the user about some of it. There, no folder is known.
     property bool isolated: !backend.diagnosticsDir()
     property bool startFullScreen: true
     property int size: 100 // of everything on screen, in percent of what fits a 1080p screen
@@ -100,8 +100,9 @@ Window {
     readonly property alias scopes: levels
     Scopes {
         id: levels
-        engine: options; helper: app.helper; canKeepGames: app.isolated ? app.canAsk : !!app.helper; asks: app.canAsk
+        engine: options; helper: app.helper; canKeepGames: app.isolated ? app.canAsk : !!app.helper; tsuki: app.canAsk ? backend.actions : null
         onFailed: why => app.note = why
+        onSettledChanged: if (settled && goodbye.running) app.close()
         endpoints: () => { const all = Object.keys(backend.savedPcs()); for (let i = 0; i < pcs.count; ++i) if (!all.includes(pcs.get(i).endpoint)) all.push(pcs.get(i).endpoint); return all; }
     }
     SettingsRows {
@@ -206,7 +207,7 @@ Window {
     property bool wantSleep: false // once Tsuki knows this PC again
     function details(ep, label) {
         const info = backend.lastInfo(ep), names = {name: qsTr("Name"), local: qsTr("Local address"), remote: qsTr("Remote address"), ipv6: "IPv6", mac: "MAC", httpsPort: qsTr("HTTPS port"), id: "ID"};
-        sheet.show({title: label, text: [qsTr("Address in use: %1").arg(ep)].concat(Object.keys(names).filter(key => info[key]).map(key => names[key] + ": " + info[key])).join("\n"), rows: [{label: qsTr("Close")}]});
+        sheet.show({title: label, text: [qsTr("Address in use: %1").arg(ep)].concat(Object.keys(names).filter(key => info[key] && info[key] !== true).map(key => names[key] + ": " + info[key])).join("\n"), rows: [{label: qsTr("Close")}]});
     }
     readonly property bool canCalibrate: !!backend.calibration
     function calibrate(scope) {
@@ -338,8 +339,16 @@ Window {
     }
     function exportRecording() { note = backend.exportLatest() ? qsTr("Exporting...") : qsTr("There is nothing to export, or a stream is running."); }
     function askExit() {
-        sheet.show({title: qsTr("Exit Tsuki?"), rows: [{label: qsTr("Exit"), run: () => { if (levels.waits) { go("pcs"); note = qsTr("Tsuki asks about the changed settings first."); return; } leaving = true; close(); }}, {label: qsTr("Cancel")}]});
+        sheet.show({title: qsTr("Exit Tsuki?"), rows: [{label: qsTr("Exit"), run: exit}, {label: qsTr("Cancel")}]});
     }
+    function exit() {
+        leaving = true;
+        levels.store();
+        if (levels.settled) { close(); return; }
+        note = qsTr("Saving...");
+        goodbye.start();
+    }
+    Timer { id: goodbye; interval: 3000; onTriggered: app.close() } // without an answer
     function quit() {
         starting.show(catalog.find(entry => entry.appid === runningId) || {name: runningName, boxart: ""}, qsTr("Quitting the game..."));
         if (run("ui-quit-session-v1", [runningId])) return true;
@@ -679,7 +688,6 @@ Window {
                     leftPadding: 16
                     font.pixelSize: 28; color: Theme.secondary
                     function tell() { text = new Date().toLocaleTimeString(Qt.locale(), Locale.ShortFormat); }
-                    visible: !app.isolated || new Date().getTimezoneOffset() !== 0 // Tsuki's sandbox on Linux doesn't know the time zone
                     Timer { interval: 5000; repeat: true; triggeredOnStart: true; running: app.visible; onTriggered: clock.tell() }
                 }
             }

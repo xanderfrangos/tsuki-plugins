@@ -1,7 +1,7 @@
 #pragma once
 // The fork draws over the stream in two styles: Desktop, after its normal
 // window, and TV, after its Gamepad UI. Ours follow the launcher that Tsuki is
-// set to start with, or a setting. In the sandbox nothing tells which launcher that is.
+// set to start with, or a setting. In the sandbox, Tsuki tells it in the same two ways.
 #ifdef _WIN32
 #include <windows.h>
 #else

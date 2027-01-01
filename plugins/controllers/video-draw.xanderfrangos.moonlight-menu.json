@@ -7,6 +7,6 @@
   "settings": [
     {"key": "enabled", "kind": "boolean", "label": "In-stream menu", "default": true, "help": "While it is off, Start+Select+L1+R1 disconnects, as in Tsuki."},
     {"key": "shortcut", "kind": "choice", "label": "Controller shortcut", "choices": ["Start+Select+L1+R1", "Start+Select", "Hold Select", "Hold Start"], "default": "Start+Select+L1+R1", "help": "Start+Select+L1+R1 always opens it too, and so does Ctrl+Alt+Shift+O on a keyboard. With Hold Start, gamepad mouse mode is turned on from the menu."},
-    {"key": "style", "kind": "choice", "label": "Style", "choices": ["Automatic", "Desktop", "TV"], "default": "Automatic", "help": "Automatic follows the launcher Tsuki starts with. In Tsuki's sandbox it can't tell, and uses Desktop. Applies to the next stream."}
+    {"key": "style", "kind": "choice", "label": "Style", "choices": ["Automatic", "Desktop", "TV"], "default": "Automatic", "help": "Automatic follows the launcher Tsuki starts with. Applies to the next stream."}
   ]
 }

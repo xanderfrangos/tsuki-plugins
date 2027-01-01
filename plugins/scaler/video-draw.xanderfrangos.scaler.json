@@ -6,7 +6,7 @@
   "claims": ["picture.effect"],
   "settings": [
     {"key": "enabled", "kind": "boolean", "label": "Use upscalers and picture effects", "default": true,
-     "help": "Also needs Upscalers and Picture Effects (frame copy) to be on. FSR Frame Smoothing must be off."},
+     "help": "Also needs Upscalers and Picture Effects (frame copy) to be on. FSR Frame Smoothing must be off. In Tsuki's sandbox, this needs a graphics card under GPU for custom shaders."},
     {"key": "upscaler", "kind": "choice", "label": "Upscaler", "choices": ["Off", "FSR1", "MAKO", "LS1"], "default": "FSR1",
      "help": "Used when the window is larger than the stream. LS1 needs Lossless Scaling from Steam and only works with SDR streams."},
     {"key": "fsr1_sharpness", "kind": "integer", "label": "FSR1 sharpness", "min": 0, "max": 100, "default": 20},

@@ -2,7 +2,7 @@
 
 FSR1, MAKO and LS1 upscaling, debanding and dithering.
 
-**It only works with Tsuki's sandbox off,** because plugins can't use the graphics card in it. With the sandbox on, it steps aside and Tsuki scales the picture. Turn both plugins off or remove them then, because Tsuki still hands them every frame. At 4K, that can cost about 5% of the frames. [Picture Effects for the Sandbox](../picture-effects/README.md) does a part of this there. See the [main README](../../README.md#tsukis-sandbox).
+**In Tsuki's sandbox, give it a graphics card first:** under Settings → Plugins → Core, pick **Hardware adapter** for it under **GPU for custom shaders**, or your card on Linux. Until then it steps aside, and Tsuki scales the picture. Tsuki gives it the card in streams, but not in its test clip. [Picture Effects for the Sandbox](../picture-effects/README.md) does a part of this without a graphics card. See the [main README](../../README.md#tsukis-sandbox).
 
 It shows up as two plugins in Tsuki. **Keep both on, or turn both off.** *Upscalers and Picture Effects* draws the picture and has the settings. *Upscalers and Picture Effects (frame copy)* gives it each decoded frame.
 
@@ -16,7 +16,7 @@ It shows up as two plugins in Tsuki. **Keep both on, or turn both off.** *Upscal
 | Dithering | Off | Fast or Balanced, to the color depth of your screen |
 | Change the dithering pattern every frame | Off | Can shimmer on some LCD screens |
 
-**LS1** needs Lossless Scaling from Steam, and only works with SDR streams. Its shaders are read from there when a stream starts, and never copied. On Linux it also needs Proton, which brings `vkd3d-shader`. If they aren't in Steam's folders, set `MOONLIGHT_LOSSLESS_SCALING_DLL` and `MOONLIGHT_VKD3D_SHADER_PATH`.
+**LS1** needs Lossless Scaling from Steam, and only works with SDR streams. Its shaders are read from there when a stream starts, and never copied. On Linux it also needs Proton, which brings `vkd3d-shader`. If they aren't in Steam's folders, set `MOONLIGHT_LOSSLESS_SCALING_DLL` and `MOONLIGHT_VKD3D_SHADER_PATH`. In the sandbox, pick `Lossless.dll` under **Optional shader files** on the same page instead, and on Linux also `vkd3d-shader` if your system doesn't have it. Pick them again after each update of this plugin.
 
 On a Steam Deck, FSR1 takes 1.4 ms of GPU time per frame from 540p to 800p, and 9.5 ms from 1440p to 4K. LS1 takes 2.2 and 14.1 ms.
 

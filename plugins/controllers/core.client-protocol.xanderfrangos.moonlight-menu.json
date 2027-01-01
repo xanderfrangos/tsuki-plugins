@@ -3,6 +3,10 @@
   "viewer_fields": [
     {"contract": "video-pacing/1", "key": "pacing"},
     {"contract": "video-draw/1", "key": "sharp"},
+    {"contract": "video-draw/1", "key": "upscaler"},
+    {"contract": "video-draw/1", "key": "fsr1_sharpness"},
+    {"contract": "video-draw/1", "key": "mako_sharpness"},
+    {"contract": "video-draw/1", "key": "ls1_sharpness"},
     {"contract": "video-draw/1", "key": "debanding"},
     {"contract": "video-draw/1", "key": "dithering"}
   ]}}}

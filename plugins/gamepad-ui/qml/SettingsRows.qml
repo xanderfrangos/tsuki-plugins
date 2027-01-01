@@ -165,8 +165,8 @@ QtObject {
     function build() {
         const rows = [], f = now;
         const section = (label, list) => { if (list.length) { rows.push({key: "head " + label, kind: "head", label: label}); for (const row of list) rows.push(row); } };
-        if (app?.isolated) section(qsTr("Tsuki's sandbox"), [{key: "sandbox", kind: "text", label: qsTr("Tsuki asks before it saves"), text: "",
-            help: all ? qsTr("It asks once, when you leave this page. To change a plugin's settings, pick one, and Tsuki opens them. F10 opens Tsuki's launcher for everything else.") : qsTr("It asks once, when you leave this page.")}]);
+        if (all && app?.isolated) section(qsTr("Tsuki's sandbox"), [{key: "sandbox", kind: "text", label: qsTr("Some settings open in Tsuki"), text: "",
+            help: qsTr("To change a plugin's settings, pick one, and Tsuki opens them. F10 opens Tsuki's launcher for everything else.")}]);
         section(qsTr("Video"), video());
         section(qsTr("Display and timing"), display());
         if (all) {

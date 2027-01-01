@@ -69,7 +69,14 @@ public:
     std::vector<Item> all;
     if (remote) {
       if (known) { all.push_back(Item::Vsync); all.push_back(Item::Bitrate); }
-      for (const Item i : {Item::Timestamp, Item::Sharp, Item::Dithering, Item::Deband}) if (field(i)) all.push_back(i);
+      const auto offer = [&](Item i) { if (field(i)) all.push_back(i); };
+      offer(Item::Timestamp); offer(Item::Sharp);
+      // Tsuki doesn't tell whether the picture is enlarged, or LS1 is there
+      const std::string up = value(Item::Fsr1);
+      offer(Item::Fsr1); if (up == "FSR1") offer(Item::Fsr1Sharpness);
+      offer(Item::Ls1); if (up == "LS1") offer(Item::Ls1Sharpness);
+      offer(Item::Mako); if (up == "MAKO") offer(Item::MakoSharpness);
+      offer(Item::Dithering); offer(Item::Deband);
       return all;
     }
     if (!stream.answer.empty()) { all.push_back(Item::VsyncPage); all.push_back(Item::Bitrate); }
@@ -116,7 +123,7 @@ public:
   }
   std::vector<Choice> choices(Item i) const {
     std::vector<Choice> all;
-    if (const Field *f = field(i)) { for (const std::string &c : f->choices) all.push_back({c, wide(c), L""}); return all; }
+    if (const Field *f = field(i); f && !f->choices.empty()) { for (const std::string &c : f->choices) all.push_back({c, wide(c), L""}); return all; }
     const auto steps = [&](int step, int usual) { for (int v = 0; v <= 100; v += step) all.push_back({std::to_string(v), std::to_wstring(v), v == usual ? L"Default" : L""}); };
     switch (i) {
       case Item::Dithering: return {{"Off", L"Off", L""}, {"Fast", L"Fast", L""}, {"Balanced", L"Balanced", L""}};

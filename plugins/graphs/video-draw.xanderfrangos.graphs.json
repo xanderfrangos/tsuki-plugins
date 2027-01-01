@@ -6,7 +6,7 @@
   "settings": [
     {"key": "enabled", "kind": "boolean", "label": "Performance graphs", "default": true, "help": "They show and hide together with Tsuki's stats: Ctrl+Alt+Shift+S, Select+L1+R1+X, or the in-stream menu."},
     {"key": "shows", "kind": "choice", "label": "Show with the stats", "choices": ["Text and graphs", "Graphs only"], "default": "Text and graphs"},
-    {"key": "style", "kind": "choice", "label": "Style", "choices": ["Automatic", "Desktop", "TV"], "default": "Automatic", "help": "Automatic follows the launcher Tsuki starts with. In Tsuki's sandbox it can't tell, and uses Desktop. Applies to the next stream."},
+    {"key": "style", "kind": "choice", "label": "Style", "choices": ["Automatic", "Desktop", "TV"], "default": "Automatic", "help": "Automatic follows the launcher Tsuki starts with. Applies to the next stream."},
     {"key": "position", "kind": "choice", "label": "Position", "choices": ["Right", "Left"], "default": "Right"},
     {"key": "size", "kind": "choice", "label": "Size", "choices": ["Automatic", "75%", "100%", "125%", "150%", "200%"], "default": "100%", "help": "Automatic sizes the graphs for the stream window, the way 100% looks at 1080p."},
     {"key": "height", "kind": "choice", "label": "Graph height", "choices": ["Compact", "Normal", "Tall"], "default": "Normal"},

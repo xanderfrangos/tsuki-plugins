@@ -16,6 +16,7 @@ public:
   void look(StreamingPadV1 &pad, uint32_t device, uint64_t ms) {
     if (!on) return;
     const uint32_t now = pad.buttons;
+    ++ms; // 0 means that nothing was pressed
     if (device != who) { who = device; hand = {}; hand.before = now; since = 0; return; } // nothing held at the start counts
     hand.hidden &= now;
     if (!since && hand.opens(now, how, ms)) { since = ms; hand.hidden |= now; hand.held = hand.tap = 0; }

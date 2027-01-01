@@ -39,7 +39,7 @@ FocusScope {
     Label {
         id: about
         x: 24; width: parent.width - 48; y: 8
-        text: qsTr("Controllers are passed to the PC in this order.") + " " + (page.asks ? qsTr("Share one to use its touchpad, motion and battery. Tsuki asks before it saves this, when you leave the page.") : qsTr("Press a button on a controller to find its row."))
+        text: qsTr("Controllers are passed to the PC in this order.") + " " + (page.asks ? qsTr("Share one to use its touchpad, motion and battery. Tsuki asks about that when you leave the page.") : qsTr("Press a button on a controller to find its row."))
         font.pixelSize: 21; color: Theme.secondary; wrapMode: Text.Wrap
     }
     Label {

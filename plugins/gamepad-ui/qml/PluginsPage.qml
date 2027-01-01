@@ -1,4 +1,5 @@
 import QtQuick
+import Streaming.Ui 1.0 as Ui
 
 // Tsuki's plugins: installing, turning on and off, updating, removing, and where
 // they come from. It asks for the same confirmations as Tsuki's plugin page.
@@ -38,17 +39,24 @@ FocusScope {
         const why = trouble(p), can = p.compatible !== false && p.packageStatus !== "damaged" && !(why && p.conflictingPreference), rows = [];
         if (p.enabled || can) rows.push({label: p.enabled ? qsTr("Turn off") : qsTr("Turn on"), run: () => toggle(p)});
         if (store.page(p.id)) rows.push({label: qsTr("Settings"), run: () => settingsWanted(p.id)});
-        if (p.updateAvailable && p.updateCompatible !== false) rows.push({label: qsTr("Update to %1").arg(p.latestVersion), run: () => run("update", [p.id], qsTr("%1 is up to date.").arg(p.name))});
+        if (p.updateAvailable && p.updateCompatible !== false) rows.push({label: qsTr("Update to %1").arg(p.latestVersion), run: () => update(p)});
         rows.push({label: qsTr("Technical details"), run: () => technical(p, () => showInstalled(p))});
         rows.push({label: qsTr("Uninstall..."), run: () => sheet.show({title: qsTr("Uninstall %1?").arg(p.name), text: qsTr("Its saved settings are removed too. You can install it again from its collection."), row: 1,
             rows: [{label: qsTr("Uninstall"), run: () => run("uninstall", [p.id], qsTr("%1 was uninstalled.").arg(p.name))}, {label: qsTr("Cancel")}]})});
         sheet.show({title: p.name, text: [p.details || p.description, facts(p), why, p.updateAvailable && p.updateCompatible === false ? p.updateReason : ""].filter(part => part).join("\n\n"), rows: rows});
     }
+    // If the new version may do something else, Tsuki only installs it once the user has seen that
+    function update(p) {
+        const go = args => run("update", args, qsTr("%1 is up to date.").arg(p.name));
+        if (!p.review) return go([p.id]);
+        sheet.show({title: qsTr("Update %1?").arg(p.name), row: 1, rows: [{label: qsTr("Update"), run: () => go([p.id, p.review.pin])}, {label: qsTr("Cancel")}],
+            text: [qsTr("Version %1 may do something else than the one you have.").arg(p.latestVersion), Ui.PluginPermissions.access(p.review.contract), qsTr("Until now: %1").arg(Ui.PluginPermissions.access(p.contract))].join("\n\n")});
+    }
     function toggle(p) { run(p.enabled ? "disable" : "enable", [p.id], p.enabled ? qsTr("Off from the next stream on.") : qsTr("On from the next stream on.")); }
     function showAvailable(p) {
-        const rows = p.installable ? [{label: qsTr("Install"), run: () => run("install", [p.repo, p.id], qsTr("Installed %1. Turn it on under Installed.").arg(p.name))}] : [];
+        const rows = p.installable ? [{label: qsTr("Install"), run: () => run("install", Ui.PluginPermissions.installArgs(p), qsTr("Installed %1. Turn it on under Installed.").arg(p.name))}] : [];
         rows.push({label: qsTr("Technical details"), run: () => technical(p, () => showAvailable(p))}, {label: qsTr("Close")});
-        sheet.show({title: p.name, text: [p.details || p.description, facts(p), trouble(p) || (p.installable ? "" : qsTr("This plugin can't be installed on this PC."))].filter(part => part).join("\n\n"), rows: rows});
+        sheet.show({title: p.name, text: [p.details || p.description, p.review ? Ui.PluginPermissions.access(p.review.contract) : "", facts(p), trouble(p) || (p.installable ? "" : qsTr("This plugin can't be installed on this PC."))].filter(part => part).join("\n\n"), rows: rows});
     }
     function showProvider(p) {
         if (store.page(p.id)) return settingsWanted(p.id);

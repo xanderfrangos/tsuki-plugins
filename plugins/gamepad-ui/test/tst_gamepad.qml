@@ -582,6 +582,13 @@ TestCase {
         verify(!asked("uninstall some.lift"), "Cancel comes first");
         pad("south"); choose("Uninstall..."); choose("Uninstall"); settled();
         verify(asked("uninstall some.lift") && !titles().includes("Shadow Lift"));
+        // One whose update may do something else
+        plugin(page, "Evening Tint"); pad("south"); choose("Update to 1.1");
+        verify(item("sheet").text.includes("video frames") && item("sheet").text.includes("brightness"), "says what it may do, and could do before");
+        pad("south"); settled();
+        verify(!backend.calls.some(call => call.startsWith("plugins update some.tint")), "Cancel comes first");
+        pad("south"); choose("Update to 1.1"); choose("Update"); settled();
+        verify(asked("update some.tint " + "d".repeat(64)));
         // One of ours
         plugin(page, "In-Stream Menu (xanderfrangos)");
         pad("south");
@@ -670,7 +677,7 @@ TestCase {
         online();
         backend.infos = {"192.0.2.10": {name: "STUDIO", mac: "02:00:00:00:00:01", sleep: true}};
         pad("west"); choose("Details");
-        verify(item("sheet").text.includes("STUDIO") && item("sheet").text.includes("192.0.2.10"));
+        verify(item("sheet").text.includes("STUDIO") && item("sheet").text.includes("192.0.2.10") && item("sheet").text.includes("MAC: 02:00"));
         pad("south", "west"); choose("Rename...");
         keyClick("!"); keyClick(Qt.Key_Return);
         verify(backend.calls.includes("remember 192.0.2.10"));
@@ -896,7 +903,7 @@ TestCase {
         pad("west");
         verify(sheetRows().includes("Play") && !sheetRows().includes("Stream settings for this game"));
     }
-    // The newer sandbox, where Tsuki does more after asking the user
+    // The newer sandbox, where Tsuki does more, and asks the user about some of it
     function asked() {
         backend.actions = backend.asker;
         win.isolated = true;
@@ -904,7 +911,7 @@ TestCase {
         return backend.asker;
     }
     function saves() { return backend.calls.filter(call => call.startsWith("save ")); }
-    function test_sandbox_saves_once() {
+    function test_sandbox_saves() {
         backend.profiles = {[studio]: {codec: "hevc", vsync: true}, "192.0.2.11": {vsync: false, fps: 30, fpsPreset: "fixed"}};
         asked();
         online();
@@ -914,20 +921,46 @@ TestCase {
         row("stats"); pad("right");
         row("absolute"); pad("right");
         const page = item("settingsPage"), size = page.model.now.size.split("x").map(Number);
-        verify(page.model.now.stats && !saves().length, "nothing is asked while changing things");
+        verify(page.model.now.stats && !saves().length, "changes made together are saved together");
         compare(page.model.others.find(pc => pc.name === "Studio PC").flat.stats, true, "PCs that had the same go along");
-        pad("east");
-        compare(saves().length, 1);
+        tryVerify(() => saves().length === 1, 1000, "without leaving the page");
+        row("codec"); pad("right"); wait(400);
+        compare(saves().length, 1, "more waits for the answer"); verify(!win.scopes.settled);
+        pad("left");
         compare(JSON.stringify(JSON.parse(saves()[0].slice(9))), JSON.stringify({width: size[0], height: size[1], stats: true, input: {absolute: true}}), "only what changed");
         backend.streamProfileChanged("", true);
         compare(saves().map(call => call.split(" ")[1]).join(), ["all", studio, "192.0.2.11"].sort((a, b) => a === "all" ? -1 : b === "all" ? 1 : saves().findIndex(c => c.includes(a)) - saves().findIndex(c => c.includes(b))).join());
         compare(backend.profiles[studio].codec, "hevc"); verify(backend.profiles[studio].stats && !backend.profiles["192.0.2.11"].vsync);
+        for (const ep of [studio, "192.0.2.11"]) backend.streamProfileChanged(ep, true);
+        wait(400); for (const ep of ["", studio, "192.0.2.11"]) backend.streamProfileChanged(ep, true);
+        verify(win.scopes.settled); pad("east");
         win.openSettings(); row("stats"); pad("left"); pad("east");
-        backend.profiles = {}; // the user said no
+        backend.profiles = {}; // Tsuki refused
         const before = saves().length;
         backend.streamProfileChanged("", false);
         compare(saves().length, before, "no answer changes nothing else");
         win.openSettings(); verify(!item("settingsPage").model.now.stats);
+        // Closing Tsuki right after a change
+        let closed = 0; win.closing.connect(event => { ++closed; event.accepted = false; });
+        row("stats"); pad("right"); win.askExit(); choose("Exit");
+        compare(saves().length, before + 1); compare(closed, 0, "waits for the answer");
+        backend.streamProfileChanged("", true);
+        for (const ep of Object.keys(win.scopes.sent)) backend.streamProfileChanged(ep, true);
+        compare(closed, 1);
+    }
+    function test_sandbox_without_answers() {
+        const tsuki = asked();
+        tryVerify(() => backend.plugins.loaded);
+        win.openSettings();
+        row("stats"); pad("right");
+        tryVerify(() => saves().length === 1, 1000);
+        win.scopes.asked -= 5000;
+        row("absolute"); pad("right");
+        tryVerify(() => saves().length === 2, 1000, "one lost answer doesn't keep the rest from being saved");
+        tsuki.busy = true; row("vsync"); pad("left"); wait(700);
+        compare(saves().length, 2, "Tsuki does one thing at a time"); win.scopes.asked -= 5000;
+        tsuki.busy = false;
+        tryVerify(() => saves().length === 3, 1000);
     }
     function test_sandbox_games() {
         const tsuki = asked();
@@ -983,8 +1016,10 @@ TestCase {
     function test_sandbox_pc_actions() {
         const tsuki = asked();
         backend.profiles = {"": {codec: "pyrowave"}};
-        backend.infos = {"192.0.2.12": {canWake: true}};
+        backend.infos = {"192.0.2.12": {canWake: true, mac: true}};
         online();
+        win.pcMenu("192.0.2.12"); choose("Details");
+        verify(!item("sheet").text.includes("MAC"), "the sandbox only says that there is one"); item("sheet").close();
         win.pcMenu("192.0.2.12"); choose("Wake the PC");
         verify(backend.calls.includes("wake 192.0.2.12"));
         win.pcMenu(studio); verify(sheetRows().includes("Test the network")); choose("Remove from the list"); choose("Remove");

@@ -8,9 +8,10 @@
 # The folder is the one with tsuki.exe. Installing gamepad-ui doesn't switch to it. Settings
 # that a plugin no longer has are cleared. Timestamp Pacing gets picked over Tsuki's pacing, unless
 # you picked one before. Tsuki can't use the scaler and picture-effects together. So unless you name
-# one, you get picture-effects while Tsuki's sandbox for core plugins is on, where the scaler can't
-# run, and else the scaler. The plugins come from the "out" folder next to this script, as in a
-# download, or else from the build folder. -Build is for another one.
+# one, you keep the one you have. At first that is the scaler, or picture-effects while Tsuki's sandbox
+# for core plugins is on, where the scaler needs a graphics card that only you can give it. The plugins
+# come from the "out" folder next to this script, as in a download, or else from the build folder.
+# -Build is for another one.
 param([Parameter(Mandatory, Position = 0)][string]$Tsuki, [Parameter(Position = 1, ValueFromRemainingArguments)][string[]]$Plugin, [switch]$Remove, [ValidateSet('gamepad', 'tsuki')][string]$Launcher, [string]$Build = $((Test-Path "$PSScriptRoot\out") ? $PSScriptRoot : "$PSScriptRoot\build"))
 $ErrorActionPreference = 'Stop'
 $built = "$Build\out"
@@ -18,10 +19,11 @@ if (!(Test-Path "$Tsuki\tsuki.exe")) { throw "There is no Tsuki in $Tsuki" }
 $Tsuki = (Resolve-Path $Tsuki).Path
 if (!(Test-Path $built)) { throw "There are no built plugins in $built" }
 $onlyLauncher = $Launcher -and !$Plugin -and !$Remove
-# Tsuki's setting. Without a saved one, the sandbox is on.
-function Test-Sandbox {
-    if ($env:STREAMING_CORE_SANDBOX) { return $env:STREAMING_CORE_SANDBOX -ne 'off' }
-    (Get-ItemProperty 'HKCU:\Software\Tsuki\Tsuki\launcher\v1' -ErrorAction SilentlyContinue).sandboxCorePlugins -ne 'false'
+# Whether the scaler can run with Tsuki's settings. Without a saved one, the sandbox is on.
+function Test-Scaler {
+    $saved = Get-ItemProperty 'HKCU:\Software\Tsuki\Tsuki\launcher\v1' -ErrorAction SilentlyContinue
+    $sandbox = $env:STREAMING_CORE_SANDBOX ? $env:STREAMING_CORE_SANDBOX -ne 'off' : $saved.sandboxCorePlugins -ne 'false'
+    !$sandbox -or "$($saved.drawGpu)" -match '(^|,)core\.video-draw\.xanderfrangos\.scaler[@=]' # its graphics card
 }
 $left = @()
 if ($onlyLauncher) { $Plugin = 'gamepad-ui' } elseif (!$Plugin) {
@@ -29,8 +31,7 @@ if ($onlyLauncher) { $Plugin = 'gamepad-ui' } elseif (!$Plugin) {
     if (!$Remove) {
         # One that is already there still gets updated, or Tsuki couldn't load it. The other then stays out.
         $there = @{ scaler = Test-Path "$Tsuki\core-plugins\core.video-draw.xanderfrangos.scaler.dll"; 'picture-effects' = Test-Path "$Tsuki\core-plugins\core.video-draw.xanderfrangos.picture.dll" }
-        $other = (Test-Sandbox) ? 'scaler' : 'picture-effects'
-        $fits = (Test-Sandbox) ? 'picture-effects' : 'scaler'
+        $fits, $other = (Test-Scaler) ? ('scaler', 'picture-effects') : ('picture-effects', 'scaler')
         $left = @(if (!$there[$other]) { $other } elseif (!$there[$fits]) { $fits }) | Where-Object { $_ -in $Plugin }
         $Plugin = @($Plugin | Where-Object { $_ -notin $left })
     }
@@ -48,7 +49,7 @@ function Get-Page([string]$id) { (Get-State).settings.pages | Where-Object id -e
 # Quotes have to survive PowerShell versions that don't escape them for programs
 function Save-Page($page, [hashtable]$values) { & "$Tsuki\tsuki.exe" plugins manage save-settings $page.id $page.revision (ConvertTo-Json $values -Compress) 2>$null | Select-Object -Last 1 | ConvertFrom-Json }
 
-# Tsuki doesn't start while a setting is saved that its plugin no longer has. The others stay.
+# Older versions of Tsuki don't start while a setting is saved that its plugin no longer has. The others stay.
 function Clear-RemovedSettings {
     $saved = Get-Saved
     if (!$saved) { return }
@@ -65,8 +66,8 @@ function Clear-RemovedSettings {
     }
 }
 
-# Tsuki runs one pacing plugin, and its core.vrr until another is picked. It also goes back to core.vrr
-# when the picked one is removed.
+# Tsuki runs one pacing plugin. With a second one installed, it runs none until one of them is picked. It
+# goes back to core.vrr when the picked one is removed.
 function Set-Pacing {
     $id = 'core.vrr.xanderfrangos.timestamp'
     if (!((Get-State).choices | Where-Object { $_.claim -eq 'video-pacing' -and $_.needed })) { return }
@@ -109,7 +110,7 @@ if (!$Remove) {
     if ($Launcher -or $Plugin -contains 'gamepad-ui') {
         Write-Host $(if ((Get-Launcher) -eq 'gamepad') { 'Tsuki starts with the Gamepad UI. -Launcher tsuki switches back.' } else { "Tsuki starts with the Tsuki launcher. -Launcher gamepad switches to the Gamepad UI." })
     }
-    if ($left -contains 'scaler') { Write-Host 'Left out scaler. It needs the graphics card, which plugins can''t use in Tsuki''s sandbox. picture-effects does a part of it there.' }
-    if ($left -contains 'picture-effects') { Write-Host "Left out picture-effects. It is for Tsuki's sandbox, and Tsuki can't use it together with the scaler." }
-    if ($Plugin -contains 'scaler' -and (Test-Sandbox)) { Write-Host "The scaler stays off while Tsuki's sandbox is on. To use picture-effects instead, remove the scaler and run this again." }
+    if ($left -contains 'scaler') { Write-Host "Left out the scaler, since Tsuki can't use it together with picture-effects. To switch, remove picture-effects and install the scaler by name." }
+    if ($left -contains 'picture-effects') { Write-Host "Left out picture-effects, since Tsuki can't use it together with the scaler." }
+    if ($Plugin -contains 'scaler' -and !(Test-Scaler)) { Write-Host "In Tsuki's sandbox, the scaler stays off until you give it a graphics card. That is `"GPU for custom shaders`" on Tsuki's plugin page." }
 }

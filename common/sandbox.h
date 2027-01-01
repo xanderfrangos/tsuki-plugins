@@ -1,7 +1,8 @@
 #pragma once
-// Whether Tsuki runs this plugin in its sandbox: in a process apart from Tsuki,
-// with no GPU, files, network, other plugins or real controllers.
-// Tsuki doesn't say so, but only there every plugin's file has the name "provider".
+// Whether Tsuki runs this plugin in its sandbox: in a process apart from Tsuki, with no
+// files, network, other plugins or real controllers, and a graphics card only if the user
+// gave it one. Tsuki says so when it opens a plugin, with STREAMING_OPEN_ISOLATED. This is
+// for the parts it doesn't tell, and goes by the names that only the sandbox gives our files.
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -18,10 +19,12 @@ inline bool sandboxed() {
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&here), &module);
     const DWORD n = GetModuleFileNameW(module, path, 1024);
     const std::wstring file(path, n < 1024 ? n : 0);
-    return file.size() > 13 && !_wcsicmp(file.c_str() + file.size() - 13, L"\\provider.dll");
+    const wchar_t *const name = file.c_str() + file.find_last_of(L"\\/") + 1;
+    return !_wcsicmp(name, L"provider.dll") || !_wcsnicmp(name, L"isolated-", 9);
 #else
     Dl_info info{};
-    return dladdr(&here, &info) && info.dli_fname && std::string(info.dli_fname) == "/core-plugins/provider.so";
+    const std::string file = dladdr(&here, &info) && info.dli_fname ? info.dli_fname : "";
+    return file == "/core-plugins/provider.so" || file.compare(0, 23, "/core-plugins/isolated-") == 0;
 #endif
   }();
   return is;

@@ -1,8 +1,8 @@
 import QtQuick
 
-// The controllers for the Controllers page in Tsuki's sandbox. Tsuki asks the
-// user before it lists or saves them, and only says what kind each one is. So
-// changes are saved together, when the page closes.
+// The controllers for the Controllers page in Tsuki's sandbox. Tsuki only says what
+// kind each one is, and asks the user before it shares one's touch, motion and battery.
+// So changes are saved together, when the page closes.
 QtObject {
     id: shared
     required property var actions // backend.actions
@@ -21,7 +21,7 @@ QtObject {
 
     function wanted() { return rows.map(pad => ({id: pad.id, visible: pad.visible, telemetry: pad.telemetry})); }
     function start() { open = true; ask(); }
-    function ask() { rows = []; status = actions.requestControllers() ? qsTr("Waiting for your answer to Tsuki...") : qsTr("Tsuki is busy. Open this page again in a moment."); }
+    function ask() { rows = []; status = actions.requestControllers() ? qsTr("Looking for controllers...") : qsTr("Tsuki is busy. Open this page again in a moment."); }
     function stop() {
         if (!open) return;
         open = false;
@@ -40,7 +40,7 @@ QtObject {
             if (action !== "controllers") return;
             shared.rows = ok ? value.controllers || [] : [];
             shared.before = JSON.stringify(shared.wanted());
-            shared.status = ok ? "" : qsTr("Tsuki didn't list the controllers. Open this page again to be asked again.");
+            shared.status = ok ? "" : qsTr("Tsuki didn't list the controllers. Open this page again in a moment.");
         }
     }
 }

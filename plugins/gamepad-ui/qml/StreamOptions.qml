@@ -95,14 +95,14 @@ Item {
         restore(Object.assign({}, p, video, {input: Object.assign({}, p.input, video.input)}), set.vrr ?? backend.vrr(ep), set.grayscale ?? backend.preference(ep, "grayscale"), set.overlay ?? backend.preference(ep, "overlay"));
         return flat();
     }
-    property bool sparing: false // Tsuki's sandbox shows the user everything that is sent
-    function write(ep, to) {
+    property bool sparing: false // Tsuki's sandbox takes only what changed
+    function write(ep, to) { // returns whether there was something to save
         if (sparing) {
             const set = patch(ep, to);
             if (set.vrr) backend.saveVrr(ep, set.vrr);
             for (const name of ["grayscale", "overlay"]) if (name in set) backend.savePreference(ep, name, set[name]);
             if (set.video) backend.saveVideo(ep, set.video);
-            return;
+            return Object.keys(set).length > 0;
         }
         const was = read(ep), changed = Object.keys(to).filter(key => to[key] !== was[key]);
         load(to);
@@ -110,6 +110,7 @@ Item {
         for (const name of ["grayscale", "overlay"]) if (changed.includes(name)) backend.savePreference(ep, name, to[name]);
         if (changed.some(key => key === "vrr" || !(key.startsWith("vrr") || key === "grayscale" || key === "overlay")))
             backend.saveVideo(ep, Object.assign({}, backend.videoProfile(ep), profile()));
+        return changed.length > 0;
     }
     // What can be chosen with these settings
     function inspect(f) {

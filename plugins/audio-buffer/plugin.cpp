@@ -24,7 +24,6 @@
 #include "provider_extensions.h"
 #include "audio_stats.h"
 #include "buffer.h"
-#include "sandbox.h"
 
 namespace {
 #ifdef TSUKI_REPLACES
@@ -33,7 +32,6 @@ constexpr const char *Id = "core.opus-sdl";
 constexpr const char *Id = "core.audio-output.xanderfrangos.buffer";
 #endif
 #ifdef _WIN32
-constexpr bool Windows = true;
 constexpr const char *Backends[][2] = {{"WASAPI", "wasapi"}, {"DirectSound", "directsound"}, {"WinMM", "winmm"}};
 uint64_t nowUs() { // the clock Tsuki compares audio reports with
   LARGE_INTEGER t, hz;
@@ -42,7 +40,6 @@ uint64_t nowUs() { // the clock Tsuki compares audio reports with
   return uint64_t(t.QuadPart / hz.QuadPart) * 1000000 + uint64_t(t.QuadPart % hz.QuadPart) * 1000000 / hz.QuadPart;
 }
 #else
-constexpr bool Windows = false;
 constexpr const char *Backends[][2] = {{"PipeWire", "pipewire"}, {"PulseAudio", "pulseaudio"}, {"ALSA", "alsa"}};
 uint64_t nowUs() {
   timespec t;
@@ -123,9 +120,7 @@ private:
   bool openDevice() {
     SDL_AudioSpec want{}, have{};
     want.freq = rate; want.format = AUDIO_F32SYS; want.channels = Uint8(channels);
-    // Tsuki's sandbox keeps one request of sound ready, and on Windows can take over 15 ms
-    // to ask for the next one. With 10 ms requests, that leaves gaps many times a second.
-    want.samples = Uint16(Windows && sandboxed() ? rate / 50 : std::max(480, rate / 100));
+    want.samples = Uint16(std::max(480, rate / 100));
     want.callback = [](void *me, Uint8 *out, int bytes) { static_cast<Output *>(me)->request(reinterpret_cast<float *>(out), bytes); };
     want.userdata = this;
     device = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
