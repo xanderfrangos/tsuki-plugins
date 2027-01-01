@@ -992,6 +992,32 @@ TestCase {
         pad("right", "south"); tsuki.reply(false);
         compare(win.task, "stream", "it still starts if Tsuki doesn't tell"); verify(!backend.lastArgs.includes("--stats"));
     }
+    function test_sandbox_games_keep_their_settings() { // also with the next game opened while Tsuki still saves
+        const tsuki = asked(), video = id => tsuki.games[id]?.video || {}, next = (action, id) => { tryVerify(() => tsuki.asked?.action === action, 1000, action); compare(tsuki.asked.app, id); tsuki.answer(true); };
+        tsuki.games = {"2": {video: {vsync: false, kbps: 30000}}, "3": {video: {muteHost: false}}};
+        open();
+        tryVerify(() => item("gameGrid").activeFocus);
+        pad("west"); choose("Stream settings for this game"); next("loadStream", "2");
+        row("stats"); pad("right");
+        tryVerify(() => tsuki.asked?.action === "saveStream", 1000);
+        row("optimize"); pad("left"); pad("east"); // once more while that is being saved
+        pad("right", "west"); choose("Stream settings for this game");
+        compare(win.route, "games", "Tsuki has to tell what the next game has first");
+        tsuki.answer(true); next("saveStream", "2");
+        compare(JSON.stringify(video("2")), JSON.stringify({kbps: 30000, optimize: false, stats: true, vsync: false}));
+        next("loadStream", "3");
+        compare(win.route, "settings"); compare(item("settingsPage").model.now.muteHost, false); compare(item("settingsPage").model.now.vsync, true);
+        row("stats"); pad("right");
+        tryVerify(() => tsuki.asked?.action === "saveStream", 1000);
+        row("optimize"); pad("left"); pad("east");
+        pad("west"); choose("Stream settings for this game"); tryVerify(() => item("gameGrid").activeFocus); pad("left", "south"); // plays the other one after all
+        tsuki.answer(true); next("saveStream", "3"); next("loadStream", "2");
+        compare(win.route, "games"); compare(win.task, "stream"); verify(backend.lastArgs.includes("--bitrate=30000"));
+        compare(JSON.stringify(video("3")), JSON.stringify({muteHost: false, optimize: false, stats: true}));
+        backend.done(false); backend.done(true);
+        pad("west"); choose("Stream settings for this game"); tsuki.reply(false);
+        compare(win.route, "games", "changing unknown settings would replace them"); verify(win.note.includes("Could not read"));
+    }
     function test_sandbox_controllers() {
         const tsuki = asked(), page = item("controllersPage"), pads = () => page.pads.map(p => p.id + (p.enabled ? "" : " off") + (p.shares ? " shared" : "")).join();
         win.go("controllers");

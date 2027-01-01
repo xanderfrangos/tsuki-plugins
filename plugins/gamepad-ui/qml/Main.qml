@@ -114,18 +114,28 @@ Window {
     }
     SharedPads { id: sharedPads; actions: app.canAsk ? backend.actions : null; onFailed: why => app.note = why }
     onRouteChanged: { if (route !== "settings") levels.store(); if (route !== "controllers") sharedPads.stop(); }
-    // In the sandbox, Tsuki keeps the settings of a game, and tells them without asking the user
-    property var loading: null
-    function known(scope, then) {
-        if (loading) return;
-        if (canAsk && backend.actions.loadStream(scope.endpoint, scope.id)) loading = {scope: scope, then: then}; else then();
+    // In the sandbox, Tsuki keeps the settings of a game, and tells them without asking the user.
+    // It saves what was changed for another game first, or that would be lost.
+    property var loading: null // {scope, then, asked}, the newest wish
+    readonly property bool canLoad: canAsk && !levels.heldGame && !backend.actions.busy
+    onCanLoadChanged: Qt.callLater(load)
+    function known(scope, then) { // then(whether they are known)
+        if (!canAsk) return then(true);
+        loading = {scope: scope, then: then, asked: false};
+        load();
+    }
+    function load() {
+        if (!loading || loading.asked || !canLoad) return;
+        const now = loading;
+        now.asked = backend.actions.loadStream(now.scope.endpoint, now.scope.id);
+        if (!now.asked) { loading = null; now.then(false); }
     }
     Connections {
         target: backend.actions ?? null
         ignoreUnknownSignals: true
         function onFinished(action, ok, value) {
             const at = value.ep ? app.pcAt(value.ep) : -1;
-            if (action === "loadStream" && app.loading) { const was = app.loading; app.loading = null; if (ok) levels.loaded(was.scope, value.overrides || {}); was.then(); }
+            if (action === "loadStream") { const was = app.loading; if (!was?.asked) return; app.loading = null; if (ok) levels.loaded(was.scope, value.overrides || {}); was.then(ok); }
             else if ((action === "saveStream" || action === "clearGame") && value.app && !ok) app.note = qsTr("The game's settings were not saved.");
             else if (action === "forgetPc" && ok && at >= 0) pcs.remove(at);
             else if (action === "renamePc" && value.label && at >= 0) pcs.setProperty(at, "label", value.label);
@@ -367,7 +377,10 @@ Window {
         if (running) rows.push({label: qsTr("Quit game"), run: askQuit});
         if (!hidden) rows.push({label: direct ? qsTr("Stop starting this with the PC") : qsTr("Start this when opening the PC"), run: () => backend.setDirect(direct ? "" : id)});
         if (hidden || (!running && !direct)) rows.push({label: hidden ? qsTr("Show in the list") : qsTr("Hide from the list"), run: () => { backend.setHidden(id, !hidden); rebuild(id); }});
-        if (levels.canKeepGames) rows.push({label: qsTr("Stream settings for this game"), run: () => { const scope = {kind: "game", endpoint: endpoint, identity: backend.libraryIdentity(), id: id, name: game.name}; known(scope, () => openSettings(scope)); }});
+        if (levels.canKeepGames) rows.push({label: qsTr("Stream settings for this game"), run: () => { const scope = {kind: "game", endpoint: endpoint, identity: backend.libraryIdentity(), id: id, name: game.name}; known(scope, ok => {
+            if (route !== "games" || endpoint !== scope.endpoint) return; // gone elsewhere meanwhile
+            if (ok) openSettings(scope); else note = qsTr("Could not read the game's settings. Please try again.");
+        }); }});
         rows.push({label: qsTr("Stream settings for this PC"), run: () => openSettings({kind: "pc", endpoint: endpoint, name: hostName})});
         sheet.show({title: game.name, rows: rows});
     }

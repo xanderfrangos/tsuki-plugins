@@ -19,7 +19,7 @@ QtObject {
     onHelperChanged: if (!asks) games = helper ? helper.load("games") : {}
     onAsksChanged: games = {}
     property var held: ({}) // {endpoint: {key: value}}, with "" for all PCs
-    property var heldGame: null // its scope
+    property var heldGame: null // its scope, with its settings
     property var follow: null // what to do once all PCs are saved
     property double asked: 0 // when that was sent, in case there is never an answer
     property var sent: ({}) // {endpoint: true} without an answer yet
@@ -49,7 +49,7 @@ QtObject {
         const changes = held, game = heldGame;
         held = {}; heldGame = null;
         if (game) {
-            const set = engine.patch(game.endpoint, Object.assign(engine.read(game.endpoint), forGame(game.identity, game.id)));
+            const set = engine.patch(game.endpoint, Object.assign(engine.read(game.endpoint), game.settings));
             if (!(Object.keys(set).length ? tsuki.saveStream(game.endpoint, game.id, set) : tsuki.clearGame(game.endpoint, game.id))) failed(qsTr("Could not save this."));
         }
         for (const ep in changes) if (ep) send(ep, Object.assign(engine.read(ep), changes[ep]));
@@ -100,7 +100,7 @@ QtObject {
             const all = Object.assign({}, games), pc = Object.assign({}, all[scope.identity]);
             if (Object.keys(set).length) pc[scope.id] = {name: scope.name, settings: set}; else delete pc[scope.id];
             if (Object.keys(pc).length) all[scope.identity] = pc; else delete all[scope.identity];
-            if (asks) { heldGame = scope; soon.restart(); } else if (!helper.save("games", all)) return false;
+            if (asks) { heldGame = Object.assign({settings: set}, scope); soon.restart(); } else if (!helper.save("games", all)) return false;
             games = all;
         }
         return true;
