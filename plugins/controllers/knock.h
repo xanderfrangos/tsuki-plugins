@@ -1,8 +1,9 @@
 #pragma once
-// In Tsuki's sandbox, only Tsuki can open the menu, and only for player one's
-// Start+Y. So here the menu's shortcut becomes a short press of those two. The
-// controller half can't tell whether the menu opened. For streams without it, holding
-// Start+Select+L1+R1 a little longer still disconnects.
+// In Tsuki's sandbox, only Tsuki can open the menu, for Start+Y. So here player one's
+// shortcut becomes a short press of those two, which Tsuki keeps from the game. It looks
+// for the shortcut on the other controllers itself. The controller half can't tell whether
+// the menu opened. For streams without it, holding Start+Select+L1+R1 a little longer
+// still disconnects.
 #include "hands.h"
 
 class Knock {

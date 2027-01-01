@@ -27,7 +27,7 @@ It can disconnect, end the session, press the Guide button, use a controller as 
 ## Known gaps
 
 - **In Tsuki's sandbox,** see also the [main README](../../README.md#tsukis-sandbox):
-  - Tsuki opens the menu, and only for player one's Start+Y. So the shortcut presses that for you, and the game sees it if the menu may not open. Hold Start+Select+L1+R1 for 1.5 seconds to disconnect.
+  - Tsuki opens the menu, with Start+Y. So the shortcut presses that for you. The other controllers can open it too, if you allow that when Tsuki asks. Hold Start+Select+L1+R1 for 1.5 seconds to disconnect.
   - The shortcut goes back in the menu, like B, instead of closing it.
   - The menu can't press the Guide button, turn mouse mode on or change VRR. Tsuki's controls do, with Start+Select+X. Tsuki also handles holding Start for mouse mode.
   - It can't tell whether the stream is enlarged or LS1 is there, so it always offers all the upscalers.

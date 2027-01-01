@@ -28,7 +28,7 @@ public:
   void tell(std::function<void()> who) { hold h(lock); onChange = std::move(who); }
 
   // In Tsuki's sandbox, the controller half is in another process. Tsuki then opens the
-  // menu for player one's Start+Y, passes on what is pressed in it, and does what it is asked.
+  // menu for Start+Y, passes on what is pressed in it, and does what it is asked.
   void asking(bool on) { hold h(lock); tsuki.restart(); if (rows.take({}) && on) rebuild(); }
   Viewer &viewer() { return tsuki; } // for the tests
   int32_t poll(uint64_t nowUs, StreamingProposalV1 *proposal, uint8_t *out, uint32_t capacity) { hold h(lock); return tsuki.poll(nowUs, proposal, out, capacity); }

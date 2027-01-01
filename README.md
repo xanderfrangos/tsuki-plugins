@@ -60,7 +60,7 @@ Tsuki runs each plugin in a sandbox, without access to your files, the network o
 | Performance Graphs | Work |
 | Gamepad UI | Works. Settings of plugins open in Tsuki's window |
 
-**Tsuki asks you first** when a stream starts with the menu or the graphs, once for each PC and again after an update of the plugin. Without your OK, controllers can't open the menu, and the graphs have fewer numbers. Tsuki also asks before each change that the menu makes. This only works in streams that are started from a launcher.
+**Tsuki asks you first** when a stream starts with the menu or the graphs, once for each game and again after an update of the plugin. Without your OK, controllers can't open the menu, and the graphs have fewer numbers. Tsuki also asks before each change that the menu makes. This only works in streams that are started from a launcher.
 
 For all of it, turn off **Sandbox core plugins** in Tsuki under Settings → Diagnostics, and restart Tsuki. From the Gamepad UI, F10 opens Tsuki's launcher. Then **every** core plugin runs with full access to everything Tsuki can reach, so only do this if you trust all the ones you have.
 
