@@ -153,6 +153,17 @@ static void numbers() {
     check(is(AudioBuffer, 27) && about(p.second[AudioBuffer], 30) && is(AudioTrouble, 3) && about(p.second[AudioTrouble], 2), "sound buffer and gaps");
     p = f.take(0.1);
     check(is(AudioTrouble, 0), "a gap counts once");
+    const auto gaps = [&](uint32_t u, uint32_t r) { writer.stats->underruns = u; writer.stats->refused = r; p = f.take(0.1); return p.main[AudioTrouble].mean; };
+    check(gaps(12, 4) == 13, "only what is new");
+    check(gaps(0, 0) == 0 && gaps(1, 0) == 1, "no spike when the sound starts over, and then only new gaps");
+    check(gaps(9, 2) == 10 && gaps(2, 3) == 3, "also if it was never seen at 0");
+    gaps(12, 4); writer.stats->add({10, 10, 99}); // and then another stream, while the numbers are still those of the last one
+    f.start(); p = f.take(0.1); check(is(AudioTrouble, 0) && !p.main[AudioBuffer].has, "a new stream starts with nothing");
+    check(gaps(0, 0) == 0 && gaps(1, 0) == 1, "and counts what happens in it");
+    writer.stats->add({10, 10, 21}); p = f.take(0.1); check(is(AudioBuffer, 21) && is(AudioTrouble, 0), "the buffer too");
+    gaps(12, 4); f.start(); check(gaps(1, 0) == 1, "if the sound is there before the first look");
+    f.stop(); f.stop(); p = f.take(0.1); check(is(AudioTrouble, 0), "ending it twice changes nothing");
+    writer.stats->count = 2; writer.stats->recent[0].buffered_ms = 30; writer.stats->recent[1].buffered_ms = 32; p = f.take(0.1); check(is(AudioBuffer, 31), "only the two there are");
   }
 }
 
@@ -189,14 +200,17 @@ static void passedOn() {
   StreamingProposalV1 q{}; uint8_t out[1024];
   auto asked = [&](uint64_t now) { return v.poll(now, &q, out, sizeof out) == STREAMING_HOOK_VIEWER ? std::string(reinterpret_cast<char *>(out), q.length) : std::string(); };
   auto answer = [&](bool yes, const char *s) { return bool(v.result(q.tag, yes, reinterpret_cast<const uint8_t *>(s), std::strlen(s))); };
-  v.ask("{\"op\":\"end\"}");
+  check(!v.ask("{\"op\":\"end\"}"), "not before the user agreed");
   check(asked(1) == "{\"op\":\"snapshot\"}" && asked(50000).empty() && !answer(false, "") && !v.allowed, "asks once, and nothing before the user agreed");
   check(asked(1000000).empty() && !asked(2100000).empty() && answer(true, "{\"version\":1,\"revision\":18446744073709551615,\"visible\":true}") && v.allowed && v.visible, "tries again a little later");
-  v.toggleStats(); v.ask("{\"op\":\"end\"}"); v.ask("{\"op\":\"disconnect\"}");
+  v.toggleStats();
+  check(v.ask("{\"op\":\"end\"}") && !v.ask("{\"op\":\"disconnect\"}"), "one thing at a time");
   check(asked(2200000) == "{\"op\":\"visibility\",\"revision\":18446744073709551615,\"visible\":false}" && answer(true, "{\"version\":1,\"revision\":4,\"visible\":false}") && !v.visible, "switches the stats it last saw");
-  check(asked(2250000) == "{\"op\":\"end\"}" && asked(9000000).empty() && !answer(true, "{}") && v.allowed, "waits for the user's answer");
-  check(asked(2300000) == "{\"op\":\"snapshot\"}" && answer(true, "{\"version\":1}") && asked(4400000) == "{\"op\":\"disconnect\"}", "leaves Tsuki's two seconds between requests");
-  answer(true, "");
+  check(asked(2250000) == "{\"op\":\"end\"}" && asked(3000000).empty() && v.busy() && !answer(true, "{}") && v.allowed, "waits for the user's answer");
+  check(asked(3100000) == "{\"op\":\"snapshot\"}" && answer(true, "{\"version\":1}") && v.finished() == Viewer::Went::Unsure && v.finished() == Viewer::Went::Nowhere, "says once how it went");
+  check(v.ask("{\"op\":\"disconnect\"}") && asked(3200000) == "{\"op\":\"snapshot\"}" && answer(true, "{\"version\":1}") && asked(5200000) == "{\"op\":\"disconnect\"}", "leaves Tsuki's two seconds between requests");
+  answer(true, "{\"version\":1,\"accepted\":true}"); asked(5300000);
+  check(v.finished() == Viewer::Went::Accepted && v.busy() && !v.ask("{\"op\":\"end\"}"), "and nothing more once the stream ends");
   v.asks = false;
   check(asked(99000000).empty(), "never asks without the sandbox");
 }

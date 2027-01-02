@@ -21,20 +21,8 @@
 #include <mutex>
 #include <string>
 #include <initializer_list>
+#include "live_table.h"
 #include "provider_settings.h"
-
-extern "C" {
-typedef struct TsukiLiveV1 {
-  uint32_t size;
-  const char *id; // whose settings page this is
-  void *self;
-  // Copies the value and returns its length, or -1 without a stream or for an unknown key
-  int32_t (*get)(void *self, const char *key, char *out, uint32_t capacity);
-  // 1 if the running stream follows it from now on, otherwise 0
-  int32_t (*set)(void *self, const char *key, const char *value);
-} TsukiLiveV1;
-typedef const TsukiLiveV1 *(*TsukiGetLiveV1)(void);
-}
 
 class LiveSettings {
 public:

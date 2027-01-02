@@ -5,6 +5,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QKeyEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -124,8 +126,15 @@ int main(int argc, char **argv) {
   call("announce", Q_ARG(QVariantMap, (QVariantMap{{"app", "7"}, {"name", "Tüte \"x\""}})));
   const QByteArray note = qgetenv("TSUKI_GAMEPAD_UI_STREAM");
   check(note.contains("\"app\":\"7\"") && note.contains("answer.json"), "tells the menu about the stream");
-  { QFile f(home.path() + "/tsuki/xanderfrangos/answer.json"); check(f.open(QIODevice::WriteOnly) && f.write("{\"bitrate\":60000}") > 0, "the menu answers"); }
-  call("answer", Q_RETURN_ARG(QVariantMap, back)); check(back["bitrate"].toInt() == 60000, "and it is read");
+  const auto reply = [&](const QByteArray &launch) { QFile f(home.path() + "/tsuki/xanderfrangos/answer.json"); check(f.open(QIODevice::WriteOnly) && f.write("{\"bitrate\":60000,\"launch\":\"" + launch + "\"}") > 0, "the menu answers"); };
+  const auto launched = [] { return QJsonDocument::fromJson(qgetenv("TSUKI_GAMEPAD_UI_STREAM")).object()["launch"].toString().toUtf8(); };
+  const QByteArray first = launched();
+  reply(first);
+  call("answer", Q_RETURN_ARG(QVariantMap, back)); check(!first.isEmpty() && back["bitrate"].toInt() == 60000 && back.size() == 1, "and it is read");
+  call("announce", Q_ARG(QVariantMap, (QVariantMap{{"app", "7"}})));
+  check(launched() != first, "every start is another one");
+  reply(first); call("answer", Q_RETURN_ARG(QVariantMap, back)); check(back.isEmpty() && !QFile::exists(home.path() + "/tsuki/xanderfrangos/answer.json"), "an answer about an earlier one is dropped");
+  reply(first);
   call("answer", Q_RETURN_ARG(QVariantMap, back)); check(back.isEmpty() && qgetenv("TSUKI_GAMEPAD_UI_STREAM").isEmpty(), "once");
   // The blur
   auto *blurred = static_cast<QQuickImageProvider *>(engine.imageProvider("blurred"));

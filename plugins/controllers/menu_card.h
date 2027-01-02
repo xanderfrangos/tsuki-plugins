@@ -7,11 +7,12 @@
 struct MenuRow { std::wstring label, value; bool submenu = false, checked = false; };
 struct MenuHint { std::wstring glyph; Colour color; std::wstring text; };
 struct MenuView {
-  std::wstring title, subtitle, footnote;
+  std::wstring title, subtitle, footnote, note; // the note takes the place of the footnote
   std::vector<MenuRow> rows;
   std::vector<MenuHint> hints;
   int selected = 0, first = 0, most = 8; // rows, and how many fit
   bool align = false;                    // settings: labels left and values right
+  bool away = false;                     // no button does anything now. The hints only keep their room
 };
 // Where the rows ended up in the image, in pixels, for a pointer
 struct MenuPlace {
@@ -110,7 +111,8 @@ private:
     for (const MenuRow &r : m.rows)
       wide = std::max(wide, ink.width(r.label, p.item) + 40 * s + (!m.align ? p.mark * 2 : p.mark + (r.value.empty() ? 0 : 32 * s + ink.width(r.value, p.value))));
     p.cardWidth = std::max(wide + 56 * s + p.inset * 2, (m.align ? 480 : 420) * s);
-    p.footnote = m.footnote.empty() ? 0 : ink.wrapped(m.footnote, p.hint, p.cardWidth - 56 * s);
+    p.footnote = 0; // the taller of the two, so that the card doesn't move when a note comes and goes
+    for (const std::wstring *text : {&m.footnote, &m.note}) if (!text->empty()) p.footnote = std::max(p.footnote, ink.wrapped(*text, p.hint, p.cardWidth - 56 * s));
     p.cardHeight = 56 * s + p.inset + ink.height(p.title) + 20 * s + 52 * s * p.count + l.spacing * s * (p.count - 1);
     if (!m.subtitle.empty()) p.cardHeight += 6 * s + ink.height(p.subtitle);
     if (p.scrolls) p.cardHeight += 48 * s;
@@ -181,10 +183,10 @@ private:
     }
     if (p.footnote > 0) {
       y += 18 * s;
-      c.paragraph({in.x, y, in.w, p.footnote}, m.footnote, p.hint, l.hint);
+      c.paragraph({in.x, y, in.w, p.footnote}, m.note.empty() ? m.footnote : m.note, p.hint, m.note.empty() ? l.hint : l.item);
       y += p.footnote;
     }
-    if (m.hints.empty()) return;
+    if (m.hints.empty() || m.away) return;
     y += 22 * s;
     float x = in.x + (in.w - p.hintsWide) / 2;
     const float thick = std::max(1.0f, 2 * s);

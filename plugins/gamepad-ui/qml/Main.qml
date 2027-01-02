@@ -115,7 +115,7 @@ Window {
         onNoteChanged: if (note) app.note = note
         onReducedMotionChanged: Theme.still = reducedMotion
     }
-    SharedPads { id: sharedPads; actions: app.canAsk ? backend.actions : null; onFailed: why => app.note = why }
+    SharedPads { id: sharedPads; actions: app.canAsk ? backend.actions : null; runs: store.runs(app.pads); onFailed: why => app.note = why }
     onRouteChanged: { handover.stop(); if (route !== "settings") levels.store(); if (route !== "controllers") sharedPads.stop(); }
     // Tsuki keeps the settings of a game, and tells them without asking the user. It saves
     // what was changed for another game first, or that would be lost.
@@ -195,6 +195,7 @@ Window {
     }
     TsukiPlugins { id: tsukiPlugins; store: store; settings: settingRows }
     PluginRows { id: pluginRows; store: store; settings: settingRows }
+    function pickPlugin(choice) { pluginsPage.showChoice(choice, text => note = text); } // which of several does a job
     function openPlugin(id) { pluginRows.plugin = id; go("plugin"); settingsPage.open(); }
     function reread() { swapPad = levels.read(endpoint).swapPad; }
     readonly property bool isFullScreen: visibility === Window.FullScreen
@@ -677,6 +678,7 @@ Window {
             else if (event.key === Qt.Key_F1) app.help();
             else if (event.key === Qt.Key_F2) app.openSettings();
             else if (event.key === Qt.Key_F5 && app.route === "pcs") app.scan();
+            else if (event.key === Qt.Key_F5 && refreshButton.visible) refreshButton.clicked();
             else if (event.key === Qt.Key_Menu && grid) { if (grid.activeFocus && grid.view.usable()) grid.optionsRequested(grid.currentIndex); }
             else if ((event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown) && grid && grid.currentIndex >= 0)
                 grid.currentIndex = Math.max(0, Math.min(grid.view.count - 1, grid.currentIndex + (event.key === Qt.Key_PageUp ? -2 : 2) * grid.columns));
@@ -693,11 +695,11 @@ Window {
 
         FocusScope {
             id: top
-            readonly property list<Item> pills: [backButton, updateButton, helpButton, addButton, controllersButton, settingsButton, pluginButton]
+            readonly property list<Item> pills: [backButton, updateButton, helpButton, addButton, refreshButton, controllersButton, settingsButton, pluginButton]
             property Item last: null // where focus was before
             x: scene.side; y: 34; width: parent.width - 2 * x; height: 60
             function enter() {
-                const usual = app.route === "pcs" ? addButton : app.route === "games" ? settingsButton : backButton;
+                const usual = app.route === "pcs" ? addButton : app.route === "games" ? settingsButton : refreshButton.visible ? refreshButton : backButton;
                 (last?.visible ? last : usual).forceActiveFocus();
             }
             function step(by) {
@@ -738,6 +740,7 @@ Window {
                 Pill { id: helpButton; icon: "art/help.svg"; Accessible.name: qsTr("Help"); onClicked: app.help() }
                 Pill { id: addButton; visible: app.route === "pcs"; focus: true; icon: "art/add_pc.svg"; text: qsTr("Add PC"); compact: bar.compact; onClicked: if (!app.task) keypad.ask({title: qsTr("Add a PC by address"), hint: "192.168.1.10", done: qsTr("Add PC"), left: ".", right: ":", valid: address => backend.validEndpoint(address),
                     then: address => { app.addPc(address, address); backend.rememberPc(address, address); pcGrid.currentIndex = app.pcAt(address); app.check(address); }}) }
+                Pill { id: refreshButton; objectName: "refreshButton"; visible: app.route === "controllers" && app.canAsk; text: qsTr("Refresh"); onClicked: { app.note = ""; sharedPads.ask(); } }
                 Pill {
                     id: controllersButton
                     readonly property var pads: app.helper?.controllers || []

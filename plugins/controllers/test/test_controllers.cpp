@@ -125,6 +125,21 @@ static void copies(const StreamingPadSourceV2 *table, StreamingPadTelemetryV1 te
   check(battery(0) == 55 && battery(1) == 30, "follows a controller that was replaced");
 }
 
+// Tsuki says that it is the sandbox when it opens the plugin, whatever the file is called
+static void isolated(const StreamingPadSourceV2 *table, bool menu) {
+  Virtual xbox("Stream controller", 0x045e, 0x028e), sony("Stream controller", 0x054c, 0x0ce6);
+  const uint32_t all = 0x0330, opens = 0x0010 | 0x8000; // Start+Select+L1+R1, and Start+Y
+  const auto hold = [&](int on) { for (const auto b : {SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER}) xbox.button(b, on), sony.button(b, on); };
+  for (const uint32_t flags : {0u, uint32_t(STREAMING_OPEN_ISOLATED)}) {
+    Plugin c(table, flags);
+    c.poll();
+    check(c.out[0].family == uint32_t(flags ? XboxPad : PlayStationPad), flags ? "the order the user set in Tsuki" : "PlayStation first");
+    hold(1); c.poll();
+    if (menu || !flags) check(c.out[0].state.buttons == (flags ? opens : all), flags ? "the shortcut becomes the one that Tsuki knows" : "and stays what it is elsewhere");
+    hold(0); c.poll();
+  }
+}
+
 int main(int, char **argv) {
   home = std::filesystem::absolute(argv[0]).string() + "-home";
   page("{}");
@@ -150,6 +165,7 @@ int main(int, char **argv) {
   check(table && table->controller.base.size == sizeof(*table), "the plugin loads");
   if (table) ordinary(table);
   if (table && (tell || !std::string(PLUGIN).find("replacement"))) copies(table, tell);
+  if (table) isolated(table, tell != nullptr);
   SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
   return finish("controllers");
 }

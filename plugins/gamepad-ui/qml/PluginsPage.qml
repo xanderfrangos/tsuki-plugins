@@ -21,7 +21,7 @@ FocusScope {
     function open() { tab = 0; said = ""; list.currentIndex = 0; store.ask("state", [], (ok, why) => { if (!ok) said = why; }); }
     function turn(to) { if (to < 0 || to >= tabs.length || to === tab) return; tab = to; said = ""; list.currentIndex = 0; list.positionViewAtBeginning(); }
     function run(action, args, done) { said = ""; store.ask(action, args, (ok, why) => said = ok ? done || "" : why); }
-    function nameOf(id) { return (manager.providers.find(p => p.id === id) || {name: id}).name; }
+    function nameOf(id) { return store.nameOf(id); }
 
     // Why a plugin can't be used, or nothing
     function trouble(p) {
@@ -62,11 +62,12 @@ FocusScope {
         if (store.page(p.id)) return settingsWanted(p.id);
         sheet.show({title: p.name, text: [p.id, p.contract, p.version ? qsTr("Version %1").arg(p.version) : "", qsTr("It has no settings.")].filter(part => part).join("\n"), rows: [{label: qsTr("Close")}]});
     }
-    function showChoice(c) {
+    function showChoice(c, tell) { // tell(what to say), or it says it here
+        const pick = id => { said = ""; store.ask("choose", [c.claim, id], (ok, why) => { const text = ok ? qsTr("Used from the next stream on.") : why; if (tell) tell(text); else said = text; }); };
         const text = !c.needed ? qsTr("Only one of these plugins can do this.") : c.active.length ? qsTr("Only one of these plugins can do this. %1 does until you choose.").arg(c.active.map(nameOf).join(", ")) : qsTr("Only one of these plugins can do this. None does until you choose.");
         sheet.show({title: c.title, text: text, row: Math.max(0, c.options.findIndex(o => !c.needed && c.active[0] === o.id)), rows: c.options.map(o => ({
             label: nameOf(o.id) + (o.runs.length > 1 ? qsTr(" (with %1)").arg(o.runs.filter(id => id !== o.id).map(nameOf).join(", ")) : ""), on: !c.needed && c.active[0] === o.id,
-            run: () => run("choose", [c.claim, o.id], qsTr("Used from the next stream on."))}))});
+            run: () => pick(o.id)}))});
     }
     function showRepository(r) {
         const rows = [{label: qsTr("Refresh"), run: () => run("refresh", [r.address], qsTr("%1 is up to date.").arg(r.name))}];
@@ -97,6 +98,13 @@ FocusScope {
             for (const c of manager.choices) if (c.needed) all.push(issue(c));
             for (const p of manager.installed) all.push({title: p.name, text: trouble(p) || p.description, attention: !!trouble(p) && p.enabled, on: p.enabled, state: p.updateAvailable ? qsTr("Update available") : "", change: () => { if (p.enabled || (p.compatible !== false && !trouble(p))) toggle(p); }, open: () => showInstalled(p)});
             for (const p of manager.providers) if (p.packaged && store.page(p.id)) {
+                if (p.id === store.frames && store.page(store.scaler)) continue; // it goes with the scaler
+                if (p.id === store.scaler || p.id === store.frames) {
+                    const now = store.scaling;
+                    all.push({title: p.name, text: now.trouble || [p.version ? qsTr("Version %1").arg(p.version) : "", qsTr("In Tsuki's plugin folder")].filter(part => part).join(" · "), attention: !!now.trouble,
+                        on: now.on, mixed: now.mixed, state: "", change: to => store.scale(to ?? !now.on), open: () => settingsWanted(p.id)});
+                    continue;
+                }
                 const has = store.page(p.id).settings.find(s => (s.key === "enabled" || p.id === "core.vrr.xanderfrangos.timestamp" && s.key === "pacing") && s.kind === "boolean")?.key;
                 all.push({title: p.name, text: [p.version ? qsTr("Version %1").arg(p.version) : "", qsTr("In Tsuki's plugin folder")].filter(part => part).join(" · "), on: has ? store.value(p.id, has) : undefined, state: has ? "" : qsTr("Settings"),
                     change: has ? () => store.set(p.id, has, !store.value(p.id, has)) : undefined, open: () => settingsWanted(p.id)});
@@ -157,8 +165,8 @@ FocusScope {
             switch (event.key) {
             case Qt.Key_Up: if (currentIndex > 0) --currentIndex; else if (once) page.leftTop(); break;
             case Qt.Key_Down: if (currentIndex + 1 < count) ++currentIndex; break;
-            case Qt.Key_Left: if (row?.change && row.on && once) row.change(); break;
-            case Qt.Key_Right: if (row?.change && !row.on && once) row.change(); break;
+            case Qt.Key_Left: if (row?.change && (row.on || row.mixed) && once) row.change(false); break;
+            case Qt.Key_Right: if (row?.change && !row.on && once) row.change(true); break;
             case Qt.Key_PageUp: page.turn(page.tab - 1); break;
             case Qt.Key_PageDown: page.turn(page.tab + 1); break;
             case Qt.Key_Return: case Qt.Key_Enter: case Qt.Key_Space: case Qt.Key_Menu: if (row && once) row.open(); break;

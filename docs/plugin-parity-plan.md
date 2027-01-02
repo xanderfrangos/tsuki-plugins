@@ -2,7 +2,7 @@
 
 Review and implementation plan · 2027-01-01, revised the same day after checking it against the code · Windows and Linux
 
-**Done:** in the sandbox, a game's saved settings can no longer be erased, the Gamepad UI's settings are honest, and Plugins is back on the toolbar. Both modes now use the settings that Tsuki keeps for a game. Next, feedback in the in-stream menu (§3). **We can't change Tsuki,** so nothing here waits for it, and our plugins work around what it gets wrong. Nothing here changes the user's sandbox setting.
+**Done:** in the sandbox, a game's saved settings can no longer be erased, the Gamepad UI's settings are honest, and Plugins is back on the toolbar. Both modes now use the settings that Tsuki keeps for a game. The in-stream menu says what became of each change, the launcher says why the scaler or pacing isn't working, and the sound graphs no longer jump. What is left is trying it with real streams and on the Deck. **We can't change Tsuki,** so nothing here waits for it, and our plugins work around what it gets wrong. Nothing here changes the user's sandbox setting.
 
 ## Scope and delivery order
 
@@ -15,9 +15,9 @@ Use the fork to judge **how the supported features should work**, not as a check
 | 1 | **Done:** stop erasing a game's settings (§2, first part) | Leaving a game's settings during a save and opening another game keeps both games' settings. |
 | 2 | **Done:** honest settings rows and the Plugins button (§1) | A controller can reach every installed settings page; no sandbox control asks for the same value twice. |
 | 3 | **Done:** Automatic bitrate for one game, and shared game profiles (§2) | The displayed game profile matches the next launch in both modes, including Automatic bitrate and after a failed save. |
-| 4 | Menu feedback and controller sharing (§3) | Every edit says whether it is waiting, refused or saved; a stale request cannot trigger another reconnect. |
-| 5 | Scaler messages and the paired switch (§4) | A user can tell why the scaler or pacing isn't working, and where to fix it. |
-| – | Sound counter fix (§5) | Independent of the rest. |
+| 4 | **Done:** menu feedback and controller sharing (§3) | Every edit says whether it is waiting, refused or saved; a stale request cannot trigger another reconnect. |
+| 5 | **Done:** scaler messages and the paired switch (§4) | A user can tell why the scaler or pacing isn't working, and where to fix it. |
+| – | **Done:** sound counter fix (§5) | Independent of the rest. |
 
 None of this needs anything from Tsuki. §6 is only what would make it better.
 
@@ -31,11 +31,11 @@ None of this needs anything from Tsuki. §6 is only what would make it better.
 |---|---|---|---|
 | Gamepad UI | Settings and the Plugins page have one row for each plugin, which says what is saved and opens Tsuki's window. | Inline settings and plugin manager. | Done. |
 | PC/game settings | Tsuki keeps them for each game, and both launchers use them. | The same. Old ones from `games.json` are copied once. | Done. |
-| Controllers | Tsuki orders and hides pads; sharing is reviewed. | SDL handles order, identification, battery and reconnects. | Explain sharing vs identification. |
-| Menu | Approved navigation, stats, selected live fields, end and reconnect requests. Says nothing when a request is refused. | Direct plugin edits; bitrate, V-Sync and VRR reconnect via Gamepad UI helper. | Show what was saved and when it takes effect. |
-| Picture | `picture-effects` without a GPU grant **or** full scaler with a grant. | Full scaler available; small plan can also be installed instead. | Consistent enablement and clear reasons when it is off. |
-| Timestamp Pacing | Selected policy wraps `core.vrr`; some display information unavailable. | Same policy, more display feedback. | Distinguish installed, selected and actually pacing. |
-| Graphs / audio | Viewer measurements with permission; audio in its own worker. | Local timing exports and shared audio counters; same worker boundary. | Fix the sound counters; otherwise leave alone. |
+| Controllers | Tsuki orders and hides pads; sharing is reviewed. | SDL handles order, identification, battery and reconnects. | Done. |
+| Menu | Approved navigation, stats, selected live fields, end and reconnect requests. Says what became of each. | Direct plugin edits; bitrate, V-Sync and VRR reconnect via Gamepad UI helper. | Done, but not yet tried with a real stream. |
+| Picture | `picture-effects` without a GPU grant **or** full scaler with a grant. | Full scaler available; small plan can also be installed instead. | Done. |
+| Timestamp Pacing | Selected policy wraps `core.vrr`; some display information unavailable. | Same policy, more display feedback. | Done without the sandbox. In it, Tsuki doesn't tell which plugin is selected. |
+| Graphs / audio | Viewer measurements with permission; audio in its own worker. | Local timing exports and shared audio counters; same worker boundary. | Done; otherwise leave alone. |
 
 ## 1. Restore a controller-first settings path
 
@@ -140,6 +140,10 @@ Do not read helper files from the isolated scene. If the helper is missing, the 
 
 ## 3. Make the in-stream menu predictable
 
+**Done.** The menu sends Tsuki one request at a time and says what became of it, in a line that doesn't move the rest. [viewer.h](../common/viewer.h) decides that from Tsuki's answers, and [menu.h](../plugins/controllers/menu.h) has the texts. Changes that couldn't be saved are tried again with the next one. Answers from the launcher only count for the stream they belong to. The menu now has the smoothing of Timestamp Pacing, and our `picture-effects`, which without the sandbox only change with the next stream. On the Controllers page, [SharedPads.qml](../plugins/gamepad-ui/qml/SharedPads.qml) explains sharing, says why a controller can't be shared, has a button to refresh, and says when a new list drops changes.
+
+**Checked:** with virtual controllers, a made-up Tsuki, and Tsuki's rules as read from the code of 1.0.8 and `ebf0242`. **Not checked:** a real stream, and whether Tsuki's question takes the focus in Game Mode on the Deck. What follows is the plan for it.
+
 ### Live edits and reconnects
 
 - [Viewer::result](../common/viewer.h) currently discards `ACTION` replies. Track one correlated review at a time. Show pending, refused, timed out, saved but not confirmed live, or applied. Refresh on stale handles; never replay end/disconnect/reconnect or silently queue duplicate confirmations. Clear obsolete fields/profile and close stale submenus on revocation. Keep keyboard/disconnect escape paths when no launcher reviewer is available.
@@ -172,6 +176,10 @@ Reference: [viewer requests, navigation and grants](https://github.com/Nonary/St
 
 ## 4. Say why the scaler or pacing isn't working
 
+**Done.** Rows in the launcher's settings have a warning when something keeps them from working, such as a missing or switched off half, FSR Frame Smoothing, LS1 with HDR, or settings that pacing can't work with. The scaler has one switch in the settings and under Plugins, in [PluginStore.qml](../plugins/gamepad-ui/qml/PluginStore.qml). If Tsuki only saves one half, the launcher says so and changes nothing back. Without the sandbox, the plugin that does the pacing can be chosen next to its settings, and on Linux the launcher no longer asks for frame pacing when another plugin does it.
+
+In the sandbox, Tsuki doesn't tell the launcher which plugin was chosen, whether the scaler has a graphics card, or whether LS1's files were picked. Those rows say "Not known here", explain what is needed, and lead to Tsuki. Checked with a made-up Tsuki only. What follows is the plan for it.
+
 - **Scaler without a graphics card:** in the sandbox, the scaler steps aside until the user picks a card. Today the log, `install.ps1` and the help text in Tsuki's window say so, but our launcher doesn't. Say it next to the scaler there too, with the way to Tsuki's "GPU for custom shaders". The launcher can't see whether a card was picked, so word it as a requirement, not as an error. Never grant GPU access automatically.
 - **Scaler pair:** treat the scaler and its frame copy as one native switch **everywhere**, including Plugins → Installed. Detect missing halves, mixed enablement and conflicts with FSR Frame Smoothing. Confirm both writes and report partial failure; don't blindly undo a concurrent edit. In isolation the two halves have separate rows (§1).
 - **LS1** requires SDR and the user's copy of Lossless Scaling. Distinguish the GPU grant from shader files needing reapproval after updates. Never store or ship those shaders.
@@ -180,6 +188,8 @@ Reference: [viewer requests, navigation and grants](https://github.com/Nonary/St
 **Acceptance:** with a missing half, a mixed pair, no graphics card and no pacing choice, the launcher names the problem and where to fix it, and nothing is changed without the user.
 
 ## 5. Sound counters
+
+**Done** in `listen()` and `fresh()`. A new stream also starts without the numbers of the last one, even if the sound starts later than the graphs. The test has the example below. What follows is how it was before, and the plan for it.
 
 Native `listen()` in [measure.h](../plugins/graphs/measure.h) subtracts unsigned counters, so a counter that starts over gives a huge number of gaps. The sandbox path already guards against that. A new session also keeps the old counters and read position, because `fresh()` doesn't clear them.
 
@@ -221,5 +231,6 @@ We can't change Tsuki, and nothing waits for these. They are only worth reportin
 - **Review baseline:** 19/19 selected CTest entries passed on the existing Windows `build/new-5ec9850` build, including launcher with/without helper, sizes, menu, virtual controllers, graphs, audio buffer, timestamp, picture plan and scaler recipe. This was not a clean rebuild, a GPU benchmark or a real stream. No Linux, hardware, installer or live permission-flow results are implied.
 - **Revision:** the erased settings were reproduced in a scratch copy of the launcher's tests. The other findings come from reading the code of both repositories. The comparison with CUI wasn't repeated, and nothing was tried in a real stream or on the Deck.
 - Extend `tst_gamepad.qml`, `MockPlugins.qml` and `Mocks.qml` to model non-writable peer pages, delayed receipts, native actions and host-pushed changes. Exercise the packed RCC with Tsuki's `ui/windows/tests/gamepad_launcher.pro` and the actual trusted editor; mock tests alone cannot verify focus handoff or approvals.
+- **Orders 4 to 6:** all 29 tests passed on Windows and all 28 on Linux, with Tsuki `ebf0242`. No real stream, and nothing on the Deck.
 - Before release, rebuild against the pinned submodules. Run full `ctest --test-dir build --output-on-failure` on Windows and Linux, [test.ps1](../test.ps1) with `-Play` on a disposable Windows copy, and Linux launcher/provider checks. Cover stock and Gamepad UI, helper absent/present, sandbox denied/approved with and without GPU, and native. Use process-only sandbox overrides in tests. The demo clip does not establish real GPU-grant or session-hook behavior.
 - **Couch test:** after installing and choosing providers, use only a controller to find and change a buffer value, reset a game override, order two pads, start, open the menu, toggle stats, decline then approve an edit, reconnect, disconnect without ending the game, and verify the next launch. Do this on the Deck in Game Mode too, and leave one of Tsuki's questions open for a while. Repeat after denying permissions and removing a companion plugin. Pass if users always have a way back, no unintended game input is sent, and saved, live and unavailable settings are distinguishable.

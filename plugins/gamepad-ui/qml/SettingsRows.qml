@@ -2,7 +2,7 @@ import QtQuick
 
 // Every row of the settings page, for the scope it shows. Rows that a plugin
 // adds come from the settings that plugin has, so they are gone when it is.
-// Row: {key, kind, section, label, help, off, text, set, ...} with kind
+// Row: {key, kind, section, label, help, off, trouble, text, set, ...} with kind
 //   head (a section), sub (a smaller heading), flag, pick {list}, number {from, to, step, show}, action, text,
 //   away {away}, which only Tsuki can change, and opens there
 QtObject {
@@ -29,16 +29,32 @@ QtObject {
     signal stored
 
     readonly property string timestamp: "core.vrr.xanderfrangos.timestamp"
-    readonly property string scaler: "core.video-draw.xanderfrangos.scaler"
+    readonly property string scaler: store.scaler
     readonly property string picture: "core.video-draw.xanderfrangos.picture"
-    readonly property string frames: "core.video-filter.xanderfrangos.scaler"
+    readonly property string frames: store.frames
     readonly property string sound: "core.audio-output.xanderfrangos.buffer"
     readonly property string pads: "core.controller-source.xanderfrangos.pads"
     readonly property string graphs: "core.video-draw.xanderfrangos.graphs"
     readonly property string menu: "core.video-draw.xanderfrangos.moonlight-menu"
-    readonly property string repair: "core.video-repair.fsr3"
-    // Tsuki on Linux only asks Timestamp Pacing for times with frame pacing on, so StreamOptions turns that on for it
-    readonly property bool paces: store.linux && !!store.page(timestamp) && store.value(timestamp, "pacing") === true
+    readonly property string repair: store.repair
+    // Tsuki on Linux only asks Timestamp Pacing for times with frame pacing on, so StreamOptions turns that on for it.
+    // Not if another plugin does the pacing. The sandbox doesn't tell, so there it goes by the setting alone
+    readonly property bool paces: store.linux && !!store.page(timestamp) && store.value(timestamp, "pacing") === true && !store.idle(timestamp)
+    function unpaced() { // why Timestamp Pacing isn't used with the settings for all PCs, or nothing
+        if (!store.page(timestamp) || store.value(timestamp, "pacing") !== true) return "";
+        if (store.idle(timestamp)) return store.idle(timestamp);
+        if (now.vrr) return now.vsync && !store.linux ? qsTr("With VRR, V-Sync has to be off for this.") : "";
+        if (!now.vsync) return qsTr("Needs V-Sync or VRR.");
+        return now.ultraLowLatency ? qsTr("Ultra Low Latency has to be off for this.") : paces || now.pacing ? "" : qsTr("Needs Frame pacing.");
+    }
+    // Which of several plugins does a job, without the sandbox
+    function picker(key, id, label) {
+        const c = store.choice(id);
+        if (!c) return [];
+        const none = qsTr("Tsuki uses none until you choose one."), some = qsTr("%1 does this until you choose.").arg(store.nameOf(c.active[0] || ""));
+        return [{key: key, kind: "action", label: label, help: qsTr("Only one plugin can do this. Applies to the next stream."), text: c.needed ? qsTr("Needs a choice") : store.nameOf(c.active[0] || ""),
+            trouble: !c.needed ? "" : c.active.length ? some : none, run: () => app.pickPlugin(c)}];
+    }
 
     function open(to) {
         scope = to; note = "";
@@ -127,7 +143,7 @@ QtObject {
                 {off: adaptive ? f.vrr ? qsTr("Borderless with VRR") : qsTr("Borderless with Ultra Low Latency") : ""}),
             flag("vsync", qsTr("V-Sync"), qsTr("Prevents tearing. Turning it off can reduce delay.")),
             flag("ultraLowLatency", qsTr("Ultra Low Latency"), qsTr("Keeps only one frame waiting for the display."), {off: f.vsync ? "" : qsTr("Needs V-Sync")}),
-            flag("pacing", qsTr("Frame pacing"), qsTr("Spreads frames evenly on a display with a fixed refresh rate."), {off: f.vrr ? qsTr("Not used with VRR") : !f.vsync ? qsTr("Needs V-Sync") : paces && !f.ultraLowLatency ? qsTr("Timestamp Pacing does this") : ""}),
+            flag("pacing", qsTr("Frame pacing"), qsTr("Spreads frames evenly on a display with a fixed refresh rate."), {off: f.vrr ? qsTr("Not used with VRR") : !f.vsync ? qsTr("Needs V-Sync") : paces && !f.ultraLowLatency ? away ? qsTr("On for Timestamp Pacing") : qsTr("Timestamp Pacing does this") : ""}),
             flag("vrr", qsTr("VRR"), qsTr("Variable refresh rate, for G-SYNC and FreeSync displays. The highest frame rate moves a little below the display's."))
         ];
         if (f.vrr) rows.push(
@@ -143,7 +159,7 @@ QtObject {
             flag("vrrSmooth", qsTr("Smooth VRR timing"), qsTr("Evens out small changes in the game PC's frame timing. Can add a little delay.")));
         if (away) rows.push(...(all ? tsukiRows.smoothing : []));
         else if (all && store.page(repair)?.settings.some(s => s.key === "enabled"))
-            rows.push(...plugin(repair, {enabled: {label: qsTr("FSR Frame Smoothing"), help: linux ? qsTr("Evens out microstuttering by moving frames that arrive early or late. Adds up to a frame of delay.") : qsTr("Evens out microstuttering by moving frames that arrive early or late. Needs VRR and adds up to a frame of delay. Can't be used with upscalers and picture effects.")}}, ["enabled"]));
+            rows.push(...plugin(repair, {enabled: {label: qsTr("FSR Frame Smoothing"), help: linux ? qsTr("Evens out microstuttering by moving frames that arrive early or late. Adds up to a frame of delay.") : qsTr("Evens out microstuttering by moving frames that arrive early or late. Needs VRR and adds up to a frame of delay. Can't be used with upscalers and picture effects."), trouble: store.scaling.smoothed ? qsTr("Upscalers and picture effects have to be off for this.") : ""}}, ["enabled"]));
         for (const row of rows) if (!row.help.includes(again) && !row.plugin) row.help += " " + again;
         return rows;
     }
@@ -156,6 +172,8 @@ QtObject {
         return page.settings.filter(s => !only || only.includes(s.key)).map(s => {
             const value = store.value(id, s.key), set = v => store.set(id, s.key, v);
             const row = Object.assign({key: id + "/" + s.key, plugin: id, label: s.label, help: s.help || "", value: value, fallback: s.default, set: set}, words?.[s.key]);
+            if (s.key === "enabled" && (id === scaler || id === frames)) return Object.assign(row, {kind: "flag", value: store.scaling.on, text: onOff(store.scaling.on), mixed: store.scaling.mixed, trouble: store.scaling.trouble, set: v => store.scale(v),
+                help: qsTr("Turns both halves of it on or off, which only work together. FSR Frame Smoothing has to be off.")});
             if (s.kind === "boolean") return Object.assign(row, {kind: "flag", text: onOff(value)});
             if (s.kind === "choice") return Object.assign(row, {kind: "pick", list: s.choices.map(c => [c, c]), text: String(value)});
             if (s.kind !== "integer") return {key: row.key, plugin: id, kind: "text", label: row.label, help: qsTr("This kind of setting can't be changed here."), text: String(value)};
@@ -165,14 +183,18 @@ QtObject {
     }
     // Only its switch while a plugin is off
     function switched(id, key) { const rows = plugin(id); return store.value(id, key) ? rows : rows.filter(row => row.key === id + "/" + key); }
-    function scaling() { return upscalers().concat(switched(picture, "enabled")); } // the second is for the sandbox
+    function timing() {
+        return picker("pacing plugin", timestamp, qsTr("Which plugin does the pacing")).concat(switched(timestamp, "pacing").map(row => row.key === timestamp + "/pacing" ? Object.assign(row, {trouble: unpaced()}) : row));
+    }
+    function scaling() { return picker("picture plugin", store.page(scaler) ? scaler : picture, qsTr("Which plugin does the picture effects")).concat(upscalers(), switched(picture, "enabled")); } // the last is for the sandbox
     function upscalers() {
         if (!store.page(scaler)) return [];
-        const both = store.page(frames) ? [scaler, frames] : [scaler], on = both.every(id => store.value(id, "enabled")), value = key => store.value(scaler, key);
-        const first = {key: "scaling", plugin: scaler, kind: "flag", label: qsTr("Upscalers and picture effects"), value: on, text: onOff(on), set: v => { for (const id of both) store.set(id, "enabled", v); },
+        const now = store.scaling, on = now.on, value = key => store.value(scaler, key);
+        const first = {key: "scaling", plugin: scaler, kind: "flag", label: qsTr("Upscalers and picture effects"), value: on, mixed: now.mixed, trouble: now.trouble, text: onOff(on), set: v => store.scale(v),
             help: qsTr("While this is on, PyroWave can't decode straight into graphics memory, which adds a little delay.")};
         const sharp = {FSR1: "fsr1_sharpness", MAKO: "mako_sharpness", LS1: "ls1_sharpness"};
-        return [first].concat(on ? plugin(scaler).filter(row => {
+        const hdr = {upscaler: {trouble: value("upscaler") === "LS1" && model.now.hdr ? qsTr("LS1 needs HDR to be off.") : ""}};
+        return [first].concat(on ? plugin(scaler, hdr).filter(row => {
             const key = row.key.split("/")[1];
             return key !== "enabled" && (!key.endsWith("_sharpness") || key === sharp[value("upscaler")]) && (key !== "temporal" || value("dithering") !== "Off");
         }) : []);
@@ -181,13 +203,13 @@ QtObject {
     // In Tsuki's sandbox, only Tsuki can change the settings of plugins. So there each plugin has one
     // row, which says what is saved and opens the rest in Tsuki's window.
     readonly property bool away: store.elsewhere
-    function handed(id, label, keys, help) {
+    function handed(id, label, keys, help, trouble) {
         const page = store.page(id);
         if (!page) return [];
         const main = page.settings.find(s => s.key === (id === timestamp ? "pacing" : "enabled") && s.kind === "boolean"), on = !main || page.config[main.key] === true;
         const says = s => s.kind === "boolean" ? onOff(page.config[s.key] === true) : String(page.config[s.key]);
         const shown = on ? page.settings.filter(s => keys?.includes(s.key)) : [], rest = page.settings.filter(s => s !== main).slice(0, 3);
-        return [{key: id + "/tsuki", plugin: id, kind: app?.canShow ? "away" : "text", away: qsTr("Change in Tsuki"), label: label || page.name,
+        return [{key: id + "/tsuki", plugin: id, kind: app?.canShow ? "away" : "text", away: qsTr("Change in Tsuki"), label: label || page.name, trouble: trouble || "",
             text: page.invalid ? qsTr("Can't be read") : (main ? [onOff(on)] : []).concat(shown.map(says)).join(" · "),
             help: page.invalid ? qsTr("The saved settings of this plugin can't be read, so Tsuki uses its defaults.") : help ?? rest.map(s => s.label + ": " + says(s)).join(" · "),
             run: () => app.inTsuki(id, () => store.manager.showSettings(id))}];
@@ -196,14 +218,16 @@ QtObject {
         return app?.canSwitch ? [{key: key, kind: "away", away: qsTr("Switch to Tsuki"), label: label, help: help, text: text || "", run: () => app.askSwitch(plugins)}] : [];
     }
     readonly property var tsukiRows: !away ? ({}) : ({
-        timing: handed(timestamp, qsTr("Timestamp Pacing"), ["smoothing"], qsTr("Shows each frame at the time the game PC captured it. This is what is saved, not whether it is in use."))
+        timing: handed(timestamp, qsTr("Timestamp Pacing"), ["smoothing"], qsTr("Shows each frame at the time the game PC captured it. This is what is saved, not whether it is in use."), unpaced())
             .concat(store.page(timestamp) ? switching("pacing plugin", qsTr("Which plugin does the pacing"), qsTr("Only one can, and Tsuki uses none until you pick one. This is under Core on Tsuki's plugin page."), true, qsTr("Not known here")) : []),
-        smoothing: handed(repair, qsTr("FSR Frame Smoothing"), [], qsTr("Evens out microstuttering by moving frames that arrive early or late. Can't be used with upscalers and picture effects.")),
-        picture: [...handed(scaler, qsTr("Upscalers and picture effects"), ["upscaler"], qsTr("Also needs the frame copy below, and a graphics card under \"GPU for custom shaders\" on Tsuki's plugin page. Without one, it stays off.")),
-            ...handed(frames, qsTr("Frame copy for upscalers"), [], qsTr("The other half of the upscalers. Turn both on or both off. While it is on, PyroWave can't decode straight into graphics memory, which adds a little delay.")),
+        smoothing: handed(repair, qsTr("FSR Frame Smoothing"), [], qsTr("Evens out microstuttering by moving frames that arrive early or late. Can't be used with upscalers and picture effects."), store.scaling.smoothed ? qsTr("Upscalers and picture effects have to be off for this.") : ""),
+        picture: [...handed(scaler, qsTr("Upscalers and picture effects"), ["upscaler"], qsTr("Also needs the frame copy and a graphics card, which the next rows are about. LS1 only works with SDR streams."), store.scaling.trouble),
+            ...handed(frames, qsTr("Frame copy for upscalers"), [], qsTr("The other half of the upscalers. Turn both on or both off. While it is on, PyroWave can't decode straight into graphics memory, which adds a little delay."), store.scaling.mixed || !store.page(scaler) ? store.scaling.trouble : ""),
+            ...(!store.runs(scaler) ? [] : [...switching("scaler card", qsTr("Graphics card for the upscalers"), qsTr("In the sandbox, they need the one you pick under \"GPU for custom shaders\". That is under Core on Tsuki's plugin page. Without one, Tsuki scales the picture."), true, qsTr("Not known here")),
+                ...(store.value(scaler, "upscaler") === "LS1" ? switching("scaler files", qsTr("Shader files for LS1"), qsTr("Pick Lossless.dll from Lossless Scaling under \"Optional shader files\", on the same page as the graphics card. Needed again after each update of these plugins."), true, qsTr("Not known here")) : [])]),
             ...handed(picture, qsTr("Picture effects"), [])],
         sound: handed(sound, qsTr("Audio Buffer"), ["buffer"]),
-        pads: handed(pads, qsTr("Controllers plugin"), [], qsTr("Keeps the order of controllers, and opens the in-stream menu.")),
+        pads: handed(pads, qsTr("Controllers plugin"), [], qsTr("Keeps the order of controllers, and opens the in-stream menu with the shortcut you choose. DualSense adaptive triggers, light bar, speaker and detailed haptics only work while this is off.")),
         menu: [...handed(menu, qsTr("In-stream menu"), []),
             ...(store.page(menu) ? handed(pads, qsTr("Shortcut for the menu")).map(row => Object.assign(row, {key: row.key + " shortcut", help: qsTr("A setting of the Controllers plugin. Start+Y always works."),
                 text: store.page(pads).config.enabled === false ? "Start+Y" : String(store.page(pads).config.sandbox_shortcut ?? "").replace("Only ", "")})) : [])],
@@ -227,7 +251,7 @@ QtObject {
         section(qsTr("Video"), video());
         section(qsTr("Display and timing"), display());
         if (all) {
-            section(qsTr("Timestamp pacing"), away ? tsukiRows.timing : switched(timestamp, "pacing"));
+            section(qsTr("Timestamp pacing"), away ? tsukiRows.timing : timing());
             section(qsTr("Scaling and picture"), away ? tsukiRows.picture : scaling());
         }
         section(qsTr("Audio"), [
@@ -245,7 +269,7 @@ QtObject {
             flag("reverse", qsTr("Reverse mouse scrolling"), "")
         ]);
         section(qsTr("Controllers"), [
-            ...(all && app?.hasControllersPage ? [action("controllers", qsTr("Controller order"), qsTr("Choose which controller is which player, or turn one off."), () => app.go("controllers"))] : []),
+            ...(all && app?.hasControllersPage ? [action("controllers", qsTr("Controller order"), app.isolated ? qsTr("Choose which controller is which player, turn one off, or share its touchpad and motion.") : qsTr("Choose which controller is which player, or turn one off."), () => app.go("controllers"))] : []),
             flag("swapPad", qsTr("Swap A/B and X/Y"), qsTr("For the button layout of Nintendo controllers. Also applies here.")),
             flag("padMouse", qsTr("Hold Start to control the mouse"), ""),
             flag("forcePad", qsTr("Always connect a controller"), qsTr("Games see a controller even when none is connected here.")),

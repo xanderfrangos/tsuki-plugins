@@ -4,7 +4,7 @@ FSR1, MAKO and LS1 upscaling, debanding and dithering.
 
 **In Tsuki's sandbox, give it a graphics card first:** under Settings → Plugins → Core, pick **Hardware adapter** for it under **GPU for custom shaders**, or your card on Linux. Until then it steps aside, and Tsuki scales the picture. Tsuki gives it the card in streams, but not in its test clip. [Picture Effects for the Sandbox](../picture-effects/README.md) does a part of this without a graphics card. See the [main README](../../README.md#tsukis-sandbox).
 
-It shows up as two plugins in Tsuki. **Keep both on, or turn both off.** *Upscalers and Picture Effects* draws the picture and has the settings. *Upscalers and Picture Effects (frame copy)* gives it each decoded frame.
+It shows up as two plugins in Tsuki. **Keep both on, or turn both off.** The [Gamepad UI](../gamepad-ui/README.md) has one switch for both, except in the sandbox. *Upscalers and Picture Effects* draws the picture and has the settings. *Upscalers and Picture Effects (frame copy)* gives it each decoded frame.
 
 ## Settings
 

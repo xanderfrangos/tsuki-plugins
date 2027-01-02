@@ -5,7 +5,7 @@
   "name": "Controllers (xanderfrangos)",
   "settings": [
     {"key": "enabled", "kind": "boolean", "label": "Use this plugin for controllers", "default": true,
-     "help": "Takes the place of Tsuki's controller input. DualSense adaptive triggers, light bar, speaker and detailed haptics only work without it."},
+     "help": "Takes the place of Tsuki's controller input. DualSense adaptive triggers, light bar, speaker and detailed haptics only work without it. The in-stream menu then needs a keyboard, or Start+Y in Tsuki's sandbox."},
     {"key": "sandbox_shortcut", "kind": "choice", "label": "Menu shortcut in Tsuki's sandbox", "choices": ["Start+Select+L1+R1", "Start+Select", "Hold Select", "Hold Start", "Only Start+Y"], "default": "Start+Select+L1+R1",
      "help": "In the sandbox, Tsuki opens the in-stream menu with Start+Y, and this presses it for you. Hold Start+Select+L1+R1 for 1.5 seconds to disconnect. With Only Start+Y, they disconnect at once, as in Tsuki. Without the sandbox, the setting is on the menu's page."}
   ]

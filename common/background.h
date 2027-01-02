@@ -93,9 +93,10 @@ class Background {
 public:
   explicit Background(FilePath program = tsukiProgram()) : program(std::move(program)) {}
   ~Background() { finish(); }
-  // Later changes to the same setting replace earlier ones that weren't saved yet.
+  // Later changes to the same setting replace earlier ones that weren't saved yet. Ones that
+  // could not be saved get another chance together with the next of that page.
   void save(const std::string &page, const std::string &key, const std::string &value) {
-    { std::lock_guard<std::mutex> hold(lock); changes[page][key] = value; saveAt = tickMs() + 400; }
+    { std::lock_guard<std::mutex> hold(lock); changes[page][key] = value; changes[page].insert(missed[page].begin(), missed[page].end()); missed.erase(page); saveAt = tickMs() + 400; }
     start();
   }
   void run(std::function<void(const FilePath &program)> task) {
@@ -111,6 +112,7 @@ public:
   }
 
   std::atomic<bool> stopping{false}; // for a task that nobody needs any more
+  std::function<void(const std::string &page)> failed; // on the thread, when that could not be saved. Set it before the first change
 
 private:
   using Changes = std::map<std::string, std::map<std::string, std::string>>;
@@ -119,7 +121,7 @@ private:
   std::condition_variable wake;
   std::thread worker;
   std::deque<std::function<void(const FilePath &)>> tasks;
-  Changes changes;
+  Changes changes, missed;
   uint64_t saveAt = 0;
 
   void start() {
@@ -136,7 +138,16 @@ private:
       } else if (!changes.empty() && (stopping || tickMs() >= saveAt)) {
         const Changes now = std::move(changes);
         changes.clear();
-        hold.unlock(); store(now); hold.lock();
+        hold.unlock();
+        for (const auto &page : now) {
+          if (store(page)) continue;
+          { // with a change that came meanwhile, or the next one. Newer values stay
+            std::lock_guard<std::mutex> again(lock);
+            (changes.count(page.first) ? changes : missed)[page.first].insert(page.second.begin(), page.second.end());
+          }
+          if (failed) failed(page.first);
+        }
+        hold.lock();
       } else if (stopping) return;
       else if (changes.empty()) wake.wait(hold);
       else wake.wait_for(hold, std::chrono::milliseconds(50));
@@ -148,17 +159,17 @@ private:
     const size_t before = out.find_last_of('\n', end), from = before == std::string::npos ? 0 : before + 1;
     return Json::parse(out.substr(from, end + 1 - from));
   }
-  void store(const Changes &all) {
-    for (const auto &page : all) for (int attempt = 0; attempt < 3; ++attempt) { // the plugin page can save at the same time
+  bool store(const Changes::value_type &page) {
+    for (int attempt = 0; attempt < 3; ++attempt) { // the plugin page can save at the same time
       const Json state = last(runProgram(program, {"plugins", "manage", "state"}, 10000));
       const Json *found = nullptr;
       const Json &pages = state["state"]["settings"]["pages"];
       for (auto &p : pages.members) if (p.second["id"].text == page.first) found = &p.second;
 #ifndef _WIN32
       // Ours that take the place of a part of Tsuki have no page there
-      if (!found && state && !sharedFolder().empty() && saveFileSettings(page.first, page.second)) break;
+      if (!found && state && !sharedFolder().empty() && saveFileSettings(page.first, page.second)) return true;
 #endif
-      if (!found) { std::fprintf(stderr, "[settings] %s can't be saved now\n", page.first.c_str()); break; }
+      if (!found) { std::fprintf(stderr, "[settings] %s can't be saved now\n", page.first.c_str()); return false; }
       // Saving replaces all of a page's changed settings, so keep the others.
       std::map<std::string, std::string> values = page.second;
       for (auto &o : (*found)["overridden"].members) values.emplace(o.second.text, (*found)["config"][o.second.text.c_str()].text);
@@ -169,8 +180,9 @@ private:
         if (!setting || (*setting)["default"].text == v.second) continue; // back to the default
         body += (body.empty() ? "" : ",") + Json::quote(v.first) + ":" + ((*setting)["kind"].text == "choice" ? Json::quote(v.second) : v.second);
       }
-      if (last(runProgram(program, {"plugins", "manage", "save-settings", page.first, (*found)["revision"].text, "{" + body + "}"}, 10000))["ok"].on()) break;
-      if (attempt == 2) std::fprintf(stderr, "[settings] %s could not be saved\n", page.first.c_str());
+      if (last(runProgram(program, {"plugins", "manage", "save-settings", page.first, (*found)["revision"].text, "{" + body + "}"}, 10000))["ok"].on()) return true;
     }
+    std::fprintf(stderr, "[settings] %s could not be saved\n", page.first.c_str());
+    return false;
   }
 };

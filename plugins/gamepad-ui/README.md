@@ -22,11 +22,13 @@ Settings for PCs and plugins are the ones Tsuki's launcher uses. A change for al
 
 **Settings for one game** are kept by Tsuki, which uses them with or without its sandbox and from either launcher. Bitrate, V-Sync and VRR changed in the in-stream menu go there too. Older versions of the Gamepad UI had a file for these. Without the sandbox, each game's old settings are copied to Tsuki once, when you start the game or open its settings, unless Tsuki already has some.
 
+**If a plugin can't work,** its row says why, such as when only one half of the upscalers is on, or when you still have to choose the plugin for the pacing. The upscalers are two plugins for Tsuki, but have one switch here.
+
 **Interface size,** under Interface, makes everything in the launcher smaller or larger, from 80% to 150%. It applies right away. The menu and graphs over a stream keep their size.
 
 ## Known gaps
 
-- **In Tsuki's sandbox,** Tsuki asks before it wakes or forgets a PC, and before it shares a controller's touchpad, gyro and battery. The Controllers page only knows what kind each controller is, without names, battery or a way to find one. The settings and the Plugins page show what is saved for each plugin, and open Tsuki's window to change it. To install or choose plugins, they switch to Tsuki's launcher, as F10 does. See the [main README](../../README.md#tsukis-sandbox).
+- **In Tsuki's sandbox,** Tsuki asks before it wakes or forgets a PC, and before it shares a controller's touchpad, gyro and battery. The Controllers page only knows what kind each controller is, without names, battery or a way to find one. The settings and the Plugins page show what is saved for each plugin, and open Tsuki's window to change it. To install or choose plugins, or to give the upscalers a graphics card, they switch to Tsuki's launcher, as F10 does. Tsuki doesn't tell the Gamepad UI what was chosen there. See the [main README](../../README.md#tsukis-sandbox).
 - **Automatic bitrate for a game on a PC with a fixed one** is saved as the recommended number, because Tsuki would stream at 8 Mbps otherwise. It follows changes to the game's settings, but not later ones to the PC's resolution, frame rate or codec. Choose Automatic again after those.
 - Tsuki's launcher doesn't adjust an automatic bitrate to the resolution, frame rate or codec that are set for a game. The Gamepad UI does.
 - English only.

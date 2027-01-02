@@ -66,6 +66,17 @@ TestCase {
         win.gameMenu(1); sheet.text = "Has settings that are only for this game."; shown("game menu");
         win.trail = ["pcs"];
         win.openSettings(); every("settings");
+        // What the launcher says when a plugin can't work
+        const made = backend.plugins, was = [made.settingsPages, made.choices];
+        made.settingsPages = was[0].map(p => p.id === win.plugins.frames ? Object.assign({}, p, {config: {enabled: false}}) : p);
+        made.choices = was[1].concat([["video-pacing", "core.vrr.xanderfrangos.timestamp"], ["picture.effect", win.plugins.scaler]].map(one => ({claim: one[0], title: one[0], needed: true, active: [], options: [{id: one[1], runs: [one[1]]}, {id: "core.video-decoder", runs: ["core.video-decoder"]}]})));
+        for (let round = 0; round < 2; ++round) {
+            win.openSettings();
+            page.rows.forEach((row, i) => { if (row.trouble || row.key.endsWith(" plugin")) { page.view.currentIndex = i; look("settings with trouble"); } });
+            win.trail = ["pcs"]; win.go("plugins"); look("plugins with trouble"); win.back();
+            made.choices = made.choices.map(c => Object.assign({}, c, {needed: false, active: ["core.video-decoder"]}));
+        }
+        made.settingsPages = was[0]; made.choices = was[1];
         sheet.show({title: "Language", rows: Array(30).fill({label: "English"}), row: 29}); shown("long list");
         win.openSettings({kind: "pc", endpoint: studio, name: "Studio PC"}); every("settings for a PC", 3);
         win.openSettings({kind: "game", endpoint: studio, identity: "abcd", id: "2", name: "Night Signal"}); every("settings for a game", 3);
@@ -95,6 +106,9 @@ TestCase {
         } });
         win.trail = ["pcs"]; win.go("plugins");
         tsuki.rows.forEach((row, i) => { if (tsuki.usable(i)) { tsuki.view.currentIndex = i; look("plugins in the sandbox"); } });
+        win.trail = ["pcs"]; win.go("controllers"); look("controllers in the sandbox");
+        backend.asker.reply(true, {controllers: [["a", "playstation", true], ["b", "xbox", false], ["c", "nintendo", false]].map(one => ({id: one[0], family: one[1], visible: true, telemetry: one[2], telemetryAvailable: one[2]}))});
+        win.note = "A controller came or went, so this is a new list. Your changes were not saved."; look("controllers in the sandbox"); win.back();
         win.askSwitch(true); shown("switch to Tsuki");
         win.help(); shown("help in the sandbox");
         backend.actions = null; backend.sandboxed = win.isolated = false; win.trail = ["pcs"];

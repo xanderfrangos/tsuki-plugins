@@ -13,12 +13,19 @@
 
 class Menu {
 public:
+  Menu() {
+    background.failed = [this](const std::string &page) {
+      hold h(lock);
+      say(page == PICTURE_PAGE ? L"This could not be saved." : L"Applied for this stream only. It could not be saved.", true);
+    };
+  }
+  ~Menu() { background.finish(); } // while there still is a note to write it in
   // The halves say when they run. Without the picture there is no menu, and the
   // buttons that open it disconnect, as they do in Tsuki.
   void drawing(bool on, Shortcut how = Shortcut::FourButtons) {
     hold h(lock);
     canDraw = on; shortcut = how;
-    if (on) { rows = {}; rows.stream = StreamArgs::read(); game = wide(rows.stream.name); findName(); } else shut();
+    if (on) { rows = {}; note.clear(); rows.stream = StreamArgs::read(); game = wide(rows.stream.name); findName(); } else shut();
     ended(h, on);
   }
   void listening(bool on) { hold h(lock); canAct = on; actions = 0; mouse.drop(); ended(h, on); }
@@ -29,14 +36,23 @@ public:
 
   // In Tsuki's sandbox, the controller half is in another process. Tsuki then opens the
   // menu for Start+Y, passes on what is pressed in it, and does what it is asked.
-  void asking(bool on) { hold h(lock); tsuki.restart(); if (rows.take({}) && on) rebuild(); }
+  void asking(bool on) { hold h(lock); tsuki.restart(); askedTsukiAt = 0; if (rows.take({}) && on) rebuild(); }
   Viewer &viewer() { return tsuki; } // for the tests
-  int32_t poll(uint64_t nowUs, StreamingProposalV1 *proposal, uint8_t *out, uint32_t capacity) { hold h(lock); return tsuki.poll(nowUs, proposal, out, capacity); }
+  uint64_t patience = 300;           // in milliseconds, before it says that it waits for Tsuki. Newer versions answer at once
+  int32_t poll(uint64_t nowUs, StreamingProposalV1 *proposal, uint8_t *out, uint32_t capacity) {
+    hold h(lock);
+    const int32_t what = tsuki.poll(nowUs, proposal, out, capacity);
+    heard();
+    return what;
+  }
   void answered(uint32_t tag, bool accepted, const uint8_t *data, size_t size) {
     hold h(lock);
     const Json reply = tsuki.result(tag, accepted, data, size);
     if (!reply && tsuki.allowed) return;
-    if (rows.take(reply) && open) rebuild();
+    const bool had = rows.remote, differs = rows.take(reply);
+    if (had && !reply && opener == NAVIGATOR) shut(); // the controller can't reach it any more
+    heard();
+    if (differs && open) rebuild();
     for (const auto &one : reply["navigation"].members) {
       const std::string &what = one.second.text;
       if (what == "open") {
@@ -170,7 +186,11 @@ public:
     std::wstring title, text;
   };
   uint32_t version() { hold h(lock); return changes; }
-  uint32_t opening() { hold h(lock); return open ? openings : 0; }
+  uint32_t opening() { // asked at every refresh, which Tsuki's questions don't stop
+    hold h(lock);
+    if (open && !saidSo && waits()) { saidSo = true; changed(); }
+    return open ? openings : 0;
+  }
   bool pointing() { hold h(lock); return std::any_of(hands.begin(), hands.end(), [](const auto &one) { return one.second.mouse; }); }
   Shown look() {
     hold h(lock);
@@ -198,6 +218,8 @@ private:
   struct Row { Item item; std::string value; };
   static constexpr int MOST = 8;
   static constexpr uint32_t NAVIGATOR = ~0u; // stands for the controller that Tsuki passes on
+  static constexpr const char *PICTURE_PAGE = "core.video-draw.xanderfrangos.picture";
+  enum class Asked { Setting, Again, End }; // what Tsuki was asked for last
   std::mutex lock;
   std::function<void()> onChange;
   LiveRows rows;
@@ -213,6 +235,10 @@ private:
   std::vector<Level> levels;
   std::vector<Row> items;
   MenuView view;
+  std::wstring note; // how the last change went, until something else happens
+  Asked asked = Asked::Setting;
+  uint64_t askedTsukiAt = 0; // 0 if it isn't waiting
+  bool saidSo = false;       // that it waits
   int pushed = 0;
   uint32_t actions = 0, changes = 0, openings = 0, guideFor = 0;
   uint64_t guideUntil = 0, askedAt = 0;
@@ -231,10 +257,35 @@ private:
     levels.assign(1, {Page::Main});
     rebuild();
   }
-  void shut() { if (!open) return; open = false; closed = true; changed(); }
-  void back() { if (levels.size() <= 1) return shut(); levels.pop_back(); rebuild(); }
+  void shut() { if (!open) return; open = false; closed = true; note.clear(); changed(); }
+  void back() { if (levels.size() <= 1) return shut(); levels.pop_back(); note.clear(); rebuild(); }
+  // If the menu is closed, bad news about a setting waits until it is opened again
+  void say(const wchar_t *what, bool bad) { if (open || bad) note = what; if (open) rebuild(); }
+  // While Tsuki asks the user something, it passes on no controller and takes nothing else
+  bool waits() const { return askedTsukiAt && tsuki.busy() && SDL_GetTicks64() >= askedTsukiAt + patience; }
+  bool request(Asked what, const std::string &how) {
+    if (!tsuki.ask(how)) { if (askedTsukiAt) askedTsukiAt = 1; return false; } // says at once what it waits for
+    asked = what; askedTsukiAt = std::max<uint64_t>(SDL_GetTicks64(), 1); saidSo = false;
+    note.clear();
+    return true;
+  }
+  void heard() {
+    using Went = Viewer::Went;
+    const Went how = tsuki.finished();
+    if (how == Went::Nowhere) return;
+    askedTsukiAt = 0;
+    const bool end = asked == Asked::End;
+    switch (how) {
+      case Went::Applied: return say(L"Applied and saved.", false);
+      case Went::Saved: return say(L"Saved. May take effect next stream.", false);
+      case Went::Accepted: return say(end ? L"Ending the session..." : L"Reconnecting to this game...", false);
+      case Went::Refused: return say(end ? L"The session was not ended." : open ? L"Not changed." : L"The last change was not made.", !end);
+      default: return say(end ? L"The session may not have ended." : L"Couldn't confirm the change. Look at its value before you try again.", !end);
+    }
+  }
   void push(Page page, Item setting = Item::None) {
     Level next{page, setting};
+    note.clear();
     if (page == Page::Choices) { // opens on the one in use
       const std::string now = rows.value(setting);
       const auto all = rows.choices(setting);
@@ -285,6 +336,7 @@ private:
   // The rows of the page on screen. Other plugins' settings decide some of them.
   void rebuild(bool tell = true) {
     if (levels.empty()) return;
+    while (levels.size() > 1 && level().page == Page::Choices && !rows.offers(level().setting)) levels.pop_back(); // it is gone, or can't be changed any more
     Level &l = level();
     items.clear();
     view = MenuView();
@@ -312,7 +364,8 @@ private:
         break;
       case Page::Settings:
         view.title = L"Advanced"; view.subtitle = L"Change Settings";
-        view.footnote = rows.remote ? L"V-Sync and bitrate reconnect the stream. Tsuki asks you before it does that." : L"Changes apply now and are saved for later streams.";
+        view.footnote = rows.remote ? std::wstring(L"V-Sync and bitrate reconnect the stream. Tsuki asks you before it does that. For VRR, close this menu and press ") + (opener ? L"Start+Select+X." : L"Ctrl+Alt+Shift+I.") :
+                        rows.later() ? L"Picture effects change with the next stream. Anything else applies now and is saved." : L"Changes apply now and are saved for later streams.";
         for (const Item i : rows.settings()) setting(i);
         break;
       case Page::Vsync:
@@ -334,6 +387,8 @@ private:
     l.first = std::clamp(std::clamp(l.first, l.index - MOST + 1, l.index), 0, std::max(0, n - MOST));
     view.selected = l.index; view.first = l.first; view.most = MOST;
     view.align = l.page != Page::Main && l.page != Page::Advanced;
+    view.note = waits() ? L"Waiting for Tsuki..." : note;
+    view.away = waits() && opener == NAVIGATOR;
     if (!opener) view.hints = {{L"Enter", KEYS, L"Select"}, {L"Backspace", KEYS, L"Back"}};
     else for (const bool yes : {true, false}) view.hints.push_back(glyph(yes != rows.stream.swapFaces, yes ? L"Select" : L"Back"));
     if (tell) changed();
@@ -364,10 +419,11 @@ private:
       if (rows.toggles(row.item)) return change(row.item, rows.other(row.item));
       return push(Page::Choices, row.item);
     }
+    if (row.item == Item::EndSession && rows.remote && !request(Asked::End, "{\"op\":\"end\"}")) return rebuild();
     shut();
     const auto local = [&](int id) { actions |= 1u << id; };
     switch (row.item) {
-      case Item::EndSession: if (rows.remote) tsuki.ask("{\"op\":\"end\"}"); else { quitting = true; leave(); } break;
+      case Item::EndSession: if (!rows.remote) { quitting = true; leave(); } break;
       case Item::Disconnect: leave(); break;
       case Item::PadMouse: { const auto at = hands.find(opener); if (at != hands.end()) point(at->second, ms); break; }
       case Item::Guide: guideFor = opener; guideUntil = ms + 300; break;
@@ -387,11 +443,19 @@ private:
   // disconnect work from the couch either way.
   void leave() { leaving = hasPads; if (canAct) actions |= 1u << STREAMING_LOCAL_DISCONNECT; }
   void change(Item item, const std::string &to) {
+    if (rows.remote) { // the row changes once Tsuki has
+      const std::string how = rows.change(item, to).ask;
+      if (!how.empty()) request(item == Item::Vsync || item == Item::Bitrate ? Asked::Again : Asked::Setting, how);
+      return rebuild();
+    }
     const LiveRows::Change c = rows.change(item, to);
-    if (!c.ask.empty()) tsuki.ask(c.ask); // the row changes once the user agreed
+    note.clear();
     if (!c.page.empty()) background.save(c.page, c.key, c.value);
+    if (c.failed) note = L"Not changed.";
+    if (c.later) note = L"Takes effect with the next stream.";
     if (!c.again.empty()) { // the Gamepad UI saves it and starts the stream again
       if (writeFile(rows.stream.answer, c.again)) { shut(); return leave(); }
+      note = L"Not changed. This could not be saved.";
     }
     rebuild();
   }

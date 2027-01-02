@@ -24,6 +24,7 @@ struct StreamArgs {
   // From the Gamepad UI. Changing one of these means connecting again, which
   // it does when the stream ends with an answer in this file.
   FilePath answer;
+  std::string launch; // which start this is. The Gamepad UI ignores answers about another one
   int bitrate = 0, defaultBitrate = 0, minBitrate = 500, maxBitrate = 150000; // kbps
   bool vrrPossible = false;
 
@@ -75,7 +76,7 @@ struct StreamArgs {
   }
   void takeNote(const Json &j) {
     if (j["app"].text != app || app.empty()) return; // about another stream
-    name = j["name"].text;
+    name = j["name"].text; launch = j["launch"].text;
 #ifdef _WIN32
     answer = wide(j["answer"].text);
 #else

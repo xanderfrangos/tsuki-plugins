@@ -243,6 +243,7 @@ private:
   std::mutex lock;
   Told said;
   bool late = false, haveBuffer = false, haveCalls = false;
+  bool listened = false, leftover = false; // to the shared sound numbers, and before this stream
   float targetMs = 0;
   bool streaming = false, counted = false, haveNetwork = false, haveSound = false, estimated = false, fixed = false, composed = false;
   CaptureEnd end = CaptureEnd::Present;
@@ -277,6 +278,7 @@ private:
     before = Point(); hostJerk = Span();
     smoothness = score();
     said = {}; late = haveBuffer = haveCalls = false;
+    leftover = listened; underruns = refusals = 0; targetMs = 0;
     breaks = 0; counted = haveNetwork = haveSound = estimated = haveRtp = false;
     assembledUs = videoBytes = lastVideoBytes = displayedUs = submittedUs = intervalUs = refreshUs = 0;
     refreshPeriod = 0; rtpInterval = 0;
@@ -351,17 +353,21 @@ private:
     if (s.haveQueue) spans[FrameQueue].add(s.queueUs / 1000.0);
     else if (o.us && o.frame == s.frame && until >= o.us && until - o.us < 1000000) spans[FrameQueue].add((until - o.us) / 1000.0);
   }
+  // How far a counter got since the last look. It starts over when the sound does
+  static uint32_t more(uint32_t now, uint32_t &last) { const uint32_t n = now >= last ? now - last : now; last = now; return n; }
   void listen() {
     if (!audio.stats || audio.stats->version != AudioStats::Version) return;
     const AudioStats &a = *audio.stats;
-    const uint32_t count = a.count.load(std::memory_order_acquire), fresh = std::min(count - requests, 200u);
+    const uint32_t count = a.count.load(std::memory_order_acquire), u = a.underruns, f = a.refused;
+    if (leftover && u >= lastUnderruns && f >= lastRefused) { lastUnderruns = u; lastRefused = f; } // still the numbers of the stream before
+    if (leftover || count < requests) requests = leftover ? count : 0;
+    leftover = false; listened = true;
+    const uint32_t fresh = std::min(count - requests, 200u);
     for (uint32_t i = fresh; i; --i) {
       const AudioStats::Request r = a.recent[(count - i) % 256];
       spans[AudioBuffer].add(r.buffered_ms);
     }
     requests = count;
-    const uint32_t u = a.underruns, f = a.refused;
-    underruns += u - lastUnderruns; refusals += f - lastRefused;
-    lastUnderruns = u; lastRefused = f;
+    underruns += more(u, lastUnderruns); refusals += more(f, lastRefused);
   }
 };

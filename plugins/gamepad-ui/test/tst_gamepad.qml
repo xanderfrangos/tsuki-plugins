@@ -1165,15 +1165,31 @@ TestCase {
         compare(pads(), "a,b"); compare(page.hint, "Share"); compare(page.pads[0].name, "PlayStation controller");
         pad("south"); compare(pads(), "a shared,b"); compare(page.hint, "Stop sharing");
         page.press(1, 0); compare(pads(), "a shared,b", "one with nothing to share");
+        verify(page.pads[1].details.includes("serial number") && !page.pads[0].details.includes("serial"));
+        backend.plugins.settingsPages.find(p => p.id === win.pads).config.enabled = false; backend.plugins.settingsPages = backend.plugins.settingsPages.slice();
+        tryVerify(() => page.pads[1].details.includes("Controllers plugin"), 1000, "nothing to share with");
+        backend.plugins.settingsPages.find(p => p.id === win.pads).config.enabled = true; backend.plugins.settingsPages = backend.plugins.settingsPages.slice();
         page.press(1, 2); compare(pads(), "b,a shared");
         page.press(0, 1); compare(pads(), "b off,a shared"); compare(page.pads[1].player, 1);
         verify(!tsuki.busy); win.back();
         compare(JSON.stringify(tsuki.asked.rows), JSON.stringify([{id: "b", visible: false, telemetry: false}, {id: "a", visible: true, telemetry: true}]));
         tsuki.reply(false); verify(win.note.includes("not saved"));
-        win.go("controllers"); tsuki.reply(true, {controllers: [one("c", "xbox", true)]});
-        tsuki.controllersChanged(); compare(tsuki.asked.action, "controllers", "a new one is asked about while the page is open");
+        win.go("controllers"); tsuki.reply(true, {controllers: [one("c", "xbox", true)]}); compare(win.note, "");
+        tsuki.controllersChanged(); compare(tsuki.asked.action, "controllers", "a new one is asked about while the page is open"); compare(win.note, "", "nothing was lost");
         tsuki.reply(true, {controllers: [one("d", "steam", true)]}); compare(pads(), "d");
+        pad("south"); compare(pads(), "d shared"); tsuki.controllersChanged();
+        verify(win.note.includes("not saved"), "says that the change is gone"); compare(pads(), "");
+        tsuki.reply(true, {controllers: [one("e", "steam", true)]}); compare(pads(), "e", "and doesn't make it again");
         win.back(); verify(!tsuki.busy, "nothing changed");
+        // by hand
+        win.go("controllers"); tsuki.reply(false);
+        pad("up"); verify(item("refreshButton").activeFocus, "the way out of an empty page"); pad("south"); compare(tsuki.asked.action, "controllers");
+        keyClick(Qt.Key_F5); verify(page.helper.status.includes("busy"), "one at a time");
+        tsuki.reply(true, {controllers: [one("f", "xbox", true), one("g", "xbox", true)]}); compare(pads(), "f,g");
+        page.press(0, 3); compare(pads(), "g,f");
+        keyClick(Qt.Key_F5); compare(tsuki.asked.action, "controllers"); verify(win.note.includes("new list")); compare(pads(), "");
+        tsuki.reply(true, {controllers: [one("h", "xbox", true)]}); compare(pads(), "h");
+        win.back(); verify(!tsuki.busy); verify(!item("refreshButton").visible);
     }
     function test_sandbox_pc_actions() {
         const tsuki = asked();
@@ -1241,6 +1257,71 @@ TestCase {
         win.toTsuki.last = 0; win.help(); verify(item("sheet").text.includes("Tsuki's launcher tools")); verify(!sheetRows().includes("Setup guide in the browser"));
         choose("Tsuki's launcher"); choose("Switch"); tryVerify(() => made.switched.length === 2); compare(JSON.stringify(made.switched), "[true,false]");
         made.openBuiltIn = undefined; compare(win.canSwitch, false);
+    }
+    // The scaler and its frame copy are two plugins for Tsuki, and one switch here
+    function test_scaler_pair() {
+        const made = backend.plugins, store = win.plugins, scaler = store.scaler, frames = store.frames, at = key => item("settingsPage").rows.find(row => row.key === key);
+        const sets = () => made.saves.map(one => (one[0] === scaler ? "scaler " : one[0] === frames ? "frames " : one[0] + " ") + (one[1].enabled ?? true)).join(), fresh = () => { settled(); made.saves = []; win.note = ""; };
+        const put = (id, config) => { made.settingsPages = made.settingsPages.map(p => p.id === id ? Object.assign({}, p, {config: Object.assign({}, p.config, config)}) : p); };
+        tryVerify(() => made.loaded);
+        win.openSettings();
+        verify(at("scaling").trouble.includes("other half is missing"), "only the scaler is there");
+        made.settingsPages = made.settingsPages.concat([made.read("scaler/video-filter.xanderfrangos.scaler")].map(p => Object.assign({config: {enabled: true}, overridden: [], revision: "0".repeat(64), invalid: false}, p)));
+        made.fill(); made.changed();
+        verify(at("scaling").value && !at("scaling").trouble);
+        row("scaling"); pad("left"); settled(); compare(sets(), "frames false,scaler false"); verify(!at("scaling").value && !at("scaling").trouble && !at(scaler + "/upscaler")); compare(win.note, "");
+        fresh(); pad("right"); settled(); compare(sets(), "frames true,scaler true");
+        // Tsuki refuses the first, so the second isn't tried
+        fresh(); made.refuse = true; pad("left"); settled(); compare(sets(), ""); verify(at("scaling").value); verify(win.note.includes("Something else changed"));
+        // or only the second
+        fresh(); made.refused = scaler; pad("left"); settled(); compare(sets(), "frames false");
+        verify(win.note.includes("one half") && win.note.includes("Something else changed")); verify(at("scaling").trouble.includes("does nothing") && !at("scaling").value);
+        fresh(); made.refuse = true; pad("right"); settled(); verify(win.note.includes("one half"), "still only one"); compare(sets(), "");
+        fresh(); pad("left"); settled(); compare(sets(), "scaler false", "either way out works"); verify(!at("scaling").trouble);
+        fresh(); pad("right"); settled(); verify(at("scaling").value);
+        // LS1, and another plugin that draws over it
+        put(scaler, {upscaler: "LS1"}); verify(!at(scaler + "/upscaler").trouble); row("codec"); pad("right", "right"); row("hdr"); pad("right"); verify(at(scaler + "/upscaler").trouble.includes("HDR"));
+        made.settingsPages = made.settingsPages.concat([{id: store.repair, name: "FSR Frame Smoothing", contract: "video-repair/1", settings: [{key: "enabled", kind: "boolean", label: "Enable", help: "", default: false, choices: []}], config: {enabled: true}, overridden: [], revision: "0".repeat(64), invalid: false}]);
+        verify(at("scaling").trouble.includes("FSR Frame Smoothing") && at(store.repair + "/enabled").trouble.includes("Upscalers"));
+        fresh(); row(store.repair + "/enabled"); pad("left"); settled(); verify(!at("scaling").trouble && !at(store.repair + "/enabled").trouble); pad("east");
+        // The same on the Plugins page, and on the page of each half
+        made.fill();
+        const page = plugins(); verify(!page.rows.some(one => one.title.includes("frame copy")), "one row for both");
+        plugin(page, "Upscalers and Picture Effects (xanderfrangos)"); fresh(); pad("left"); settled(); compare(sets(), "frames false,scaler false"); verify(!page.row.on);
+        put(frames, {enabled: true}); verify(page.row.attention && page.row.text.includes("does nothing"));
+        fresh(); pad("left"); settled(); compare(sets(), "frames false"); fresh(); pad("right"); settled(); verify(page.row.on);
+        win.openPlugin(scaler); fresh(); row(scaler + "/enabled"); pad("left"); settled(); compare(sets(), "frames false,scaler false");
+        // and in the sandbox, where each has a row
+        put(scaler, {enabled: true, upscaler: "LS1"}); pad("east", "east"); asked(); win.openSettings();
+        verify(at(scaler + "/tsuki").trouble.includes("does nothing") && at(frames + "/tsuki").trouble); verify(at("scaler card").help.includes("GPU for custom shaders") && at("scaler files").help.includes("after each update"));
+        put(scaler, {upscaler: "FSR1"}); verify(at("scaler card") && !at("scaler files")); put(scaler, {enabled: false}); verify(!at("scaler card") && !at(frames + "/tsuki").trouble);
+    }
+    // Tsuki uses no pacing plugin until the user chose one
+    function test_pacing_choice() {
+        const made = backend.plugins, time = "core.vrr.xanderfrangos.timestamp", store = win.plugins, at = key => item("settingsPage").rows.find(row => row.key === key);
+        store.linux = false;
+        tryVerify(() => made.loaded);
+        made.settingsPages = made.settingsPages.map(p => p.id === time ? Object.assign({}, p, {config: Object.assign({}, p.config, {pacing: true})}) : p);
+        win.openSettings();
+        verify(!at("pacing plugin")); compare(at(time + "/pacing").trouble, "Needs Frame pacing.");
+        row("pacing"); pad("right"); compare(at(time + "/pacing").trouble, "");
+        row("ultraLowLatency"); pad("right"); verify(at(time + "/pacing").trouble.includes("Ultra Low Latency")); pad("left");
+        row("vrr"); pad("right"); verify(at(time + "/pacing").trouble.includes("V-Sync")); store.linux = true; compare(at(time + "/pacing").trouble, "", "fine on Linux"); store.linux = false; pad("left");
+        row("vsync"); pad("left"); verify(at(time + "/pacing").trouble.includes("V-Sync or VRR")); pad("right"); row("pacing"); pad("left");
+        store.linux = true; verify(at("pacing").off, "asked for on Linux"); compare(at(time + "/pacing").trouble, "");
+        const choice = (needed, active) => { made.choices = [{claim: "video-pacing", title: "Frame timing", needed: needed, active: active, options: [{id: "core.vrr", runs: ["core.vrr"]}, {id: time, runs: [time]}]}]; };
+        made.providers = made.providers.concat([{id: "core.vrr", name: "VRR timing", contract: "video-pacing/1", version: "2", packaged: false}]);
+        choice(true, []);
+        compare(at("pacing plugin").text, "Needs a choice"); verify(at("pacing plugin").trouble.includes("none")); verify(at(time + "/pacing").trouble.includes("until you choose"));
+        verify(!at("pacing").off, "the user's setting stays theirs");
+        row("pacing plugin"); pad("south"); choose("VRR timing"); settled();
+        compare(at("pacing plugin").text, "VRR timing"); compare(win.note, "Used from the next stream on."); verify(at(time + "/pacing").trouble.includes("VRR timing")); verify(!at("pacing").off);
+        row("pacing plugin"); pad("south"); compare(item("sheet").rows[0].on, true); choose("Timestamp Pacing (xanderfrangos)"); settled();
+        compare(at(time + "/pacing").trouble, ""); verify(!at("pacing plugin").trouble && at("pacing").off);
+        made.refuse = true; row("pacing plugin"); pad("south"); choose("VRR timing"); settled(); verify(win.note.includes("Something else changed"), "says when it didn't work");
+        // The sandbox doesn't tell who does it
+        pad("east"); made.choices = []; asked(); win.openSettings();
+        compare(at("pacing plugin").text, "Not known here"); compare(at("pacing").off, "On for Timestamp Pacing");
     }
     function test_plugins_that_cant_be_read_data() { return [{tag: "here", away: false}, {tag: "in the sandbox", away: true}]; }
     function test_plugins_that_cant_be_read(data) {

@@ -7,6 +7,7 @@
 #include <QKeyEvent>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QUuid>
 #include "shared_files.h"
 #include "sdl_pads.h"
 #ifdef Q_OS_LINUX
@@ -255,12 +256,16 @@ void Helper::announce(const QVariantMap &stream) {
   const QString path = file("answer");
   QFile::remove(path);
   QVariantMap note = stream;
+  note["launch"] = launch = QUuid::createUuid().toString(QUuid::WithoutBraces);
   if (!path.isEmpty() && QDir().mkpath(QFileInfo(path).path())) note["answer"] = QDir::toNativeSeparators(path);
   qputenv("TSUKI_GAMEPAD_UI_STREAM", QJsonDocument(QJsonObject::fromVariantMap(note)).toJson(QJsonDocument::Compact));
 }
 QVariantMap Helper::answer() {
   qunsetenv("TSUKI_GAMEPAD_UI_STREAM");
-  const QVariantMap wants = load("answer");
+  QVariantMap wants = load("answer");
   QFile::remove(file("answer"));
-  return wants;
+  // Another stream may have left it there, such as one from a second window of Tsuki
+  const bool ours = !launch.isEmpty() && wants.take("launch").toString() == launch;
+  launch.clear();
+  return ours ? wants : QVariantMap();
 }

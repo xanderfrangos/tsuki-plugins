@@ -48,7 +48,7 @@ FocusScope {
     }
     function change(row, by) { // left or right
         if (!row || row.off) return;
-        if (row.kind === "flag") { if (row.value !== by > 0) row.set(by > 0); }
+        if (row.kind === "flag") { if (row.value !== by > 0 || row.mixed) row.set(by > 0); }
         else if (row.kind === "pick") {
             const at = row.list.findIndex(one => one[0] === row.value), to = at < 0 ? 0 : Math.max(0, Math.min(row.list.length - 1, at + by));
             if (to !== at) row.set(row.list[to][0]);
@@ -141,8 +141,8 @@ FocusScope {
             readonly property bool heading: row.kind === "head" || row.kind === "sub"
             readonly property Item card: back
             readonly property bool current: ListView.isCurrentItem && list.activeFocus
-            readonly property string status: page.model.status(row)
-            width: list.width; height: row.kind === "head" ? 92 : row.kind === "sub" ? 64 : status ? 92 : 76
+            readonly property string status: row.trouble || page.model.status(row)
+            width: list.width; height: row.kind === "head" ? 92 : row.kind === "sub" ? 64 : Math.max(status ? 92 : 76, names.height + 34)
             Label { visible: line.heading; x: 32; anchors.bottom: parent.bottom; anchors.bottomMargin: 14; text: line.row.label; font.family: line.row.kind === "head" ? Theme.display : Theme.body; font.pixelSize: line.row.kind === "head" ? 28 : 24; font.weight: Font.DemiBold; color: line.row.kind === "head" ? Theme.text : Theme.secondary }
             Rectangle {
                 id: back
@@ -154,11 +154,12 @@ FocusScope {
                     onClicked: { list.currentIndex = line.index; list.forceActiveFocus(); if (["flag", "action", "away"].includes(line.row.kind)) page.press(line.row); }
                 }
                 Column {
+                    id: names
                     x: 24; anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - control.width - 72
                     opacity: line.row.off ? 0.5 : 1
                     Label { width: parent.width; text: line.row.label; font.pixelSize: 25 }
-                    Label { visible: !!text; width: parent.width; text: line.status; font.pixelSize: 19; color: page.model.apart(line.row) ? Theme.accent : Theme.secondary }
+                    Label { visible: !!text; width: parent.width; text: line.status; font.pixelSize: 19; wrapMode: Text.Wrap; color: line.row.trouble ? Theme.attention : page.model.apart(line.row) ? Theme.accent : Theme.secondary }
                 }
                 Row {
                     id: control

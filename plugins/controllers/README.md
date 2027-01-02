@@ -12,7 +12,9 @@ Several controllers at once, and a menu over the stream. They share one library,
 
 Opens with a controller shortcut or **Ctrl+Alt+Shift+O**, and works with controllers, keyboard, mouse and touch. The game gets nothing while it is open.
 
-It can disconnect, end the session, press the Guide button, use a controller as a mouse, and show Tsuki's stats. It can also change the settings of our scaler and Timestamp Pacing during the stream. In streams started from our Gamepad UI, it can change bitrate, V-Sync and VRR too, which reconnects and is saved for that game.
+It can disconnect, end the session, press the Guide button, use a controller as a mouse, and show Tsuki's stats. It can also change the settings of our scaler and Timestamp Pacing during the stream, and those of Picture Effects for the Sandbox. Without the sandbox, the last only change with the next stream. In streams started from our Gamepad UI, it can change bitrate, V-Sync and VRR too, which reconnects and is saved for that game.
+
+A line in the menu says what became of a change: whether it was saved, only applies to this stream or the next one, or wasn't made. If it can't tell, it says so and doesn't try again by itself.
 
 ## Settings
 
@@ -28,6 +30,7 @@ It can disconnect, end the session, press the Guide button, use a controller as 
 
 - **In Tsuki's sandbox,** see also the [main README](../../README.md#tsukis-sandbox):
   - Tsuki opens the menu, with Start+Y. So the shortcut presses that for you. The other controllers can open it too. Tsuki 1.0.8 asks you about that first. Hold Start+Select+L1+R1 for 1.5 seconds to disconnect.
+  - The menu sends Tsuki one change at a time. When Tsuki asks you about it, a controller can't use the menu until you answer, or for 30 seconds.
   - The shortcut goes back in the menu, like B, instead of closing it.
   - The menu can't press the Guide button, turn mouse mode on or change VRR. Tsuki's controls do, with Start+Select+X. Tsuki also handles holding Start for mouse mode.
   - It can't set the bitrate back to Automatic, because Tsuki would stream at 8 Mbps. The Gamepad UI can.

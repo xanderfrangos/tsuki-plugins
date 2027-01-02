@@ -9,6 +9,8 @@ What you can't easily see from the code. The READMEs cover building and testing.
 - **In the sandbox, a picture plugin may refuse to open, but a frame filter may not.** Tsuki goes on without the first, and ends the stream over the second. The scaler steps aside there without a graphics card, because its shaders then give 3 frames a second. `STREAMING_DRAW_GPU` gives it one in tests. A trial version for the processor got about 60 from 720p to 1440p, with 12 threads.
 - **Only ask for `viewer/1` in the sandbox** (`common/viewer.h`). Without it, Tsuki 1.0.8 remembers no answers and would ask at every stream. Newer versions only ask before they reconnect or end the stream. A plugin that asks for `visibility.read` without `samples` gets a separate process, so the graphs need both.
 - **`picture-effects` and the scaler can't be installed together.** Both claim `picture.effect`, and Tsuki then uses neither until the user picks one. `install.ps1` keeps the one that is there, and else picks the scaler if it can run. A package has to leave out one of them.
+- **Send Tsuki one `viewer/1` request at a time.** It refuses ones less than two seconds apart, and doesn't call the menu while it asks the user. `finished()` in `common/viewer.h` says how a request ended. If that isn't known, never repeat it: it may have been done.
+- **The sandboxed launcher isn't told** which plugin was chosen for a job, whether the scaler has a graphics card, or whether LS1's files were picked. So word those as what is needed, not as errors.
 - **The Gamepad UI's helper loads in the sandbox too,** but sees no controllers and can't save files. `isolated` in `Main.qml` hides what Tsuki blocks there.
 - **A library can only hold one plugin of each kind.** Tsuki asks it for `video-draw/1`, not for an ID. That is why the menu and the graphs can't share one, which they would need to reach each other in the sandbox.
 - **Only one plugin can run** for pacing, filters, controllers and audio output, and for the picture effect. That is why scaling, debanding and dithering are one plugin.
@@ -27,6 +29,8 @@ What you can't easily see from the code. The READMEs cover building and testing.
 - A controller plugin loses DualSense adaptive triggers, light bar, speaker and detailed haptics. Tsuki sends those straight to its built-in input.
 - Tsuki only passes rumble, touch and gyro for player one.
 - In the sandbox, only Tsuki can open the menu, for exactly Start+Y. The controller half (`knock.h`) presses that, but is never told whether the menu is open. Don't guess: hiding input then could leave the game without controls. Tsuki itself keeps all controllers from the game while the menu is open.
+- Without the sandbox, the menu changes other plugins through `common/live_table.h`. When `set` returns 2, only the next stream uses the new value, and the menu has to say so.
+- The launcher and the menu pass notes through files. Each launch has a random `launch` in them, so an answer from an older stream is ignored.
 - In the sandbox, controllers come in the order the user set in Tsuki, so `players.h` keeps it.
 
 ## Audio Buffer
@@ -38,6 +42,7 @@ What you can't easily see from the code. The READMEs cover building and testing.
 
 - The helper has to be built with the Qt version Tsuki uses or an older Qt 6, and on Windows with Visual Studio's compiler. The other plugins use GCC, so CMake builds the helper as a separate project there.
 - The launcher has to keep working without the helper.
+- **Turn the scaler on or off only through `scale()` in `PluginStore.qml`.** It is two plugins, and Tsuki saves them one after the other, so one can fail.
 - In the sandbox, Tsuki saves one thing at a time and answers later. So `Scopes.qml` holds changes for a moment, and sends only what changed. Tsuki still asks the user about sharing controllers, so those are saved together when the page closes.
 - **Tsuki keeps the settings of a game in both modes,** and applies them to every start, over what the launcher asks for. So read and save them only through `Scopes.qml`. Tsuki refuses to save while a command runs or another window has the focus.
 - **Tsuki gets two saved game settings wrong,** in 1.0.8 and the first 1.0.9 beta, and we can't change it. An automatic bitrate (`kbps: 0`) streams at 8 Mbps, and settings without any under `video` keep the game from starting. `patch()` in `StreamOptions.qml` avoids both, and `misread()` finds the ones that Tsuki or others saved. Check them when Tsuki changes.

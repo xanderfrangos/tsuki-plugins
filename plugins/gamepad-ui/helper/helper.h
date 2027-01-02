@@ -50,6 +50,7 @@ private:
   QTimer timer;
   bool active_ = false, released_ = false;
   QVariantList controllers_;
+  QString launch; // the stream that was announced last
   void follow();
   void poll();
   void list();

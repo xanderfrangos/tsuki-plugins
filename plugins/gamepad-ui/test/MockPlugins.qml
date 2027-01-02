@@ -24,6 +24,7 @@ QtObject {
     property var preview: ({})
     property int opened: 0
     property bool refuse: false // the next change
+    property string refused: "" // or the next change to this plugin
     property bool broken: false // can't be read
     property var saves: []
     signal changed
@@ -67,7 +68,7 @@ QtObject {
         Qt.callLater(finish, args || []);
     }
     function finish(args) {
-        if (refuse && action !== "state") { refuse = false; ok = false; code = "stale"; message = "Something else changed this plugin."; }
+        if (refuse && action !== "state" || refused && args[0] === refused) { refuse = false; refused = ""; ok = false; code = "stale"; message = "Something else changed this plugin."; }
         else if (action === "state" && broken) { ok = false; code = "unavailable"; message = "Plugin settings are unavailable."; }
         else if (action === "state" && !loaded) { settingsPages = pages(); fill(); loaded = true; }
         else if (action === "save-settings") {

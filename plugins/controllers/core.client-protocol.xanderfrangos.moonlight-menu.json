@@ -2,6 +2,7 @@
   "viewer": ["navigation.menu", "visibility.read", "visibility.change", "stream.read", "stream.settings", "stream.reconnect", "stream.end", "fields.read", "fields.change"],
   "viewer_fields": [
     {"contract": "video-pacing/1", "key": "pacing"},
+    {"contract": "video-pacing/1", "key": "smoothing"},
     {"contract": "video-draw/1", "key": "sharp"},
     {"contract": "video-draw/1", "key": "upscaler"},
     {"contract": "video-draw/1", "key": "fsr1_sharpness"},

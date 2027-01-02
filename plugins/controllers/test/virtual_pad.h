@@ -34,9 +34,9 @@ struct Virtual {
 
 struct Plugin {
   const StreamingPadSourceV2 *t; void *p; StreamingControllerV1 out[16];
-  explicit Plugin(const StreamingPadSourceV2 *table) : t(table) {
+  explicit Plugin(const StreamingPadSourceV2 *table, uint32_t flags = 0) : t(table) {
     StreamingSettingV1 none{};
-    StreamingOpenV1 info{}; info.size = sizeof(info); info.settings = &none;
+    StreamingOpenV1 info{}; info.size = sizeof(info); info.settings = &none; info.flags = flags;
     p = t->controller.base.open(&info);
   }
   ~Plugin() { if (p) t->controller.base.close(p); }

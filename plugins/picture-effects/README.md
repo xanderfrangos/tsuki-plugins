@@ -13,6 +13,8 @@ Sharper upscaling, debanding and dithering that also work in Tsuki's sandbox. It
 | Debanding | Off | Light, Medium or Strong |
 | Dithering | Off | Light or Normal, to the color depth of your screen |
 
+Our [in-stream menu](../controllers/README.md) can change these too. Without the sandbox, that only takes effect with the next stream.
+
 ## Known gaps
 
 - On Linux, Tsuki only does this for 8-bit SDR streams and PyroWave.

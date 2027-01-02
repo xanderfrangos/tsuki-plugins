@@ -31,6 +31,19 @@ int main() {
       if (height > 400) savePng((std::string(PICTURES) + "/menu-" + (tv ? "tv-" : "desktop-") + m.file + "-" + std::to_string(height) + ".png").c_str(), c.pixels(), c.width, c.height);
       else check(c.height <= 400, "shrinks for a very small window");
     }
+    { // a note in place of the footnote, and while Tsuki has the controller
+      const SceneMenu &m = MENUS[1];
+      MenuView v;
+      v.title = wide(m.title); v.subtitle = L"V-Sync"; v.align = true; v.hints = {{L"A", 0xff6cc24a, L"Select"}, {L"B", 0xffe0443e, L"Back"}};
+      v.footnote = L"V-Sync and bitrate reconnect the stream. Tsuki asks you before it does that. For VRR, close this menu and press Start+Select+X.";
+      for (int i = 0; i < 4; ++i) v.rows.push_back({wide(m.rows[i].label), wide(m.rows[i].value), m.rows[i].submenu, false});
+      check(card.paint(c, v, at, 1440), "draws"); const int height = c.height;
+      savePng((std::string(PICTURES) + "/menu-" + (tv ? "tv" : "desktop") + "-footnote.png").c_str(), c.pixels(), c.width, c.height);
+      v.note = L"Applied and saved."; check(card.paint(c, v, at, 1440) && c.height == height, "a note doesn't move the card");
+      savePng((std::string(PICTURES) + "/menu-" + (tv ? "tv" : "desktop") + "-note.png").c_str(), c.pixels(), c.width, c.height);
+      v.note = L"Waiting for Tsuki..."; v.away = true; check(card.paint(c, v, at, 1440) && c.height == height, "nor does waiting");
+      savePng((std::string(PICTURES) + "/menu-" + (tv ? "tv" : "desktop") + "-waiting.png").c_str(), c.pixels(), c.width, c.height);
+    }
     MenuView none;
     check(!card.paint(c, none, at, 1080), "nothing without rows");
     check(card.notice(c, L"Gamepad mouse mode is on", L"Hold Start to turn it off", 1440), "a notice");

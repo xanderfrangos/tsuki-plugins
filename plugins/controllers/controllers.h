@@ -7,22 +7,21 @@
 #include "menu.h"
 #endif
 #include "players.h"
-#include "sandbox.h"
 #include "sdl_pads.h"
 
 class Controllers {
 public:
   explicit Controllers(Menu &shared) : menu(shared) {}
   ~Controllers() { menu.playing(false); }
-  bool open(const StreamingSettingV1 *settings) {
+  bool open(const StreamingSettingV1 *settings, bool isolated) { // in Tsuki's sandbox
 #ifndef TSUKI_REPLACES
     const char *const keys = streaming_setting(settings, "sandbox_shortcut");
-    knock.on = sandboxed() && !(keys && !std::strcmp(keys, "Only Start+Y"));
+    knock.on = isolated && !(keys && !std::strcmp(keys, "Only Start+Y"));
     knock.how = shortcutNamed(keys);
 #else
     (void)settings;
 #endif
-    players.asGiven = sandboxed();
+    players.asGiven = isolated;
     const Json chosen = Json::parse(Menu::savedOrder());
     for (const auto &one : chosen["order"].members) players.listed.push_back(one.second.text);
     for (const auto &one : chosen["off"].members) players.off.push_back(one.second.text);

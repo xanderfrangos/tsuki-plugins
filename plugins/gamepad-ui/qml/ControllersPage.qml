@@ -39,7 +39,8 @@ FocusScope {
     Label {
         id: about
         x: 24; width: parent.width - 48; y: 8
-        text: qsTr("Controllers are passed to the PC in this order.") + " " + (page.asks ? qsTr("Share one to use its touchpad, motion and battery. Tsuki asks about that when you leave the page.") : qsTr("Press a button on a controller to find its row."))
+        text: qsTr("Controllers are passed to the PC in this order.") + " " + (!page.asks ? qsTr("Press a button on a controller to find its row.") :
+            qsTr("Share one to use its touchpad and motion in games, and to see its battery. Tsuki asks about that when you leave the page. To find out which one is which, press Start+Select+X or Ctrl+Alt+Shift+I during a stream. Tsuki can identify them there."))
         font.pixelSize: 21; color: Theme.secondary; wrapMode: Text.Wrap
     }
     Label {
