@@ -4,8 +4,9 @@
 // which Tsuki calls viewer/1. A client-protocol/1 plugin with the same end of its
 // ID lists what may be asked for.
 //
-// Tsuki asks the user once whether the plugin may do this, and again before every
-// change. Without the sandbox it would ask at every stream, and nothing here is
+// Tsuki asks the user before it reconnects the stream or ends the session. Tsuki
+// 1.0.8 also asks once whether the plugin may do any of this, and before every
+// change. Without the sandbox it would do so at every stream, and nothing here is
 // needed, so then nothing is sent.
 //
 // Not safe for several threads. The owner has a lock.
@@ -19,11 +20,11 @@
 class Viewer {
 public:
   bool asks = sandboxed();
-  bool allowed = false; // the user agreed, and Tsuki answers
+  bool allowed = false; // Tsuki answers, and the user agreed if it asked
   bool visible = false; // Tsuki's stats
 
   void restart() { const bool was = asks; *this = Viewer(); asks = was; }
-  // Something Tsuki asks the user about first
+  // Something to do, which Tsuki may ask the user about first
   void ask(const std::string &request) { if (allowed && wanted.size() < 4) wanted.push_back(request); }
   void toggleStats() { flip = !flip; }
 

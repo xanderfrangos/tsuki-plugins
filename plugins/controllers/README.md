@@ -27,7 +27,7 @@ It can disconnect, end the session, press the Guide button, use a controller as 
 ## Known gaps
 
 - **In Tsuki's sandbox,** see also the [main README](../../README.md#tsukis-sandbox):
-  - Tsuki opens the menu, with Start+Y. So the shortcut presses that for you. The other controllers can open it too, if you allow that when Tsuki asks. Hold Start+Select+L1+R1 for 1.5 seconds to disconnect.
+  - Tsuki opens the menu, with Start+Y. So the shortcut presses that for you. The other controllers can open it too. Tsuki 1.0.8 asks you about that first. Hold Start+Select+L1+R1 for 1.5 seconds to disconnect.
   - The shortcut goes back in the menu, like B, instead of closing it.
   - The menu can't press the Guide button, turn mouse mode on or change VRR. Tsuki's controls do, with Start+Select+X. Tsuki also handles holding Start for mouse mode.
   - It can't set the bitrate back to Automatic, because Tsuki would stream at 8 Mbps. The Gamepad UI can.

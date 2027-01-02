@@ -44,7 +44,13 @@ Tsuki's guides explain how these work: [core plugins](https://github.com/Nonary/
 
 Your Tsuki folder is the one with `tsuki.exe` in it, or `tsuki` on Linux. The examples use `C:\Tsuki` and `~/Tsuki`.
 
-These plugins need Tsuki 1.0.8 or newer. Update all of them together with Tsuki.
+These plugins need Tsuki 1.0.8 or newer, but not a signed version. Update all of them together with Tsuki.
+
+### Signed versions of Tsuki
+
+Newer downloads of Tsuki, starting with the 1.0.9 betas, are signed. They have a file named `generation.v1` in the Tsuki folder. **These plugins can't be installed there.** A signed Tsuki makes a checked copy of the files it came with, and starts from that. It ignores plugins you add, and it may not start at all if you make the Gamepad UI the launcher. The install script stops before it changes anything.
+
+Use Tsuki 1.0.8 instead, or [build Tsuki](https://github.com/Nonary/Tsuki) yourself. If your Tsuki already has these plugins, remove them before you update it to a signed version.
 
 ### Tsuki's sandbox
 
@@ -60,7 +66,9 @@ Tsuki runs each plugin in a sandbox, without access to your files, the network o
 | Performance Graphs | Work |
 | Gamepad UI | Works. Settings of plugins open in Tsuki's window |
 
-**Tsuki asks you first** when a stream starts with the menu or the graphs, once for each game and again after an update of the plugin. Without your OK, controllers can't open the menu, and the graphs have fewer numbers. Tsuki also asks before each change that the menu makes. This only works in streams that are started from a launcher.
+**Tsuki asks you first** before the menu ends the session, or reconnects the stream to change V-Sync or the bitrate. All of this, and some of the numbers in the graphs, only work in streams that are started from a launcher.
+
+Tsuki 1.0.8 asks more often: before the menu changes a plugin's settings, and when a stream starts with the menu or the graphs, once for each game and again after an update of the plugin. Without your OK, controllers can't open the menu there, and the graphs have fewer numbers.
 
 For all of it, turn off **Sandbox core plugins** in Tsuki under Settings → Diagnostics, and restart Tsuki. From the Gamepad UI, F10 opens Tsuki's launcher. Then **every** core plugin runs with full access to everything Tsuki can reach, so only do this if you trust all the ones you have.
 

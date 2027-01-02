@@ -340,10 +340,10 @@ static void sandbox() {
            R"({"handle":6,"contract":"video-draw/1","key":"other","revision":"cc","value":1,"kind":"integer","choices":[]})";
   press("\"open\",\"up\",\"select\",\"down\",\"select\"");
   is(L">V-Sync=On, Bitrate=Automatic, Timestamp pacing=On, Dither video=Off", "settings of the stream, and of plugins that offer them");
-  check(m.look().view.footnote.find(L"Tsuki asks") == 0, "says that Tsuki asks first");
+  check(m.look().view.footnote.find(L"Tsuki asks you before") != std::wstring::npos, "says that Tsuki asks first");
   press("\"down\",\"down\",\"select\"");
   check(ask() == "{\"op\":\"set\",\"handle\":4,\"revision\":\"aa\",\"value\":false}", "a switch");
-  is(L"V-Sync=On, Bitrate=Automatic, >Timestamp pacing=On, Dither video=Off", "which keeps its value until the user agreed");
+  is(L"V-Sync=On, Bitrate=Automatic, >Timestamp pacing=On, Dither video=Off", "which keeps its value until Tsuki has saved the new one");
   answer("{\"saved\":true,\"confirmed_live\":true}");
   fields.replace(fields.find("true"), 4, "false"); press("");
   is(L"V-Sync=On, Bitrate=Automatic, >Timestamp pacing=Off, Dither video=Off", "and then shows the new one");

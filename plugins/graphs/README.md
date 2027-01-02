@@ -17,7 +17,7 @@ A graph without numbers stays empty.
 
 ## Known gaps
 
-- **In Tsuki's sandbox,** Tsuki asks whether the graphs may see what other plugins measured, and whether its stats are shown. Without your OK, some graphs stay empty and only Ctrl+Alt+Shift+S shows and hides them. See the [main README](../../README.md#tsukis-sandbox).
+- **In Tsuki's sandbox,** Tsuki 1.0.8 asks whether the graphs may see what other plugins measured, and whether its stats are shown. Without your OK, some graphs stay empty and only Ctrl+Alt+Shift+S shows and hides them. Newer versions don't ask. See the [main README](../../README.md#tsukis-sandbox).
 - **Dropped by frame pacing** only counts decoded frames. Frames skipped before decoding aren't in any graph.
 - The summary at the top names the graphics API, because Tsuki doesn't tell plugins which decoder is running.
 - Tsuki's text stats can be hidden, but not moved or restyled.

@@ -5,7 +5,7 @@
 #   .\install.ps1 C:\Tsuki -Remove                      take out everything this script can install
 #   .\install.ps1 C:\Tsuki -Launcher gamepad            start Tsuki with the Gamepad UI from now on
 #   .\install.ps1 C:\Tsuki -Launcher tsuki              start it with Tsuki's launcher
-# The folder is the one with tsuki.exe. Installing gamepad-ui doesn't switch to it. Settings
+# The folder is the one with tsuki.exe, and can't be a signed Tsuki. Installing gamepad-ui doesn't switch to it. Settings
 # that a plugin no longer has are cleared. Timestamp Pacing gets picked over Tsuki's pacing, unless
 # you picked one before. Tsuki can't use the scaler and picture-effects together. So unless you name
 # one, you keep the one you have. At first that is the scaler, or picture-effects while Tsuki's sandbox
@@ -17,6 +17,10 @@ $ErrorActionPreference = 'Stop'
 $built = "$Build\out"
 if (!(Test-Path "$Tsuki\tsuki.exe")) { throw "There is no Tsuki in $Tsuki" }
 $Tsuki = (Resolve-Path $Tsuki).Path
+# A signed Tsuki starts from a checked copy of the files it came with, in a folder named "image". It ignores plugins that are
+# added, and may not start with another launcher. Removing them still works, for a Tsuki that had plugins before an update.
+$signed = @("$Tsuki\generation.v1") + @(if ((Split-Path $Tsuki -Leaf) -eq 'image') { "$(Split-Path $Tsuki)\generation.v1" })
+if (!$Remove -and ($signed | Where-Object { Test-Path -LiteralPath $_ })) { throw "The Tsuki in $Tsuki is signed, so it only uses the files it came with. These plugins can't be installed there. Nothing was changed. See `"Signed versions of Tsuki`" in the README." }
 if (!(Test-Path $built)) { throw "There are no built plugins in $built" }
 $onlyLauncher = $Launcher -and !$Plugin -and !$Remove
 # Whether the scaler can run with Tsuki's settings. Without a saved one, the sandbox is on.

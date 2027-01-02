@@ -312,7 +312,7 @@ private:
         break;
       case Page::Settings:
         view.title = L"Advanced"; view.subtitle = L"Change Settings";
-        view.footnote = rows.remote ? L"Tsuki asks before it changes anything. V-Sync and bitrate reconnect the stream." : L"Changes apply now and are saved for later streams.";
+        view.footnote = rows.remote ? L"V-Sync and bitrate reconnect the stream. Tsuki asks you before it does that." : L"Changes apply now and are saved for later streams.";
         for (const Item i : rows.settings()) setting(i);
         break;
       case Page::Vsync:
