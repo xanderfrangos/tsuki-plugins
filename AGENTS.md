@@ -38,6 +38,8 @@ What you can't easily see from the code. The READMEs cover building and testing.
 - The helper has to be built with the Qt version Tsuki uses or an older Qt 6, and on Windows with Visual Studio's compiler. The other plugins use GCC, so CMake builds the helper as a separate project there.
 - The launcher has to keep working without the helper.
 - In the sandbox, Tsuki saves one thing at a time and answers later. So `Scopes.qml` holds changes for a moment, and sends only what changed. Tsuki still asks the user about sharing controllers, so those are saved together when the page closes.
+- **Tsuki keeps the settings of a game in both modes,** and applies them to every start, over what the launcher asks for. So read and save them only through `Scopes.qml`. Tsuki refuses to save while a command runs or another window has the focus.
+- **Tsuki 1.0.8 gets two saved game settings wrong,** and we can't change it. An automatic bitrate (`kbps: 0`) streams at 8 Mbps, and settings without any under `video` keep the game from starting. `patch()` in `StreamOptions.qml` avoids both, and `misread()` finds the ones that Tsuki or others saved. Check them when Tsuki changes.
 - In the sandbox, Tsuki opens one settings window every two seconds, and says nothing about the ones it skips. It also skips them while it saves. So open them only through `inTsuki()` in `Main.qml`, which waits for both.
 - An update that changes what a plugin may do needs the user's OK. `PluginsPage.qml` shows what changed and passes on its `pin`.
 - Tsuki's launcher files are packed in at build time, so both launchers start streams with the same options. Build against the version of Tsuki you install into. Changes to Tsuki's settings can break this.

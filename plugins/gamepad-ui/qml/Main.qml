@@ -28,7 +28,8 @@ Window {
     readonly property string pads: "core.controller-source.xanderfrangos.pads"
     // On Linux our controller code can take the place of Tsuki's, under Tsuki's name
     readonly property bool hasControllersPage: isolated ? canAsk : !!helper && (store.runs(pads) || store.replaced("core.sdl-gamepad"))
-    readonly property bool canAsk: isolated && backend.actions?.version === 1
+    readonly property bool keepsGames: backend.actions?.version === 1 // Tsuki does, with the settings for them
+    readonly property bool canAsk: isolated && keepsGames
     property string task: "" // what the backend is working on
     property string note: ""
     // Steam adds a 32-bit and a 64-bit overlay to every program. Linux reports the one that doesn't fit, which isn't an error.
@@ -100,8 +101,10 @@ Window {
     readonly property alias scopes: levels
     Scopes {
         id: levels
-        engine: options; helper: app.helper; canKeepGames: app.isolated ? app.canAsk : !!app.helper; tsuki: app.canAsk ? backend.actions : null
+        engine: options; helper: app.helper; canKeepGames: app.keepsGames || (!app.isolated && !!app.helper); tsuki: app.keepsGames ? backend.actions : null; asks: app.canAsk
+        ready: app.active && !app.task && !backend.calibration?.busy
         onFailed: why => app.note = why
+        onRefused: game => app.notSaved(game)
         onSettledChanged: if (settled && goodbye.running) app.close()
         endpoints: () => { const all = Object.keys(backend.savedPcs()); for (let i = 0; i < pcs.count; ++i) if (!all.includes(pcs.get(i).endpoint)) all.push(pcs.get(i).endpoint); return all; }
     }
@@ -114,14 +117,16 @@ Window {
     }
     SharedPads { id: sharedPads; actions: app.canAsk ? backend.actions : null; onFailed: why => app.note = why }
     onRouteChanged: { handover.stop(); if (route !== "settings") levels.store(); if (route !== "controllers") sharedPads.stop(); }
-    // In the sandbox, Tsuki keeps the settings of a game, and tells them without asking the user.
-    // It saves what was changed for another game first, or that would be lost.
-    property var loading: null // {scope, then, asked}, the newest wish
-    readonly property bool canLoad: canAsk && !levels.heldGame && !backend.actions.busy
+    // Tsuki keeps the settings of a game, and tells them without asking the user. It saves
+    // what was changed for another game first, or that would be lost.
+    property var loading: null // {scope, then, asked, mended}, the newest wish
+    readonly property bool canLoad: keepsGames && !levels.heldGame && !levels.refusedGame && !backend.actions.busy
     onCanLoadChanged: Qt.callLater(load)
     function known(scope, then) { // then(whether they are known)
-        if (!canAsk) return then(true);
-        loading = {scope: scope, then: then, asked: false};
+        if (!keepsGames) return then(true);
+        const was = loading;
+        if (was?.asked && was.scope.endpoint === scope.endpoint && was.scope.id === scope.id) loading = Object.assign({}, was, {then: ok => { was.then(ok); then(ok); }});
+        else loading = {scope: scope, then: then, asked: false, mended: false};
         load();
     }
     function load() {
@@ -130,13 +135,23 @@ Window {
         now.asked = backend.actions.loadStream(now.scope.endpoint, now.scope.id);
         if (!now.asked) { loading = null; now.then(false); }
     }
+    function notSaved(game) {
+        if (leaving) return;
+        const drop = () => { levels.discard(); if (!loading) known(game, () => { if (route === "settings") settingRows.refresh(); }); };
+        sheet.show({title: qsTr("The settings for %1 were not saved").arg(game.name), text: qsTr("Tsuki did not accept them."),
+            rows: [{label: qsTr("Try again"), run: () => levels.retry()}, {label: qsTr("Discard the changes"), run: drop}], cancelled: drop});
+    }
     Connections {
         target: backend.actions ?? null
         ignoreUnknownSignals: true
         function onFinished(action, ok, value) {
             const at = value.ep ? app.pcAt(value.ep) : -1;
-            if (action === "loadStream") { const was = app.loading; if (!was?.asked) return; app.loading = null; if (ok) levels.loaded(was.scope, value.overrides || {}); was.then(ok); }
-            else if ((action === "saveStream" || action === "clearGame") && value.app && !ok) app.note = qsTr("The game's settings were not saved.");
+            if (action === "loadStream") {
+                const was = app.loading;
+                if (!was?.asked) return;
+                if (ok && levels.loaded(was.scope, value.overrides || {}, !was.mended)) { app.loading = Object.assign({}, was, {asked: false, mended: true}); return; }
+                app.loading = null; was.then(ok);
+            } else if (action === "saveStream" || action === "clearGame") levels.answered(ok);
             else if (action === "forgetPc" && ok && at >= 0) pcs.remove(at);
             else if (action === "renamePc" && value.label && at >= 0) pcs.setProperty(at, "label", value.label);
             else if (action === "setAutoDiscovery") settingRows.discovers = backend.autoDiscovery();
@@ -367,9 +382,12 @@ Window {
         if (Number.isInteger(wants.bitrate) && wants.bitrate >= 0) set.kbps = wants.bitrate;
         for (const key of ["vsync", "vrr"]) if (typeof wants[key] === "boolean") set[key] = wants[key];
         if (!Object.keys(set).length || !game) return;
-        levels.keep(endpoint, backend.libraryIdentity(), id, game.name, set);
-        reread();
+        const scope = {kind: "game", endpoint: endpoint, identity: backend.libraryIdentity(), id: id, name: game.name};
+        if (!levels.save(scope, Object.assign(levels.values(scope), set))) return note = qsTr("Could not save this.");
         wantResume = id;
+    }
+    function askReset(scope, then) {
+        sheet.show({title: qsTr("Remove the settings for %1?").arg(scope.name), text: qsTr("It then streams with the settings for the PC."), rows: [{label: qsTr("Remove them"), run: then}, {label: qsTr("Cancel")}]});
     }
     function playDemo() {
         if (task) return;
@@ -414,6 +432,8 @@ Window {
         }); }});
         rows.push({label: qsTr("Stream settings for this PC"), run: () => openSettings({kind: "pc", endpoint: endpoint, name: hostName})});
         sheet.show({title: game.name, rows: rows});
+        const scope = {kind: "game", endpoint: endpoint, identity: backend.libraryIdentity(), id: id, name: game.name};
+        if (levels.canKeepGames) known(scope, ok => { if (ok && sheet.visible && sheet.rows === rows && Object.keys(levels.own(scope)).length) sheet.text = qsTr("Has settings that are only for this game."); });
     }
 
     // Moving around
@@ -865,7 +885,7 @@ Window {
         }
 
         FocusRing { holder: app.held; on: !Tsuki.LauncherNavigation.pointer }
-        Sheet { id: sheet; objectName: "sheet"; onVisibleChanged: if (!visible) Qt.callLater(app.focusPage) }
+        Sheet { id: sheet; objectName: "sheet"; z: 1; onVisibleChanged: if (!visible) Qt.callLater(app.focusPage) }
         Calibration {
             id: calibration
             objectName: "calibration"

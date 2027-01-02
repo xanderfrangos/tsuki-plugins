@@ -380,6 +380,7 @@ static void sandbox() {
   }
   profile = R"("profile":{"kbps":42000,"vsync":false,"vrr":false})";
   press("\"down\",\"select\"");
+  check(rows().find(L"Automatic") == std::wstring::npos, "without Automatic, which Tsuki streams at 8 Mbps");
   check(rows().find(L"40 Mbps, >42 Mbps, 50 Mbps") != std::wstring::npos, "the bitrate in use is one of the list");
   press("\"down\",\"select\"");
   check(ask() == "{\"op\":\"reconnect\",\"patch\":{\"video\":{\"kbps\":50000}}}", "bitrate");

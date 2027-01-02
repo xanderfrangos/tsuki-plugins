@@ -2,7 +2,7 @@
 
 Review and implementation plan · 2027-01-01, revised the same day after checking it against the code · Windows and Linux
 
-**Done:** in the sandbox, a game's saved settings can no longer be erased, the Gamepad UI's settings are honest, and Plugins is back on the toolbar. Next, use Tsuki's per-game settings in both modes. That needs a small fix in Tsuki first, or games set to Automatic bitrate stream at 8 Mbps. Nothing here changes the user's sandbox setting.
+**Done:** in the sandbox, a game's saved settings can no longer be erased, the Gamepad UI's settings are honest, and Plugins is back on the toolbar. Both modes now use the settings that Tsuki keeps for a game. Next, feedback in the in-stream menu (§3). **We can't change Tsuki,** so nothing here waits for it, and our plugins work around what it gets wrong. Nothing here changes the user's sandbox setting.
 
 ## Scope and delivery order
 
@@ -14,12 +14,12 @@ Use the fork to judge **how the supported features should work**, not as a check
 |---|---|---|
 | 1 | **Done:** stop erasing a game's settings (§2, first part) | Leaving a game's settings during a save and opening another game keeps both games' settings. |
 | 2 | **Done:** honest settings rows and the Plugins button (§1) | A controller can reach every installed settings page; no sandbox control asks for the same value twice. |
-| 3 | Automatic bitrate in Tsuki, then shared game profiles (§2) | The displayed game profile matches the next launch in both modes, including Automatic bitrate and after a failed save. |
+| 3 | **Done:** Automatic bitrate for one game, and shared game profiles (§2) | The displayed game profile matches the next launch in both modes, including Automatic bitrate and after a failed save. |
 | 4 | Menu feedback and controller sharing (§3) | Every edit says whether it is waiting, refused or saved; a stale request cannot trigger another reconnect. |
 | 5 | Scaler messages and the paired switch (§4) | A user can tell why the scaler or pacing isn't working, and where to fix it. |
 | – | Sound counter fix (§5) | Independent of the rest. |
 
-Orders 1 and 2 don't need anything from Tsuki, so don't wait for §6 to ship them.
+None of this needs anything from Tsuki. §6 is only what would make it better.
 
 ## What the comparison showed
 
@@ -30,7 +30,7 @@ Orders 1 and 2 don't need anything from Tsuki, so don't wait for §6 to ship the
 | Area | Sandbox today | Native today | Next outcome |
 |---|---|---|---|
 | Gamepad UI | Settings and the Plugins page have one row for each plugin, which says what is saved and opens Tsuki's window. | Inline settings and plugin manager. | Done. |
-| PC/game settings | Tsuki keeps game patches; one outstanding launcher action. | Helper keeps a separate `games.json`; Tsuki can still apply a patch. | One effective profile, even without the helper. |
+| PC/game settings | Tsuki keeps them for each game, and both launchers use them. | The same. Old ones from `games.json` are copied once. | Done. |
 | Controllers | Tsuki orders and hides pads; sharing is reviewed. | SDL handles order, identification, battery and reconnects. | Explain sharing vs identification. |
 | Menu | Approved navigation, stats, selected live fields, end and reconnect requests. Says nothing when a request is refused. | Direct plugin edits; bitrate, V-Sync and VRR reconnect via Gamepad UI helper. | Show what was saved and when it takes effect. |
 | Picture | `picture-effects` without a GPU grant **or** full scaler with a grant. | Full scaler available; small plan can also be installed instead. | Consistent enablement and clear reasons when it is off. |
@@ -102,24 +102,25 @@ Reproduced with the made-up Tsuki from the launcher's tests: game 2 had 30 Mbps 
 
 Now `heldGame` has the changed values, and the next game is only loaded once those are saved. If Tsuki can't read a game's settings, they don't open. `test_sandbox_games_keep_their_settings` covers this.
 
-### Needed in Tsuki first: Automatic bitrate for one game
+### Done: what Tsuki gets wrong
 
-A game patch with `kbps: 0` means Automatic. Tsuki then [removes the bitrate](https://github.com/Nonary/Streaming-SDK/blob/cb1d07a/client/qt/streamsettings.h#L150) from the start options, and the stream [falls back to 8 Mbps](https://github.com/Nonary/Streaming-SDK/blob/cb1d07a/runtime/native/core-builtin/session.rs#L69) instead of the recommended rate that our launcher shows. This was read from the code, not measured in a stream. Two ways lead there:
+Both are in Tsuki 1.0.8, and were found by reading the code and by running its [StreamSettings](https://github.com/Nonary/Streaming-SDK/blob/cb1d07a/client/qt/streamsettings.h) on many random settings.
 
-- The PC has a fixed bitrate and the game is set to Automatic. This affects the sandbox today. In native mode the helper's settings avoid it, so **sharing profiles without this fix would bring the problem to native mode**.
-- The user picks Automatic in the in-stream menu in the sandbox, which saves `kbps: 0` for that game.
+- **Automatic bitrate for one game streams at 8 Mbps.** For `kbps: 0`, Tsuki [removes the bitrate](https://github.com/Nonary/Streaming-SDK/blob/cb1d07a/client/qt/streamsettings.h#L150) from the start options, and the stream [falls back to 8 Mbps](https://github.com/Nonary/Streaming-SDK/blob/cb1d07a/runtime/native/core-builtin/session.rs#L69). Our launcher now saves the recommended number instead, and shows it as Automatic as long as it matches. It follows changes to the game's settings, but not later ones to the PC's. The in-stream menu no longer offers Automatic in the sandbox, because it isn't told the recommended number.
+- **A game that only has VRR, grayscale or the timing graph set doesn't start.** [prepareStream](https://github.com/Nonary/Tsuki/blob/5ec9850/ui/windows/clientbridge.h) looks up `video` in a way that adds an empty entry, and then refuses the settings as invalid. This affected the sandbox before. Our launcher always saves one harmless `video` value along.
 
-The SDK has a callback for exactly this, [`automaticRate`](https://github.com/Nonary/Streaming-SDK/blob/cb1d07a/client/qt/README.md), but Tsuki's [viewerhost.h](https://github.com/Nonary/Tsuki/blob/5ec9850/ui/windows/viewerhost.h) doesn't set it. It should return the same rate as `BitrateIntent.qml`. If a Tsuki with this fix isn't out when the rest of §2 is ready, don't offer Automatic for a game whose PC has a fixed bitrate, and leave it out of the sandbox menu's bitrate list.
+Before a game starts or its settings open, our launcher also repairs these if something else saved them, such as Tsuki's VRR switch. It can't help when such a game is started from Tsuki's launcher first.
 
-### Then: one profile for both modes
+### Done: one profile for both modes
 
-`Main.qml` gates `backend.actions` on isolation. But Tsuki [also wires the broker for native scenes](https://github.com/Nonary/Tsuki/blob/5ec9850/ui/windows/main.cpp), and [prepareStream](https://github.com/Nonary/Tsuki/blob/5ec9850/ui/windows/clientbridge.h) applies stored game overrides to the arguments from **either** launcher. For example, a saved 30 Mbps game override can supersede 50 Mbps from the native helper. A menu reconnect can appear to undo the change.
+- `keepsGames` in `Main.qml` is separate from `isolated`. Settings for PCs are saved as before. [Scopes.qml](../plugins/gamepad-ui/qml/Scopes.qml) waits with saving until no command runs and the window has the focus, because Tsuki refuses it otherwise.
+- The values that were set for a game are kept even if the PC has the same now, including older VRR buffers. Each row says whether it is set for the game, and **Use the PC's settings for everything** removes them all.
+- If Tsuki refuses to save, a dialog offers to try again or discard, and a start waits for that.
+- Changes from the in-stream menu now go to the game in both modes. Without the sandbox, they went to the PC before, unless the game already had a value.
+- Old settings in `games.json` are copied once per game, unless Tsuki has some. `copied.json` remembers which, so they don't come back after a reset.
+- **Instead of a badge on the game cards,** a game's options say whether it has settings of this kind. Tsuki has to be asked about each game, so a badge would be missing after every start and look as if the settings were lost.
 
-- Separate `hasGameActions` from scene isolation, controller input and PC/default save behavior. Prefer v1 `loadStream`, `saveStream` and `clearGame` for authenticated games in both modes. Keep native synchronous PC/default writes and existing sandbox staging unless deliberately migrated. Do not simply remove `isolated &&` from `canAsk`: that would also redirect controller and stream logic.
-- In `Scopes.qml` and [StreamOptions.qml](../plugins/gamepad-ui/qml/StreamOptions.qml), keep the explicit game patch as well as effective values. PC/default writes merge; game writes **replace** overrides. Preserve untouched keys, grouped resolution/FPS and the full VRR tuple, including legacy frame units. Reset one group without erasing siblings; clear only the last override. Don't flatten an explicit override just because the parent temporarily matches. Keep the tag's matching-value propagation for PCs until Tsuki supplies explicit inheritance metadata.
-- Serialize actions and track endpoint, library identity, app and generation. Today playing goes on if a read fails, and `heldGame` holds only one scope. Wait for saves before changing scope, playing, resuming or closing. Use returned profile/overrides even on rejection when available. Discard stale replies; offer retry rather than overwriting an unread game. Respect the focused-window requirement for writes when returning from a stream. Do not poll the whole library for badges.
-- Add CUI's custom-settings badge for known overrides, a clear inheritance label and **Reset this game**. Unknown is not "inherits". Keep menu changes scoped visibly: sandbox reconnect patches save to the game; native `keep()` currently writes an existing game key or the PC. Prefer explicit game scope for reconnect changes across modes, with a clear reset. Never change global plugin configuration to simulate per-game plugin settings.
-- **Old settings in `games.json`:** in native mode, when a game's settings are first needed and Tsuki has none for it, save the old ones to Tsuki and read them back. If Tsuki has any, keep those. Don't show a preview, and leave `games.json` as it is. Remember which games were copied in a second small file of the helper, so that **Reset this game** doesn't bring the old values back. Skip the older `moonlight-7` folder: only `v0.1.0` used it, and `v0.1.1` replaced that within hours. Retain helper fallback only where the API is absent, not when Tsuki rejects a write.
+**Checked:** with a made-up Tsuki in both modes, with the packed launcher in Tsuki's real sandbox (repairing and starting one game, without a stream), and with 2,400 random games run through Tsuki's real rules. Started from our launcher, they always got the settings on screen. From Tsuki's launcher, only an automatic bitrate differed: Tsuki calculates it for the PC's settings. **Not checked:** saving without the sandbox in a real Tsuki, a real stream, Linux and the Deck.
 
 ### Save rules
 
@@ -135,7 +136,7 @@ The SDK has a callback for exactly this, [`automaticRate`](https://github.com/No
 
 Do not read helper files from the isolated scene. If the helper is missing, the brokered game editor still works on a supported host. Native controller identification and the current helper-based menu reconnect remain separate capabilities; this change alone does not restore those without the helper.
 
-**Acceptance:** change a game, switch mode, start from both launchers and compare final stream arguments. Cover two games with the same app ID on different PCs, immediate Back → Play, busy/denied saves, no helper, returned menu edits, a 30/50 Mbps conflict, a reset after copying old settings, and Automatic for a game on a PC with a fixed bitrate. Use [launcher action semantics](https://github.com/Nonary/Streaming-SDK/blob/cb1d07a/client/qt/README.md#launcher-actions) and Tsuki's `test_launcher_actions.cpp` as the reference.
+**Acceptance, still to do with a real PC:** change a game, switch mode, start from both launchers and compare final stream arguments. Cover two games with the same app ID on different PCs, immediate Back → Play, busy/denied saves, no helper, returned menu edits, a 30/50 Mbps conflict, a reset after copying old settings, and Automatic for a game on a PC with a fixed bitrate. Use [launcher action semantics](https://github.com/Nonary/Streaming-SDK/blob/cb1d07a/client/qt/README.md#launcher-actions) and Tsuki's `test_launcher_actions.cpp` as the reference.
 
 ## 3. Make the in-stream menu predictable
 
@@ -195,9 +196,9 @@ Do not request additional permissions or collect new telemetry for any of these.
 
 ## 6. Requests for Tsuki
 
-**Needed for §2:** set `automaticRate`, so that Automatic bitrate for one game gives the recommended rate. Any launcher or menu that saves Automatic for a game runs into this, not only ours.
+We can't change Tsuki, and nothing waits for these. They are only worth reporting:
 
-**Useful, but nothing waits for them:**
+- Set the SDK's [`automaticRate`](https://github.com/Nonary/Streaming-SDK/blob/cb1d07a/client/qt/README.md) in [viewerhost.h](https://github.com/Nonary/Tsuki/blob/5ec9850/ui/windows/viewerhost.h), and don't change the settings while looking up `video` in `prepareStream` (§2). Both affect every launcher and menu.
 
 1. Let `showSettings` jump to one setting, and tell the scene when the editor was closed, saved or canceled. The editor already opens on the right plugin and works with a controller. A read-only list of active claims and GPU/resource readiness (no paths) would also prevent bad setup advice. Tsuki must keep ownership of validation, approval and persistence.
 2. Keep calling the menu, or at least pass on Back, while a question is open (§3).

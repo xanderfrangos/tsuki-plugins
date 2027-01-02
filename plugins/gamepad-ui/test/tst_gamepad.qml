@@ -457,8 +457,8 @@ TestCase {
         backend.done(true);
         compare(win.task, "stream", "it connects again");
         verify(backend.lastArgs.includes("--resume") && backend.lastArgs.includes("--bitrate=30000") && backend.lastArgs.includes("--presentation=fullscreen,1,0"));
-        compare(saved(studio).kbps, 30000, "the bitrate is the PC's");
-        verify(!pads.files.games.abcd, "V-Sync was the game's, and now is like the PC's again");
+        verify(!backend.profiles[studio], "the PC's settings stay");
+        compare(JSON.stringify(pads.files.games.abcd["2"].settings), '{"kbps":30000}', "V-Sync was the game's, and now is like the PC's again");
         backend.streamConnected(); backend.done(true); backend.done(true);
         compare(win.task, "", "only once");
     }
@@ -814,13 +814,13 @@ TestCase {
         compare(tip.text, "Ctrl+Alt+Shift+Q disconnects.");
     }
     // Whatever is pressed, there are no script errors and something has the focus
-    function test_random_presses_data() { return [{tag: "seed 1", seed: 1}, {tag: "seed 2", seed: 2}, {tag: "seed 3", seed: 3}, {tag: "in the sandbox", seed: 4, away: true}]; }
+    function test_random_presses_data() { return [{tag: "seed 1", seed: 1}, {tag: "seed 2", seed: 2}, {tag: "seed 3", seed: 3}, {tag: "in the sandbox", seed: 4, away: true}, {tag: "with Tsuki's settings for games", seed: 5, keeps: true}]; }
     function test_random_presses(data) {
         failOnWarning(/Error|binding loop|undefined|Cannot|Unable/i);
         let state = data.seed * 7919;
         const next = below => { state = (state * 48271) % 2147483647; return state % below; }, seen = new Set(), pressed = [];
         const buttons = ["up", "down", "down", "left", "right", "right", "south", "south", "south", "west", "north", "east", "l", "r"];
-        hands(); if (data.away) asked();
+        hands(); if (data.away) asked(); else if (data.keeps) backend.actions = backend.asker;
         online();
         backend.profiles = {"": {codec: "pyrowave", fps: 120, fpsPreset: "fixed"}};
         backend.infos = {"192.0.2.10": {name: "STUDIO", mac: "02:00:00:00:00:01", sleep: true}};
@@ -909,7 +909,7 @@ TestCase {
     // The newer sandbox, where Tsuki does more, and asks the user about some of it
     function asked() {
         backend.actions = backend.asker;
-        win.isolated = true;
+        backend.sandboxed = win.isolated = true;
         verify(win.canAsk);
         return backend.asker;
     }
@@ -990,8 +990,9 @@ TestCase {
         backend.done(false); backend.done(true);
         pad("west"); choose("Stream settings for this game"); tsuki.answer(true);
         row("vsync"); pad("west"); row("stats"); pad("west"); row("vrr"); pad("west"); pad("east");
-        compare(tsuki.asked.action, "clearGame"); tsuki.answer(false);
-        verify(win.note.includes("not saved"));
+        compare(tsuki.asked.action, "clearGame"); tsuki.reply(false);
+        choose("Discard the changes"); compare(tsuki.asked.action, "loadStream"); tsuki.answer(true);
+        tryVerify(() => item("gameGrid").activeFocus);
         pad("right", "south"); tsuki.reply(false);
         compare(win.task, "stream", "it still starts if Tsuki doesn't tell"); verify(!backend.lastArgs.includes("--stats"));
     }
@@ -1020,6 +1021,138 @@ TestCase {
         backend.done(false); backend.done(true);
         pad("west"); choose("Stream settings for this game"); tsuki.reply(false);
         compare(win.route, "games", "changing unknown settings would replace them"); verify(win.note.includes("Could not read"));
+    }
+    // Tsuki's settings for games, in its sandbox and without it
+    function modes() { return [{tag: "here", away: false}, {tag: "in the sandbox", away: true}]; }
+    function keeper(data, games) { // answers everything until "next" is used
+        const tsuki = data.away ? asked() : (backend.actions = backend.asker);
+        tsuki.games = games || {};
+        open();
+        tryVerify(() => item("gameGrid").activeFocus);
+        return tsuki;
+    }
+    function next(action, ok) { const tsuki = backend.asker; tryVerify(() => tsuki.asked?.action === action, 1000, action + ", not " + tsuki.asked?.action); const what = tsuki.asked; ok === false ? tsuki.reply(false) : tsuki.answer(true); return what; }
+    function settingsOf(name) { pad("west"); choose("Stream settings for this game"); next("loadStream"); compare(win.route, "settings"); verify(item("title").text.includes(name)); return item("settingsPage"); }
+    function same(got, want, why) { compare(JSON.stringify(got), JSON.stringify(want), why); }
+    function test_games_data() { return modes(); }
+    function test_games(data) {
+        const pads = hands(), tsuki = keeper(data, {"2": {video: {vsync: false}}}), page = settingsOf("Night Signal");
+        row("vsync"); compare(page.model.status(page.row), "Set for this game. PC setting: On");
+        row("size"); pad("right"); next("saveStream");
+        row("stats"); pad("right"); pad("east", "south"); // and plays right away
+        same(next("saveStream").patch, {video: {width: 1920, height: 1080, stats: true, vsync: false}});
+        next("loadStream");
+        compare(win.task, "stream"); verify(["--mode=1920x1080x60", "--stats", "--presentation=fullscreen,0,0"].every(arg => backend.lastArgs.includes(arg)));
+        verify(!pads.files.games && !backend.profiles[studio], "only Tsuki keeps them");
+        backend.done(false); backend.done(true);
+        pad("west"); next("loadStream"); verify(item("sheet").text.includes("only for this game")); pad("east");
+        pad("right", "west"); next("loadStream"); compare(item("sheet").text, ""); pad("east", "left");
+        settingsOf("Night Signal"); row("reset"); pad("south"); choose("Remove them");
+        compare(next("clearGame").app, "2"); verify(row("reset").off); compare(page.model.now.vsync, true);
+    }
+    function test_games_like_the_pc_data() { return modes(); }
+    function test_games_like_the_pc(data) { // now, which can change
+        const all = {vrr: "1,1500,9950,120,500,1", grayscale: false, video: {width: 1280, height: 720, fps: 60, fpsPreset: "fixed", codec: "hevc10", hdr: true, kbps: 30000, vsync: true, input: {swapPad: false}}};
+        backend.profiles = {"": {codec: "hevc", kbps: 30000}};
+        const tsuki = keeper(data, {"2": all}), page = settingsOf("Night Signal");
+        same(Object.keys(page.model.own).sort(), ["grayscale", "hdr", "kbps", "rate", "size", "swapPad", "vrr", "vrrBuffer", "vsync"]);
+        row("kbps"); verify(page.resettable); compare(page.model.status(page.row), "Set for this game. PC setting: 30 Mbps");
+        row("stats"); pad("right");
+        const patch = next("saveStream").patch;
+        compare(patch.vrr, all.vrr, "an older buffer stays as it is");
+        for (const key in all.video) same(patch.video[key], all.video[key], key);
+        row("kbps"); pad("west"); verify(!("kbps" in next("saveStream").patch.video)); verify(!page.resettable);
+        row("hdr"); pad("west"); const left = next("saveStream").patch.video; verify(!("hdr" in left) && !("codec" in left) && left.vsync);
+    }
+    function test_automatic_bitrate_data() { return modes(); }
+    function test_automatic_bitrate(data) { // for a game on a PC without it. Tsuki would stream at 8 Mbps
+        backend.profiles = {"": {kbps: 50000}};
+        const tsuki = keeper(data), page = settingsOf("Night Signal"), now = () => { const at = row("kbps"); return at.text + (page.resettable ? " for this game" : ""); };
+        compare(now(), "50 Mbps"); page.row.set(0);
+        compare(now(), "Automatic, 10 Mbps for this game"); same(next("saveStream").patch, {video: {kbps: 10000}});
+        row("size"); pad("right"); same(next("saveStream").patch.video, {width: 1920, height: 1080, kbps: 20000}, "it goes along");
+        compare(now(), "Automatic, 20 Mbps for this game"); pad("east");
+        settingsOf("Night Signal"); compare(now(), "Automatic, 20 Mbps for this game", "also when it is read again"); pad("east");
+        pad("south"); next("loadStream"); verify(backend.lastArgs.includes("--bitrate=20000"));
+        backend.done(false); backend.done(true);
+        settingsOf("Night Signal"); row("kbps"); pad("west"); verify(!("kbps" in next("saveStream").patch.video)); compare(now(), "50 Mbps");
+    }
+    function test_misread_by_tsuki_data() {
+        const all = [];
+        const set = {video: {kbps: 0, vsync: false}}, on = "1,8ms,9950,120,500,1";
+        for (const mode of modes()) for (const more of [{kbps: 50000, set: set, patch: {video: {kbps: 10000, vsync: false}}}, {kbps: 0, set: set, patch: {video: {vsync: false}}}, {kbps: 50000, set: set, refused: true, patch: {video: {kbps: 10000, vsync: false}}},
+            {kbps: 0, set: {vrr: on}, patch: {vrr: on, video: {unlocked: false}}}])
+            all.push(Object.assign({}, mode, more, {tag: [mode.tag, Object.keys(more.set), more.kbps, more.refused ? "refused" : "saved"].join(" ")}));
+        return all;
+    }
+    function test_misread_by_tsuki(data) { // as its controls or the in-stream menu saved it. It is mended before the game starts
+        backend.profiles = {"": {kbps: data.kbps}};
+        keeper(data, {"2": data.set});
+        pad("south"); next("loadStream"); compare(win.task, "");
+        same(next("saveStream", !data.refused).patch, data.patch);
+        next("loadStream"); compare(win.task, "stream", "tried once"); verify(!item("sheet").visible);
+        verify(backend.lastArgs.includes("--bitrate=10000"));
+        backend.done(false); backend.done(true);
+        pad("south"); next("loadStream"); compare(win.task, data.refused ? "" : "stream", "and only then");
+    }
+    function test_games_with_vrr_only_data() { return modes(); }
+    function test_games_with_vrr_only(data) { // Tsuki doesn't start a game that has no video settings
+        keeper(data); const page = settingsOf("Night Signal");
+        row("vrr"); pad("right"); same(next("saveStream").patch, {vrr: "1,8ms,9950,120,500,1", video: {unlocked: false}}); pad("east");
+        settingsOf("Night Signal"); same(page.model.own, {vrr: true}, "what was added doesn't show");
+        row("vrr"); pad("west"); next("clearGame");
+    }
+    function test_games_from_either_launcher() { // Tsuki's leaves out what the PC's settings have no use for
+        backend.profiles = {"": {codec: "h264", hdr: true, pace: 500, pacing: true}}; backend.vrrSaved = {"": "1,8ms,9950,120,500,1"};
+        const engine = win.scopes.engine, patch = own => engine.gamePatch(studio, own);
+        same(patch({codec: "hevc"}), {video: {codec: "hevc10", hdr: true}});
+        same(patch({codec: "pyrowave", hdr: false}), {video: {codec: "pyrowave", hdr: false, pace: 500}});
+        same(patch({vrr: false}), {vrr: "0,8ms,9950,120,500,1", video: {pacing: true}});
+    }
+    function test_games_not_saved_data() { return modes(); }
+    function test_games_not_saved(data) {
+        const tsuki = keeper(data, {"2": {video: {stats: true}}}), page = settingsOf("Night Signal"), sheet = item("sheet");
+        row("vsync"); pad("left"); next("saveStream", false);
+        verify(sheet.visible && sheet.title.includes("Night Signal")); compare(page.model.now.vsync, false, "the change is still there");
+        choose("Try again"); next("saveStream", false);
+        choose("Discard the changes"); next("loadStream"); tryVerify(() => item("settingsList").activeFocus);
+        compare(page.model.now.vsync, true); compare(page.model.now.stats, true); same(tsuki.games["2"], {video: {stats: true}});
+        row("vsync"); pad("left"); pad("east", "south"); next("saveStream", false);
+        compare(win.task, "", "doesn't play with other settings than the ones on screen"); verify(sheet.visible && sheet.activeFocus);
+        pad("south"); next("saveStream"); next("loadStream");
+        compare(win.task, "stream"); verify(backend.lastArgs.includes("--presentation=fullscreen,0,0"));
+    }
+    function test_old_games() { // from a file of ours, before Tsuki kept them
+        const pads = hands(), old = {abcd: {"2": {name: "Night Signal", settings: {vsync: false, size: "2560x1440", kbps: 50000}}, "3": {name: "Orbit Relay", settings: {stats: true}}}};
+        pads.files = {games: old};
+        const tsuki = keeper({away: false}, {"3": {video: {muteHost: false}}});
+        pad("south"); next("loadStream"); same(next("saveStream").patch, {video: {width: 2560, height: 1440, kbps: 50000, vsync: false}}); next("loadStream");
+        verify(["--mode=2560x1440x60", "--bitrate=50000"].every(arg => backend.lastArgs.includes(arg)));
+        backend.done(false); backend.done(true);
+        pad("right"); const page = settingsOf("Orbit Relay"); verify(!page.model.now.stats && !page.model.now.muteHost, "Tsuki's go first");
+        row("reset"); pad("south"); choose("Remove them"); next("clearGame"); pad("east");
+        pad("left"); settingsOf("Night Signal"); row("reset"); pad("south"); choose("Remove them"); next("clearGame"); pad("east");
+        for (const name of ["Night Signal", "Orbit Relay"]) { settingsOf(name); same(page.model.own, {}, "they don't come back"); pad("east", "right"); }
+        same(pads.files.games, old, "the file stays");
+    }
+    function test_old_games_not_saved() {
+        const pads = hands();
+        pads.files = {games: {abcd: {"2": {name: "Night Signal", settings: {stats: true}}}}};
+        keeper({away: false});
+        pad("south"); next("loadStream"); next("saveStream", false); next("loadStream");
+        compare(win.task, "stream"); verify(backend.lastArgs.includes("--stats")); verify(!pads.files.copied, "it is tried again the next time");
+    }
+    function test_changed_in_the_stream_with_tsuki() {
+        const pads = hands(), tsuki = keeper({away: false}, {"2": {video: {kbps: 20000}}});
+        pad("south"); next("loadStream"); backend.streamConnected();
+        pads.wants = {bitrate: 30000, vsync: false};
+        backend.done(true);
+        wait(400); verify(!tsuki.asked, "Tsuki doesn't listen while it reads the library"); compare(win.task, "refresh-library");
+        const list = games(); list[1].running = true;
+        backend.snapshot("Studio PC", list, "2"); backend.done(true);
+        same(next("saveStream").patch, {video: {kbps: 30000, vsync: false}}); next("loadStream");
+        compare(win.task, "stream"); verify(["--resume", "--bitrate=30000", "--presentation=fullscreen,0,0"].every(arg => backend.lastArgs.includes(arg)));
+        verify(!backend.profiles[studio]);
     }
     function test_sandbox_controllers() {
         const tsuki = asked(), page = item("controllersPage"), pads = () => page.pads.map(p => p.id + (p.enabled ? "" : " off") + (p.shares ? " shared" : "")).join();

@@ -2,7 +2,8 @@
 // What our plugins share besides settings, as small JSON files next to Tsuki's
 // plugin settings. The Gamepad UI writes them.
 //   controllers.json  {"order": [identities], "off": [identities]}
-//   games.json        stream settings for single games
+//   games.json        stream settings for single games, from before Tsuki kept them
+//   copied.json       {identity: {game: true}}, which of those Tsuki has now
 //   interface.json    {"size": percent}, only for the Gamepad UI
 #ifdef _WIN32
 #include <windows.h>

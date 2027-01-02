@@ -114,7 +114,19 @@ TestCase {
         key("down");
         shot("plugins");
         const trail = win.trail;
-        backend.actions = backend.asker; win.isolated = true; // in Tsuki's sandbox
+        backend.actions = backend.asker; // Tsuki keeps the settings for games
+        win.trail = ["pcs", "games"]; win.focusPage();
+        const game = {kind: "game", endpoint: "192.0.2.10", identity: "abcd", id: "2", name: "Night Signal"};
+        win.scopes.loaded(game, {video: {kbps: 40000, width: 2560, height: 1440, vsync: false}}, false);
+        win.openSettings(game);
+        for (let i = 0; i < 2; ++i) key("down");
+        shot("settings-game");
+        for (let i = 0; i < 9; ++i) keyClick(Qt.Key_PageDown);
+        shot("settings-game-reset");
+        large("settings-game-reset");
+        key("south"); shot("settings-game-remove"); key("east");
+        win.notSaved(game); shot("settings-game-not-saved"); key("south");
+        backend.actions = backend.asker; backend.sandboxed = win.isolated = true; // in Tsuki's sandbox
         win.trail = ["pcs"]; win.go("plugins");
         shot("sandbox-plugins");
         large("sandbox-plugins");
@@ -128,7 +140,7 @@ TestCase {
         for (let i = 0; i < 3; ++i) keyClick(Qt.Key_PageDown);
         shot("sandbox-settings");
         large("sandbox-settings");
-        backend.actions = null; win.isolated = false;
+        backend.actions = null; backend.sandboxed = win.isolated = false;
         win.trail = trail; win.focusPage();
         mocks.updates.pendingVersion = "9.0"; mocks.updates.stateName = "Available";
         findChild(win.contentItem, "pluginsPage").addRepository("");

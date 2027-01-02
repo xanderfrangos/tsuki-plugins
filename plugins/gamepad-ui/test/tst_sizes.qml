@@ -63,12 +63,15 @@ TestCase {
         win.trail = ["pcs", "games"];
         win.focusPage();
         for (const at of [0, 5, 13]) { item("gameGrid").currentIndex = at; look("games"); }
-        win.gameMenu(1); shown("game menu");
+        win.gameMenu(1); sheet.text = "Has settings that are only for this game."; shown("game menu");
         win.trail = ["pcs"];
         win.openSettings(); every("settings");
         sheet.show({title: "Language", rows: Array(30).fill({label: "English"}), row: 29}); shown("long list");
         win.openSettings({kind: "pc", endpoint: studio, name: "Studio PC"}); every("settings for a PC", 3);
         win.openSettings({kind: "game", endpoint: studio, identity: "abcd", id: "2", name: "Night Signal"}); every("settings for a game", 3);
+        win.openSettings({kind: "game", endpoint: studio, identity: "abcd", id: "2", name: "Night Signal"}); page.view.currentIndex = page.rows.length - 1; look("resetting a game"); win.trail = ["pcs"];
+        win.askReset({name: "Night Signal"}, () => {}); shown("reset a game");
+        win.notSaved({name: "Night Signal"}); shown("settings not saved");
         for (const one of backend.plugins.settingsPages) { win.openPlugin(one.id); every("plugin settings"); }
         win.go("controllers"); look("controllers"); win.back();
         win.go("plugins");
@@ -85,7 +88,7 @@ TestCase {
         look("calibration results"); pyro.close();
         // In Tsuki's sandbox
         const tsuki = item("tsukiPage");
-        backend.actions = backend.asker; win.isolated = true;
+        backend.actions = backend.asker; backend.sandboxed = win.isolated = true;
         win.openSettings();
         page.rows.forEach((row, i) => { if (["tools", "updates"].includes(row.key)) { // the others are on the next page too
             page.view.currentIndex = i; look("settings in the sandbox");
@@ -94,7 +97,7 @@ TestCase {
         tsuki.rows.forEach((row, i) => { if (tsuki.usable(i)) { tsuki.view.currentIndex = i; look("plugins in the sandbox"); } });
         win.askSwitch(true); shown("switch to Tsuki");
         win.help(); shown("help in the sandbox");
-        backend.actions = null; win.isolated = false; win.trail = ["pcs"];
+        backend.actions = null; backend.sandboxed = win.isolated = false; win.trail = ["pcs"];
         return found;
     }
     function test_fits_data() {

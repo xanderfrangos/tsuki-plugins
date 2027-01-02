@@ -17,6 +17,7 @@ QtObject {
     property var info: null // from StreamOptions.inspect
     property var now: ({})
     property var under: null // the PC's or the global values below these
+    property var own: ({}) // the ones that were set for a game, even if the PC has the same
     property var others: [] // for all PCs: [{name, flat}] of each
     property string note: "" // why something couldn't be done
     property bool reducedMotion: false
@@ -47,6 +48,7 @@ QtObject {
     function refresh() {
         const base = scopes.under(scope);
         others = all ? scopes.endpoints().map(ep => ({name: app.pcName(ep), flat: scopes.read(ep)})) : [];
+        own = scopes.own(scope);
         info = engine.inspect(scopes.values(scope)); under = base; now = info.flat;
     }
     function change(what) {
@@ -55,9 +57,20 @@ QtObject {
         refresh();
         stored();
     }
-    function apart(row) { return "fallback" in row ? row.value !== row.fallback : !!under && (row.keys || [row.key]).some(key => key in now && now[key] !== under[key]); }
+    function apart(row) { return "fallback" in row ? row.value !== row.fallback : !!under && (row.keys || [row.key]).some(key => key in now && (key in own || now[key] !== under[key])); }
     function resetText(row) { return "fallback" in row ? qsTr("Use default") : scope.kind === "game" ? qsTr("Use PC setting") : qsTr("Use global setting"); }
-    function reset(row) { if ("fallback" in row) return row.set(row.fallback); const back = {}; for (const key of row.keys || [row.key]) back[key] = under[key]; change(back); }
+    function reset(row) {
+        const keys = row.keys || [row.key], back = {};
+        if ("fallback" in row) return row.set(row.fallback);
+        if (scope.kind === "game") return drop(keys);
+        for (const key of keys) back[key] = under[key];
+        change(back);
+    }
+    function drop(keys) {
+        if (!scopes.drop(scope, keys)) note = qsTr("Could not save this.");
+        refresh();
+        stored();
+    }
     function status(row) { // for one PC or game
         if (!under || !row.say) return "";
         const base = row.say(under);
@@ -246,6 +259,8 @@ QtObject {
             ...measured,
             flag("overlay", qsTr("Tsuki's submit timing graph"), qsTr("F3 shows and hides it."))
         ]);
+        if (scope.kind === "game") section(qsTr("This game"), [action("reset", qsTr("Use the PC's settings for everything"), qsTr("Removes all settings that are only for this game."),
+            () => app.askReset(scope, () => drop()), {off: Object.keys(own).length ? "" : qsTr("Nothing is set")})]);
         if (!all) return rows;
         section(qsTr("In-stream menu"), away ? tsukiRows.menu : switched(menu, "enabled"));
         section(qsTr("Plugins"), unread());

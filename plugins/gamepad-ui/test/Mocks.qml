@@ -75,6 +75,7 @@ Item {
         function selectApp(id) {}
         // Tsuki's sandbox, once a test sets actions to asker. answer() is the user's.
         property var actions: null
+        property bool sandboxed: false // or only the actions, as in Tsuki without it
         readonly property var asker: QtObject {
             readonly property int version: 1
             property bool busy: false
@@ -100,7 +101,7 @@ Item {
         signal libraryViewChanged
         function videoProfile(ep) { return profiles[ep] || profiles[""] || ({}); }
         function saveVideo(ep, values) {
-            if (!actions) { profiles[ep] = values; log("save " + ep); return; }
+            if (!sandboxed) { profiles[ep] = values; log("save " + ep); return; }
             const p = videoProfile(ep); // the sandbox gets only what changed
             profiles[ep] = Object.assign({}, p, values, {input: Object.assign({}, p.input, values.input)});
             log("save " + (ep || "all") + " " + JSON.stringify(values));

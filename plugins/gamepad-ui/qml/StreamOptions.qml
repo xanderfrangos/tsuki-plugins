@@ -77,23 +77,56 @@ Item {
 
     // What is saved for a PC, or with "" for PCs without saved settings
     function read(ep) { restore(backend.videoProfile(ep), backend.vrr(ep), backend.preference(ep, "grayscale"), backend.preference(ep, "overlay")); return flat(); }
-    // The settings that differ from those of a PC, in the form Tsuki's sandbox takes
-    function patch(ep, to) {
+    // The settings that differ from those of a PC, in the form Tsuki's launcher actions take.
+    // For a game, "own" has the values that were set for it, and those go along even if the PC
+    // has the same now.
+    readonly property var made: ({width: ["size"], height: ["size"], fps: ["rate"], fpsPreset: ["rate"], codec: ["codec", "fullColor"],
+        vrr: ["vrr", "vrrBuffer", "vrrTarget", "vrrHistory", "vrrTolerance", "vrrSmooth"]}) // of which of our values
+    function patch(ep, to, own) {
         const now = () => ({video: profile(), vrr: vrr.values.join(","), grayscale: plain.grayscale, overlay: plain.overlay});
+        const kept = key => !!own && (made[key] || [key]).some(name => name in own);
         read(ep); const was = now();
         load(to); const want = now(), set = {}, video = {}, pads = {};
-        for (const key of ["vrr", "grayscale", "overlay"]) if (want[key] !== was[key]) set[key] = want[key];
-        for (const key in want.video) if (key !== "input" && key !== "tracing" && want.video[key] !== was.video[key]) video[key] = want.video[key];
-        for (const key in want.video.input) if (want.video.input[key] !== was.video.input[key]) pads[key] = want.video.input[key];
+        for (const key of ["vrr", "grayscale", "overlay"]) if (kept(key) || want[key] !== was[key]) set[key] = want[key];
+        for (const key in want.video) if (key !== "input" && key !== "tracing" && (kept(key) || want.video[key] !== was.video[key])) video[key] = want.video[key];
+        for (const key in want.video.input) if (kept(key) || want.video.input[key] !== was.video.input[key]) pads[key] = want.video.input[key];
         for (const pair of [["width", "height"], ["fps", "fpsPreset"]]) if (pair.some(key => key in video)) for (const key of pair) video[key] = want.video[key];
+        // Tsuki's launcher leaves these out if the PC's codec or VRR has no use for them
+        if (own && "vrr" in set && want.video.pacing) video.pacing = true;
+        if (own && "codec" in video) {
+            const from = was.video.codec, to = want.video.codec;
+            if (to.includes("10") && !from.includes("10")) video.hdr = true;
+            if (to.startsWith("pyrowave") && !from.startsWith("pyrowave") && want.video.pace) video.pace = want.video.pace;
+        }
+        // See misread() for both
+        if (own && video.kbps === 0) { if (was.video.kbps) video.kbps = rate.recommended; else delete video.kbps; }
         if (Object.keys(pads).length) video.input = pads;
         if (Object.keys(video).length) set.video = video;
+        else if (own && Object.keys(set).length) set.video = {unlocked: want.video.unlocked};
         return set;
     }
-    function patched(ep, set) { // and back
-        const p = backend.videoProfile(ep), video = set.video || {};
-        restore(Object.assign({}, p, video, {input: Object.assign({}, p.input, video.input)}), set.vrr ?? backend.vrr(ep), set.grayscale ?? backend.preference(ep, "grayscale"), set.overlay ?? backend.preference(ep, "overlay"));
-        return flat();
+    // Two things that Tsuki 1.0.8 takes from others for a game, but then gets wrong:
+    // - Automatic bitrate streams at 8 Mbps. patch() saves the recommended number instead, or
+    //   nothing if the PC is set to Automatic too.
+    // - Without any "video" settings, the game doesn't start. patch() adds one that changes nothing.
+    function misread(set) { return set.video ? set.video.kbps === 0 : Object.keys(set).length > 0; }
+    function gamePatch(ep, own) { return patch(ep, Object.assign(read(ep), own), own); }
+    function gameValues(ep, set) { // and back, to the values that were set for the game
+        const p = backend.videoProfile(ep), video = set.video || {}, timing = made.vrr, own = {}, base = read(ep);
+        restore(Object.assign({}, p, "fps" in video ? {fpsPreset: undefined} : {}, video, {input: Object.assign({}, p.input, video.input)}), set.vrr ?? backend.vrr(ep), set.grayscale ?? backend.preference(ep, "grayscale"), set.overlay ?? backend.preference(ep, "overlay"));
+        const to = flat(), differs = key => to[key] !== base[key], keep = key => { if (key in to) own[key] = to[key]; };
+        for (const key in set) if (key !== "video" && key !== "vrr") keep(key);
+        const filler = Object.keys(video).join() === "unlocked" && !differs("unlocked");
+        for (const key in video) if (!filler && !["input", "codec", "kbps"].includes(key)) keep(made[key]?.[0] || key);
+        for (const key in video.input || {}) keep(key);
+        if ("vrr" in set) for (const key of timing.some(differs) ? timing.filter(differs) : ["vrr"]) keep(key);
+        if ("codec" in video) { // HDR and full color change its name too
+            if (differs("fullColor")) keep("fullColor");
+            if (differs("codec") || !(differs("fullColor") || ("hdr" in video && differs("hdr")))) keep("codec");
+        }
+        if (video.kbps && !(base.kbps && video.kbps === rate.recommended)) keep("kbps");
+        else if ("kbps" in video && base.kbps) own.kbps = 0;
+        return own;
     }
     property bool sparing: false // Tsuki's sandbox takes only what changed
     function write(ep, to) { // returns whether there was something to save

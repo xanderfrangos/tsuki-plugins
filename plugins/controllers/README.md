@@ -12,7 +12,7 @@ Several controllers at once, and a menu over the stream. They share one library,
 
 Opens with a controller shortcut or **Ctrl+Alt+Shift+O**, and works with controllers, keyboard, mouse and touch. The game gets nothing while it is open.
 
-It can disconnect, end the session, press the Guide button, use a controller as a mouse, and show Tsuki's stats. It can also change the settings of our scaler and Timestamp Pacing during the stream. In streams started from our Gamepad UI, it can change bitrate, V-Sync and VRR too, which reconnects.
+It can disconnect, end the session, press the Guide button, use a controller as a mouse, and show Tsuki's stats. It can also change the settings of our scaler and Timestamp Pacing during the stream. In streams started from our Gamepad UI, it can change bitrate, V-Sync and VRR too, which reconnects and is saved for that game.
 
 ## Settings
 
@@ -30,6 +30,7 @@ It can disconnect, end the session, press the Guide button, use a controller as 
   - Tsuki opens the menu, with Start+Y. So the shortcut presses that for you. The other controllers can open it too, if you allow that when Tsuki asks. Hold Start+Select+L1+R1 for 1.5 seconds to disconnect.
   - The shortcut goes back in the menu, like B, instead of closing it.
   - The menu can't press the Guide button, turn mouse mode on or change VRR. Tsuki's controls do, with Start+Select+X. Tsuki also handles holding Start for mouse mode.
+  - It can't set the bitrate back to Automatic, because Tsuki would stream at 8 Mbps. The Gamepad UI can.
   - It can't tell whether the stream is enlarged or LS1 is there, so it always offers all the upscalers.
   - Touchpad, gyro and battery only work for controllers you share, and Tsuki only offers that for those with a serial number.
 - **DualSense adaptive triggers, light bar, speaker and detailed haptics don't work** while it is on. Tsuki sends those straight to its built-in input.

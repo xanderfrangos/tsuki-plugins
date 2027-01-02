@@ -134,8 +134,8 @@ public:
       case Item::Bitrate: {
         // Around the default, in numbers that read well. The one in use is always there.
         std::vector<int> rates;
-        if (remote) { // Tsuki doesn't tell what is usual or possible here. Any of these fits every format
-          rates = {0, 5000, 10000, 15000, 20000, 30000, 40000, 50000, 75000, 100000, 150000, 200000, 300000, 500000, stream.bitrate};
+        if (remote) { // Tsuki doesn't tell what is usual or possible here. Any of these fits every format, but Automatic (0) would be 8 Mbps
+          rates = {5000, 10000, 15000, 20000, 30000, 40000, 50000, 75000, 100000, 150000, 200000, 300000, 500000, stream.bitrate};
           std::sort(rates.begin(), rates.end());
           rates.erase(std::unique(rates.begin(), rates.end()), rates.end());
           for (const int kbps : rates) all.push_back({std::to_string(kbps), kbps ? rate(kbps) : L"Automatic", L""});

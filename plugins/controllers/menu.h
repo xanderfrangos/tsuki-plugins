@@ -317,12 +317,12 @@ private:
         break;
       case Page::Vsync:
         view.title = L"Change Settings"; view.subtitle = L"V-Sync";
-        view.footnote = L"Changing V-Sync or VRR reconnects the stream.";
+        view.footnote = L"Changing V-Sync or VRR reconnects the stream, and is saved for this game.";
         for (const Item i : rows.vsyncPage()) setting(i);
         break;
       case Page::Choices: {
         view.title = L"Change Settings"; view.subtitle = LiveRows::label(l.setting);
-        if (l.setting == Item::Bitrate) view.footnote = L"Changing the bitrate reconnects the stream.";
+        if (l.setting == Item::Bitrate) view.footnote = L"Changing the bitrate reconnects the stream, and is saved for this game.";
         const std::string now = rows.value(l.setting);
         for (const Choice &c : rows.choices(l.setting)) { items.push_back({Item::Choice, c.value}); view.rows.push_back({c.label, c.note, false, c.value == now}); }
       }

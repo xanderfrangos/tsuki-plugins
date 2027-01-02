@@ -18,16 +18,20 @@ It does what Tsuki's launcher does, and adds:
 
 ## Settings
 
-Settings for PCs and plugins are the ones Tsuki's launcher uses. A change for all PCs also goes to each PC that had the same value before. Settings for single games and the controller order are only used by our plugins. In Tsuki's sandbox, Tsuki keeps those too, apart from the ones without it.
+Settings for PCs and plugins are the ones Tsuki's launcher uses. A change for all PCs also goes to each PC that had the same value before. The controller order is only used by our plugins.
+
+**Settings for one game** are kept by Tsuki, which uses them with or without its sandbox and from either launcher. Bitrate, V-Sync and VRR changed in the in-stream menu go there too. Older versions of the Gamepad UI had a file for these. Without the sandbox, each game's old settings are copied to Tsuki once, when you start the game or open its settings, unless Tsuki already has some.
 
 **Interface size,** under Interface, makes everything in the launcher smaller or larger, from 80% to 150%. It applies right away. The menu and graphs over a stream keep their size.
 
 ## Known gaps
 
 - **In Tsuki's sandbox,** Tsuki asks before it wakes or forgets a PC, and before it shares a controller's touchpad, gyro and battery. The Controllers page only knows what kind each controller is, without names, battery or a way to find one. The settings and the Plugins page show what is saved for each plugin, and open Tsuki's window to change it. To install or choose plugins, they switch to Tsuki's launcher, as F10 does. See the [main README](../../README.md#tsukis-sandbox).
+- **Automatic bitrate for a game on a PC with a fixed one** is saved as the recommended number, because Tsuki would stream at 8 Mbps otherwise. It follows changes to the game's settings, but not later ones to the PC's resolution, frame rate or codec. Choose Automatic again after those.
+- Tsuki's launcher doesn't adjust an automatic bitrate to the resolution, frame rate or codec that are set for a game. The Gamepad UI does.
 - English only.
 - Always starts in full screen.
-- Without its helper, it has a simpler backdrop, no Controllers page, no settings for single games and no interface size. The helper doesn't load if it was built with a newer Qt than Tsuki uses.
+- Without its helper, it has a simpler backdrop, no Controllers page and no interface size. Older versions of Tsuki then have no settings for single games either. The helper doesn't load if it was built with a newer Qt than Tsuki uses.
 - Installing plugins from a real repository and a real PyroWave calibration haven't been tested.
 
 ## Files
