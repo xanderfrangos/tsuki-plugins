@@ -83,6 +83,18 @@ TestCase {
         look("calibration");
         pyro.second = true; bridge.resultsReady = true; bridge.cells = Array(16).fill({state: "measured", wire: 400000, tier: 2, quality: 2});
         look("calibration results"); pyro.close();
+        // In Tsuki's sandbox
+        const tsuki = item("tsukiPage");
+        backend.actions = backend.asker; win.isolated = true;
+        win.openSettings();
+        page.rows.forEach((row, i) => { if (["tools", "updates"].includes(row.key)) { // the others are on the next page too
+            page.view.currentIndex = i; look("settings in the sandbox");
+        } });
+        win.trail = ["pcs"]; win.go("plugins");
+        tsuki.rows.forEach((row, i) => { if (tsuki.usable(i)) { tsuki.view.currentIndex = i; look("plugins in the sandbox"); } });
+        win.askSwitch(true); shown("switch to Tsuki");
+        win.help(); shown("help in the sandbox");
+        backend.actions = null; win.isolated = false; win.trail = ["pcs"];
         return found;
     }
     function test_fits_data() {
@@ -90,7 +102,8 @@ TestCase {
     }
     function test_fits(data) {
         failOnWarning(/Error|binding loop|undefined|Cannot|Unable/i);
-        const services = createTemporaryObject(launcher, test);
+        const services = createTemporaryObject(launcher, test), plugins = services.backend.plugins;
+        plugins.files = plugins.files.concat(["scaler/video-filter.xanderfrangos.scaler", "picture-effects/video-draw.xanderfrangos.picture"]);
         win = services.window; backend = services.backend;
         win.width = data.w; win.height = data.h;
         win.requestActivate();

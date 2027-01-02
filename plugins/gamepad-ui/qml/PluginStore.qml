@@ -11,6 +11,7 @@ QtObject {
     property var asking: null
     signal failed(string why)
     property bool elsewhere: false // in Tsuki's sandbox, only a window of Tsuki can change them
+    property bool unread: false // Tsuki couldn't tell which plugins there are
 
     // On Linux our plugins can take the place of parts that Tsuki has no settings page
     // for. Those settings are in a file of the native half.
@@ -43,13 +44,13 @@ QtObject {
     }
     function values(id) { const p = page(id), all = {}; if (p) for (const s of p.settings) all[s.key] = value(id, s.key); return all; }
     function set(id, key, to) {
-        if (!page(id) || value(id, key) === to) return;
+        if (elsewhere || !page(id) || value(id, key) === to) return;
         if (own.some(page => page.id === id)) return keep(id, key, to);
-        if (elsewhere) return manager.showSettings(id);
         waiting = waiting.filter(one => one.id !== id || one.key !== key).concat([{id: id, key: key, value: to}]);
         next();
     }
     function load() { if (!manager.loaded && !asking && !queue.length) ask("state", []); }
+    function reload() { refresh(); if (manager.loaded && !elsewhere) ask("state", []); } // the in-stream menu saves settings too
     // then(ok, message) is called when it is done
     function ask(action, args, then) { queue = queue.concat([{action: action, args: args, then: then}]); next(); }
     function next() {
@@ -77,8 +78,9 @@ QtObject {
         if (manager.busy || (!asking && !saving.length)) return;
         const what = asking, ok = manager.ok && (!what || manager.action === what.action), why = ok ? "" : manager.message || qsTr("Tsuki could not do this. Please try again.");
         asking = null; saving = [];
+        if (what?.action === "state") unread = !ok && !manager.loaded;
         // What is saved can differ from what is shown now, so look again
-        if (!ok && what?.action !== "state" && unsure.includes(manager.code)) queue = [{action: "state", args: []}].concat(queue);
+        if (!ok && (!what || what.action !== "state" && unsure.includes(manager.code))) queue = [{action: "state", args: []}].concat(queue);
         if (what?.then) what.then(ok, why); else if (!ok) failed(why);
         Qt.callLater(next);
     }

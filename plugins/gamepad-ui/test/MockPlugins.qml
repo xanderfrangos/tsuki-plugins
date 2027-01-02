@@ -24,11 +24,14 @@ QtObject {
     property var preview: ({})
     property int opened: 0
     property bool refuse: false // the next change
+    property bool broken: false // can't be read
     property var saves: []
     signal changed
     signal asked(string what)
     property string shown: ""
     function showSettings(id) { ++opened; shown = id || ""; }
+    property var switched: [] // true for Tsuki's plugin page, false for its updates
+    property var openBuiltIn: plugins => { switched = switched.concat([plugins]); } // older versions of Tsuki don't have it
     function cancel() {}
     function read(file) {
         const r = new XMLHttpRequest();
@@ -65,6 +68,7 @@ QtObject {
     }
     function finish(args) {
         if (refuse && action !== "state") { refuse = false; ok = false; code = "stale"; message = "Something else changed this plugin."; }
+        else if (action === "state" && broken) { ok = false; code = "unavailable"; message = "Plugin settings are unavailable."; }
         else if (action === "state" && !loaded) { settingsPages = pages(); fill(); loaded = true; }
         else if (action === "save-settings") {
             const given = JSON.parse(args[2]);

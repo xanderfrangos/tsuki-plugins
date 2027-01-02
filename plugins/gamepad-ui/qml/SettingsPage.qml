@@ -63,7 +63,7 @@ FocusScope {
     function press(row) {
         if (!row || row.off) return;
         if (row.kind === "flag") row.set(!row.value);
-        else if (row.kind === "action") row.run();
+        else if (row.kind === "action" || row.kind === "away") row.run();
         else if (row.kind === "pick") {
             const rows = row.list.map(one => ({label: one[1], on: one[0] === row.value, run: () => row.set(one[0])}));
             if (row.custom) rows.push({label: qsTr("Other..."), run: () => keypad.ask(row.custom)});
@@ -74,7 +74,7 @@ FocusScope {
                 valid: text => /^\d+(\.\d+)?$/.test(text) && take(text) >= row.from && take(text) <= row.to, then: text => row.set(take(text))});
         }
     }
-    readonly property string hint: !row ? "" : row.off ? "" : row.kind === "flag" ? (row.value ? qsTr("Turn off") : qsTr("Turn on")) : row.kind === "pick" ? qsTr("Choose") : row.kind === "number" ? qsTr("Type a number") : qsTr("Select")
+    readonly property string hint: !row ? "" : row.off ? "" : row.kind === "flag" ? (row.value ? qsTr("Turn off") : qsTr("Turn on")) : row.kind === "pick" ? qsTr("Choose") : row.kind === "number" ? qsTr("Type a number") : row.kind === "away" ? row.away : row.kind === "text" ? "" : qsTr("Select")
 
     ListView { // sections
         id: side
@@ -151,7 +151,7 @@ FocusScope {
                 color: line.current ? Theme.raised : "transparent"
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: { list.currentIndex = line.index; list.forceActiveFocus(); if (line.row.kind === "flag" || line.row.kind === "action") page.press(line.row); }
+                    onClicked: { list.currentIndex = line.index; list.forceActiveFocus(); if (["flag", "action", "away"].includes(line.row.kind)) page.press(line.row); }
                 }
                 Column {
                     x: 24; anchors.verticalCenter: parent.verticalCenter
@@ -182,14 +182,15 @@ FocusScope {
                     Label {
                         visible: line.row.kind !== "flag" || !!line.row.off
                         anchors.verticalCenter: parent.verticalCenter
-                        width: line.row.kind === "pick" || line.row.kind === "number" ? line.row.off ? 372 : Math.min(320, list.width / 3.5) : implicitWidth
+                        width: line.row.kind === "pick" || line.row.kind === "number" ? line.row.off ? 372 : Math.min(320, list.width / 3.5) : line.row.kind === "away" ? Math.min(implicitWidth, list.width / 3) : implicitWidth
                         horizontalAlignment: line.row.off ? Text.AlignRight : Text.AlignHCenter
                         text: line.row.off || line.row.text || ""; font.weight: Font.DemiBold; color: line.row.off || line.row.kind === "text" ? Theme.tertiary : Theme.text
                         MouseArea { anchors.fill: parent; onClicked: { list.currentIndex = line.index; list.forceActiveFocus(); page.press(line.row); } }
                     }
                     Arrow { by: 1 }
+                    Label { visible: line.row.kind === "away"; anchors.verticalCenter: parent.verticalCenter; leftPadding: 20; rightPadding: 4; text: line.row.away || ""; font.pixelSize: 21; font.weight: Font.DemiBold; color: Theme.accent }
                     Toggle { visible: line.row.kind === "flag" && !line.row.off; on: line.row.value === true }
-                    Icon { visible: line.row.kind === "action" && !line.row.off; anchors.verticalCenter: parent.verticalCenter; size: 22; source: "art/chevron.svg"; rotation: 180; color: Theme.secondary }
+                    Icon { visible: (line.row.kind === "action" || line.row.kind === "away") && !line.row.off; anchors.verticalCenter: parent.verticalCenter; size: 22; source: "art/chevron.svg"; rotation: 180; color: Theme.secondary }
                 }
             }
         }

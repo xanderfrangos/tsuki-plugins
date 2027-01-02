@@ -3,7 +3,8 @@ import QtQuick
 // Every row of the settings page, for the scope it shows. Rows that a plugin
 // adds come from the settings that plugin has, so they are gone when it is.
 // Row: {key, kind, section, label, help, off, text, set, ...} with kind
-//   head (a section), sub (a smaller heading), flag, pick {list}, number {from, to, step, show}, action, text
+//   head (a section), sub (a smaller heading), flag, pick {list}, number {from, to, step, show}, action, text,
+//   away {away}, which only Tsuki can change, and opens there
 QtObject {
     id: model
     required property var engine
@@ -127,7 +128,8 @@ QtObject {
             number("vrrHistory", qsTr("History"), qsTr("How much recent timing counts."), 10, 300, 10, v => qsTr("%1 seconds").arg(v), {title: qsTr("History in seconds")}),
             number("vrrTolerance", qsTr("Tolerance"), qsTr("How far off a frame may be before it counts as uneven."), 250, 2000, 250, v => fixed(v / 1000, 2) + " ms", {unit: 1000, title: qsTr("Tolerance in milliseconds")}),
             flag("vrrSmooth", qsTr("Smooth VRR timing"), qsTr("Evens out small changes in the game PC's frame timing. Can add a little delay.")));
-        if (all && store.page(repair)?.settings.some(s => s.key === "enabled"))
+        if (away) rows.push(...(all ? tsukiRows.smoothing : []));
+        else if (all && store.page(repair)?.settings.some(s => s.key === "enabled"))
             rows.push(...plugin(repair, {enabled: {label: qsTr("FSR Frame Smoothing"), help: linux ? qsTr("Evens out microstuttering by moving frames that arrive early or late. Adds up to a frame of delay.") : qsTr("Evens out microstuttering by moving frames that arrive early or late. Needs VRR and adds up to a frame of delay. Can't be used with upscalers and picture effects.")}}, ["enabled"]));
         for (const row of rows) if (!row.help.includes(again) && !row.plugin) row.help += " " + again;
         return rows;
@@ -143,6 +145,7 @@ QtObject {
             const row = Object.assign({key: id + "/" + s.key, plugin: id, label: s.label, help: s.help || "", value: value, fallback: s.default, set: set}, words?.[s.key]);
             if (s.kind === "boolean") return Object.assign(row, {kind: "flag", text: onOff(value)});
             if (s.kind === "choice") return Object.assign(row, {kind: "pick", list: s.choices.map(c => [c, c]), text: String(value)});
+            if (s.kind !== "integer") return {key: row.key, plugin: id, kind: "text", label: row.label, help: qsTr("This kind of setting can't be changed here."), text: String(value)};
             const range = s.max - s.min;
             return Object.assign(row, {kind: "number", from: s.min, to: s.max, step: steps[s.key] || (range <= 30 ? 1 : range <= 100 ? 5 : Math.pow(10, Math.floor(Math.log10(range)) - 1)), show: v => String(v), text: String(value), title: s.label});
         });
@@ -162,22 +165,63 @@ QtObject {
         }) : []);
     }
 
+    // In Tsuki's sandbox, only Tsuki can change the settings of plugins. So there each plugin has one
+    // row, which says what is saved and opens the rest in Tsuki's window.
+    readonly property bool away: store.elsewhere
+    function handed(id, label, keys, help) {
+        const page = store.page(id);
+        if (!page) return [];
+        const main = page.settings.find(s => s.key === (id === timestamp ? "pacing" : "enabled") && s.kind === "boolean"), on = !main || page.config[main.key] === true;
+        const says = s => s.kind === "boolean" ? onOff(page.config[s.key] === true) : String(page.config[s.key]);
+        const shown = on ? page.settings.filter(s => keys?.includes(s.key)) : [], rest = page.settings.filter(s => s !== main).slice(0, 3);
+        return [{key: id + "/tsuki", plugin: id, kind: app?.canShow ? "away" : "text", away: qsTr("Change in Tsuki"), label: label || page.name,
+            text: page.invalid ? qsTr("Can't be read") : (main ? [onOff(on)] : []).concat(shown.map(says)).join(" · "),
+            help: page.invalid ? qsTr("The saved settings of this plugin can't be read, so Tsuki uses its defaults.") : help ?? rest.map(s => s.label + ": " + says(s)).join(" · "),
+            run: () => app.inTsuki(id, () => store.manager.showSettings(id))}];
+    }
+    function switching(key, label, help, plugins, text) { // to Tsuki's launcher, which takes the place of this one
+        return app?.canSwitch ? [{key: key, kind: "away", away: qsTr("Switch to Tsuki"), label: label, help: help, text: text || "", run: () => app.askSwitch(plugins)}] : [];
+    }
+    readonly property var tsukiRows: !away ? ({}) : ({
+        timing: handed(timestamp, qsTr("Timestamp Pacing"), ["smoothing"], qsTr("Shows each frame at the time the game PC captured it. This is what is saved, not whether it is in use."))
+            .concat(store.page(timestamp) ? switching("pacing plugin", qsTr("Which plugin does the pacing"), qsTr("Only one can, and Tsuki uses none until you pick one. This is under Core on Tsuki's plugin page."), true, qsTr("Not known here")) : []),
+        smoothing: handed(repair, qsTr("FSR Frame Smoothing"), [], qsTr("Evens out microstuttering by moving frames that arrive early or late. Can't be used with upscalers and picture effects.")),
+        picture: [...handed(scaler, qsTr("Upscalers and picture effects"), ["upscaler"], qsTr("Also needs the frame copy below, and a graphics card under \"GPU for custom shaders\" on Tsuki's plugin page. Without one, it stays off.")),
+            ...handed(frames, qsTr("Frame copy for upscalers"), [], qsTr("The other half of the upscalers. Turn both on or both off. While it is on, PyroWave can't decode straight into graphics memory, which adds a little delay.")),
+            ...handed(picture, qsTr("Picture effects"), [])],
+        sound: handed(sound, qsTr("Audio Buffer"), ["buffer"]),
+        pads: handed(pads, qsTr("Controllers plugin"), [], qsTr("Keeps the order of controllers, and opens the in-stream menu.")),
+        menu: [...handed(menu, qsTr("In-stream menu"), []),
+            ...(store.page(menu) ? handed(pads, qsTr("Shortcut for the menu")).map(row => Object.assign(row, {key: row.key + " shortcut", help: qsTr("A setting of the Controllers plugin. Start+Y always works."),
+                text: store.page(pads).config.enabled === false ? "Start+Y" : String(store.page(pads).config.sandbox_shortcut ?? "").replace("Only ", "")})) : [])],
+        graphs: handed(graphs, qsTr("Performance Graphs"), ["shows"])
+    })
+    readonly property var placed: [timestamp, repair, scaler, frames, picture, sound, pads, menu, graphs]
+    readonly property var further: !away ? [] : store.manager.settingsPages.filter(page => !placed.includes(page.id))
+    readonly property var tools: !away ? [] : [{key: "tools", kind: "text", label: qsTr("Launcher tools"), text: qsTr("F9 or Start+Back+Y"), help: qsTr("Opens Tsuki's window for updates, the setup guide, and recording and exporting frame timing.")}]
+    function unread() { // in place of the plugins
+        if (store.manager.loaded) return [];
+        const row = {key: "plugins", label: qsTr("Plugin settings"), help: "", text: qsTr("Reading...")};
+        if (!store.unread) return [Object.assign(row, {kind: "text"})];
+        row.text = qsTr("Could not be read");
+        if (!away) return [Object.assign(row, {kind: "action", help: qsTr("Tries it again."), run: () => store.ask("state", [])})];
+        return [Object.assign(row, {kind: app?.canShow ? "away" : "text", away: qsTr("Open in Tsuki"), run: () => app.inTsuki("", () => store.manager.showSettings(""))})];
+    }
+
     function build() {
         const rows = [], f = now;
         const section = (label, list) => { if (list.length) { rows.push({key: "head " + label, kind: "head", label: label}); for (const row of list) rows.push(row); } };
-        if (all && app?.isolated) section(qsTr("Tsuki's sandbox"), [{key: "sandbox", kind: "text", label: qsTr("Some settings open in Tsuki"), text: "",
-            help: qsTr("To change a plugin's settings, pick one, and Tsuki opens them. F10 opens Tsuki's launcher for everything else.")}]);
         section(qsTr("Video"), video());
         section(qsTr("Display and timing"), display());
         if (all) {
-            section(qsTr("Timestamp pacing"), switched(timestamp, "pacing"));
-            section(qsTr("Scaling and picture"), scaling());
+            section(qsTr("Timestamp pacing"), away ? tsukiRows.timing : switched(timestamp, "pacing"));
+            section(qsTr("Scaling and picture"), away ? tsukiRows.picture : scaling());
         }
         section(qsTr("Audio"), [
             pick("channels", qsTr("Speakers"), qsTr("The layout to ask the game PC for."), [[2, qsTr("Stereo")], [6, qsTr("5.1 surround")], [8, qsTr("7.1 surround")]]),
             flag("muteHost", qsTr("Mute the game PC while streaming"), qsTr("Restart a running game for this to take effect.")),
             flag("muteInactive", qsTr("Mute while Tsuki is in the background"), ""),
-            ...(all ? store.own.some(p => p.id === sound) ? plugin(sound) : switched(sound, "enabled") : [])
+            ...(!all ? [] : away ? tsukiRows.sound : store.own.some(p => p.id === sound) ? plugin(sound) : switched(sound, "enabled"))
         ]);
         section(qsTr("Game PC"), [flag("optimize", qsTr("Optimize game settings for streaming"), qsTr("Lets the game PC change a game's settings to fit the stream."))]);
         section(qsTr("Mouse and keyboard"), [
@@ -193,9 +237,9 @@ QtObject {
             flag("padMouse", qsTr("Hold Start to control the mouse"), ""),
             flag("forcePad", qsTr("Always connect a controller"), qsTr("Games see a controller even when none is connected here.")),
             flag("background", qsTr("Use controllers while Tsuki is in the background"), ""),
-            ...(all ? switched(pads, "enabled").filter(row => app?.isolated || !row.key.endsWith("/sandbox_shortcut")) : [])
+            ...(!all ? [] : away ? tsukiRows.pads : switched(pads, "enabled").filter(row => !row.key.endsWith("/sandbox_shortcut")))
         ]);
-        const measured = all ? switched(graphs, "enabled") : [], first = measured.findIndex(row => row.key === graphs + "/incoming_frametime");
+        const measured = !all ? [] : away ? tsukiRows.graphs : switched(graphs, "enabled"), first = measured.findIndex(row => row.key === graphs + "/incoming_frametime");
         if (first > 0) measured.splice(first, 0, {key: "sub graphs", kind: "sub", label: qsTr("Graphs")});
         section(qsTr("Stats and graphs"), [
             flag("stats", qsTr("Show stats while streaming"), measured.length ? qsTr("The performance graphs show and hide along with them.") : qsTr("Ctrl+Alt+Shift+S or Select+L1+R1+X shows and hides them.")),
@@ -203,7 +247,8 @@ QtObject {
             flag("overlay", qsTr("Tsuki's submit timing graph"), qsTr("F3 shows and hides it."))
         ]);
         if (!all) return rows;
-        section(qsTr("In-stream menu"), switched(menu, "enabled"));
+        section(qsTr("In-stream menu"), away ? tsukiRows.menu : switched(menu, "enabled"));
+        section(qsTr("Plugins"), unread());
         const languages = [["auto", qsTr("Automatic")]].concat(Array.from(preferences.languages || []).map(l => [l.key, l.label]));
         const sizes = [80, 90, 100, 110, 120, 130, 140, 150].map(size => [size, size + "%"]);
         section(qsTr("Interface"), [
@@ -219,14 +264,14 @@ QtObject {
         ]);
         section(qsTr("Diagnostics"), [
             action("demo", qsTr("Play a test clip"), qsTr("Plays a short clip from this PC with your display settings and plugins. No game PC is needed."), () => app.playDemo()),
-            ...(app?.isolated ? [] : [flag("tracing", qsTr("Record frame timing"), qsTr("Applies to the next stream. Uses disk space until it ends.")),
+            ...(app?.isolated ? tools : [flag("tracing", qsTr("Record frame timing"), qsTr("Applies to the next stream. Uses disk space until it ends.")),
             action("export", qsTr("Export the latest recording"), qsTr("Makes a ZIP file. Look through it before sharing, since it contains connection details."), () => app.exportRecording()),
             action("folder", qsTr("Open the diagnostics folder"), "", () => { const url = backend.diagnosticsFolder(); if (!url?.toString() || !Qt.openUrlExternally(url)) note = qsTr("There is no diagnostics folder yet."); })])
         ]);
         const state = updates.stateName, web = done => note = done ? qsTr("Opened in the browser.") : qsTr("Could not open the browser.");
         section(qsTr("About"), [
             {key: "version", kind: "text", label: qsTr("Tsuki version"), help: "", text: updates.version},
-            ...(app?.isolated ? [] : [action("update", state === "Available" ? qsTr("Download update %1").arg(updates.pendingVersion) : state === "Checking" ? qsTr("Checking for updates...") : qsTr("Check for updates"),
+            ...(app?.isolated ? switching("updates", qsTr("Updates"), qsTr("Launcher tools has them too, without leaving the Gamepad UI."), false) : [action("update", state === "Available" ? qsTr("Download update %1").arg(updates.pendingVersion) : state === "Checking" ? qsTr("Checking for updates...") : qsTr("Check for updates"),
                 ({Current: qsTr("Tsuki is up to date."), Failed: qsTr("Could not check for updates."), Unconfigured: qsTr("This build of Tsuki has no place to look for updates.")})[state] || "",
                 () => state === "Available" ? web(updates.openDownload()) : updates.check()),
             ...(state === "Available" ? [action("dismiss", qsTr("Dismiss this update"), "", () => updates.dismiss())] : []),

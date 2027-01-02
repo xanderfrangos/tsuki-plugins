@@ -24,7 +24,7 @@ Settings for PCs and plugins are the ones Tsuki's launcher uses. A change for al
 
 ## Known gaps
 
-- **In Tsuki's sandbox,** Tsuki asks before it wakes or forgets a PC, and before it shares a controller's touchpad, gyro and battery. The Controllers page only knows what kind each controller is, without names, battery or a way to find one. Settings of plugins open in Tsuki's window, and F10 opens Tsuki's launcher. See the [main README](../../README.md#tsukis-sandbox).
+- **In Tsuki's sandbox,** Tsuki asks before it wakes or forgets a PC, and before it shares a controller's touchpad, gyro and battery. The Controllers page only knows what kind each controller is, without names, battery or a way to find one. The settings and the Plugins page show what is saved for each plugin, and open Tsuki's window to change it. To install or choose plugins, they switch to Tsuki's launcher, as F10 does. See the [main README](../../README.md#tsukis-sandbox).
 - English only.
 - Always starts in full screen.
 - Without its helper, it has a simpler backdrop, no Controllers page, no settings for single games and no interface size. The helper doesn't load if it was built with a newer Qt than Tsuki uses.
@@ -39,6 +39,7 @@ Settings for PCs and plugins are the ones Tsuki's launcher uses. A change for al
 | `qml/StreamOptions.qml`, `Scopes.qml`, `SettingsRows.qml` | The stream settings, whether they are for all PCs, one PC or one game, and their rows |
 | `qml/SharedPads.qml` | The controllers on the Controllers page in Tsuki's sandbox |
 | `qml/PluginStore.qml`, `PluginRows.qml`, `OwnParts.qml` | Talk to Tsuki's plugin manager, and show plugin settings |
+| `qml/TsukiPlugins.qml` | The Plugins page in Tsuki's sandbox |
 | The rest of `qml` | Cards, buttons, dialogs and text entry. `Theme.qml` has the colors and sizes, `art` the icons |
 | `helper` | A small Qt library that reads controllers, saves files and draws the blurred backdrop. `helper/fork` is the fork's drawing code, see [its README](helper/fork/README.md) |
 | `launcher-ui.json` | Tells Tsuki to start with this launcher |

@@ -14,8 +14,8 @@ Window {
     readonly property bool sessionOwnsInput: task === "stream" || playing
     property var helper: nativeHalf.item // the native half, or null without it
     // Tsuki's sandbox runs this in a process without files, network or controllers, and does
-    // the rest itself. It asks the user about some of it. There, no folder is known.
-    property bool isolated: !backend.diagnosticsDir()
+    // the rest itself. It asks the user about some of it.
+    property bool isolated: launcherPreferences.restrictedScene === true
     property bool startFullScreen: true
     property int size: 100 // of everything on screen, in percent of what fits a 1080p screen
     onHelperChanged: { const kept = helper?.load("interface").size; size = Number.isInteger(kept) ? Math.max(80, Math.min(150, kept)) : 100; }
@@ -89,7 +89,7 @@ Window {
     readonly property alias plugins: store
     // The control with focus. In a list that is the list, not the row.
     readonly property Item held: { let item = activeFocusItem; while (item && item.hint === undefined) item = item.parent; return item; }
-    PluginStore { id: store; manager: backend.plugins; helper: app.helper; elsewhere: app.isolated && typeof backend.plugins.showSettings === "function"; onFailed: why => app.note = why }
+    PluginStore { id: store; manager: backend.plugins; helper: app.helper; elsewhere: app.isolated; onFailed: why => app.note = why }
     onActiveChanged: if (active) store.load()
 
     // PCs
@@ -113,7 +113,7 @@ Window {
         onReducedMotionChanged: Theme.still = reducedMotion
     }
     SharedPads { id: sharedPads; actions: app.canAsk ? backend.actions : null; onFailed: why => app.note = why }
-    onRouteChanged: { if (route !== "settings") levels.store(); if (route !== "controllers") sharedPads.stop(); }
+    onRouteChanged: { handover.stop(); if (route !== "settings") levels.store(); if (route !== "controllers") sharedPads.stop(); }
     // In the sandbox, Tsuki keeps the settings of a game, and tells them without asking the user.
     // It saves what was changed for another game first, or that would be lost.
     property var loading: null // {scope, then, asked}, the newest wish
@@ -148,6 +148,37 @@ Window {
         function onStreamProfileChanged(ep, ok) { levels.saved(ep, ok); app.reread(); if (app.route === "settings") settingRows.refresh(); }
         function onLibraryViewChanged() { const at = gameGrid.currentIndex; app.rebuild(at >= 0 && at < library.count ? library.get(at).appid : ""); }
     }
+    // What only Tsuki can do there. It opens one thing every two seconds and says nothing about the
+    // ones it skips. It saves nothing for us while another window has the focus, so changes go first.
+    readonly property bool canShow: isolated && typeof backend.plugins.showSettings === "function"
+    readonly property bool canSwitch: isolated && typeof backend.plugins.openBuiltIn === "function"
+    function inTsuki(what, open) {
+        const now = Date.now();
+        if (handover.what === what && now - handover.last < handover.pause) return; // pressed twice
+        levels.store();
+        handover.what = what; handover.open = open; handover.since = now;
+        handover.restart();
+    }
+    readonly property alias toTsuki: handover
+    Timer {
+        id: handover
+        readonly property int pause: 2100
+        property string what
+        property var open
+        property double since: 0
+        property double last: 0
+        interval: 50; repeat: true; triggeredOnStart: true
+        onTriggered: {
+            const now = Date.now();
+            if (now - last < pause || (!levels.settled && now - since < 3000)) return; // or there is never an answer
+            stop(); last = now; open();
+        }
+    }
+    function askSwitch(plugins) {
+        sheet.show({title: qsTr("Switch to Tsuki's launcher?"), text: qsTr("The Gamepad UI comes back when you start Tsuki again."),
+            rows: [{label: qsTr("Switch"), run: () => inTsuki("switch", () => backend.plugins.openBuiltIn(plugins))}, {label: qsTr("Cancel")}]});
+    }
+    TsukiPlugins { id: tsukiPlugins; store: store; settings: settingRows }
     PluginRows { id: pluginRows; store: store; settings: settingRows }
     function openPlugin(id) { pluginRows.plugin = id; go("plugin"); settingsPage.open(); }
     function reread() { swapPad = levels.read(endpoint).swapPad; }
@@ -394,7 +425,7 @@ Window {
         else if (calibration.visible) calibration.forceActiveFocus();
         else if (starting.visible) starting.forceActiveFocus();
         else if (route === "settings" || route === "plugin") settingsPage.forceActiveFocus();
-        else if (route === "plugins") pluginsPage.forceActiveFocus();
+        else if (route === "plugins") (isolated ? tsukiPage : pluginsPage).forceActiveFocus();
         else if (route === "controllers") controllersPage.forceActiveFocus();
         else if (route === "games") gameGrid.view.forceActiveFocus();
         else if (pcs.count) pcGrid.view.forceActiveFocus();
@@ -410,7 +441,8 @@ Window {
     function go(page) { // or back to it, if it is further up the trail
         if (task || route === page) return;
         if (page === "controllers") { if (canAsk) sharedPads.start(); controllersPage.open(); }
-        if (page === "plugins") { pluginsPage.now = options.read(""); pluginsPage.open(); }
+        if (page === "plugins" && isolated) tsukiPage.open();
+        else if (page === "plugins") { pluginsPage.now = options.read(""); pluginsPage.open(); }
         const at = trail.indexOf(page);
         trail = at >= 0 ? trail.slice(0, at + 1) : trail.concat([page]);
         note = "";
@@ -419,12 +451,13 @@ Window {
     readonly property var pageNames: ({pcs: qsTr("Computers"), games: hostName, settings: settingRows.all ? qsTr("Settings") : qsTr("Settings for %1").arg(settingRows.scope.name), controllers: qsTr("Controllers"), plugins: qsTr("Plugins"), plugin: pluginRows.page?.name || ""})
     function help() {
         const pad = Tsuki.LauncherNavigation.inputMethod === "controller", at = action => Tsuki.LauncherNavigation.label(action, app.swapPad);
+        const more = !isolated ? [] : pad ? [qsTr("Start+Back+Y  Tsuki's launcher tools")] : [qsTr("F9  Tsuki's launcher tools"), qsTr("Ctrl+Shift+P  Plugin settings"), qsTr("F10  Tsuki's launcher")];
         sheet.show({title: qsTr("Help"), text: (pad ? [
                 qsTr("%1  Select").arg(at("confirm")), qsTr("%1  Back").arg(at("back")), qsTr("%1  Options for a PC or game").arg(at("options")),
                 qsTr("%1 or Start  Settings").arg(at("done")), qsTr("%1  Two rows up or down").arg(at("sections"))] : [
                 qsTr("Enter  Select"), qsTr("Esc  Back"), qsTr("Menu  Options for a PC or game"), qsTr("F2  Settings"), qsTr("F5  Look for PCs"),
-                qsTr("F11  Full screen"), qsTr("Page Up / Page Down  Two rows up or down")]).join("\n"),
-            rows: [{label: qsTr("Close")}, {label: qsTr("Setup guide in the browser"), run: () => launcherUpdates.openSetupGuide()}]});
+                qsTr("F11  Full screen"), qsTr("Page Up / Page Down  Two rows up or down")]).concat(more).join("\n"),
+            rows: [{label: qsTr("Close")}].concat(!isolated ? [{label: qsTr("Setup guide in the browser"), run: () => launcherUpdates.openSetupGuide()}] : canSwitch ? [{label: qsTr("Tsuki's launcher"), run: () => askSwitch(false)}] : [])});
     }
     function back() {
         if (task) return;
@@ -581,8 +614,10 @@ Window {
                 app.playing = false;
                 app.visibility = app.shownAs;
                 app.requestActivate();
+                store.reload();
             } else if (did === "stream") {
                 starting.visible = false;
+                store.reload();
                 app.takeAnswer(app.streamed);
                 if (cli.phase === "stream" && !app.wantResume) {
                     if (ok && app.playing) { cli.exit(0); return; }
@@ -694,7 +729,7 @@ Window {
                     Battery { anchors.verticalCenter: parent.verticalCenter; level: controllersButton.levels.length ? Math.min(...controllersButton.levels) : -1; ink: controllersButton.lit ? Theme.accentText : Theme.secondary }
                 }
                 Pill { id: settingsButton; visible: app.route !== "settings"; icon: "art/settings.svg"; text: qsTr("Settings"); compact: bar.compact; onClicked: app.openSettings() }
-                Pill { id: pluginButton; visible: app.route !== "plugins" && !app.isolated; icon: "art/plugin.svg"; text: qsTr("Plugins"); compact: bar.compact; onClicked: app.go("plugins") }
+                Pill { id: pluginButton; visible: app.route !== "plugins"; icon: "art/plugin.svg"; text: qsTr("Plugins"); compact: bar.compact; onClicked: app.go("plugins") }
                 Label {
                     id: clock
                     anchors.verticalCenter: parent.verticalCenter
@@ -782,10 +817,18 @@ Window {
                 model: app.route === "plugin" ? pluginRows : settingRows; sheet: sheet; keypad: keypad
                 onLeftTop: top.enter()
             }
+            SettingsPage {
+                id: tsukiPage
+                objectName: "tsukiPage"
+                visible: app.route === "plugins" && app.isolated
+                x: scene.side - 24; width: parent.width - 2 * x; height: parent.height
+                model: tsukiPlugins; sheet: sheet; keypad: keypad
+                onLeftTop: top.enter()
+            }
             PluginsPage {
                 id: pluginsPage
                 objectName: "pluginsPage"
-                visible: app.route === "plugins"
+                visible: app.route === "plugins" && !app.isolated
                 x: scene.side - 24; width: parent.width - 2 * x; height: parent.height
                 store: store; sheet: sheet; textPad: textPad
                 onLeftTop: top.enter()
@@ -815,7 +858,7 @@ Window {
                 Hint { action: "options"; swapped: app.swapPad; visible: !hints.menu && (app.held === pcGrid.view || app.held === gameGrid.view); text: qsTr("Options") }
                 Hint { action: "options"; swapped: app.swapPad; visible: !hints.menu && settingsPage.resettable; text: settingsPage.resettable ? settingsPage.model.resetText(settingsPage.row) : "" }
                 Hint { action: "options"; swapped: app.swapPad; visible: textPad.visible; text: qsTr("Delete") }
-                Hint { action: "sections"; swapped: app.swapPad; visible: !hints.menu && (app.held === pluginsPage.view || app.held === settingsPage.view && settingsPage.sections.length > 1); text: app.route === "plugins" ? qsTr("Pages") : qsTr("Sections") }
+                Hint { action: "sections"; swapped: app.swapPad; visible: !hints.menu && (app.held === pluginsPage.view || [settingsPage, tsukiPage].some(page => app.held === page.view && page.sections.length > 1)); text: app.held === pluginsPage.view ? qsTr("Pages") : qsTr("Sections") }
                 Hint { action: "done"; swapped: app.swapPad; visible: textPad.visible || (!hints.menu && app.route !== "settings"); text: textPad.visible ? textPad.what.done || qsTr("Done") : qsTr("Settings") }
                 Hint { action: "back"; swapped: app.swapPad; text: hints.menu ? qsTr("Close") : app.trail.length > 1 ? qsTr("Back") : qsTr("Exit") }
             }

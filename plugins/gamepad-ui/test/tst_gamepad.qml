@@ -814,13 +814,14 @@ TestCase {
         compare(tip.text, "Ctrl+Alt+Shift+Q disconnects.");
     }
     // Whatever is pressed, there are no script errors and something has the focus
-    function test_random_presses_data() { return [{tag: "seed 1", seed: 1}, {tag: "seed 2", seed: 2}, {tag: "seed 3", seed: 3}]; }
+    function test_random_presses_data() { return [{tag: "seed 1", seed: 1}, {tag: "seed 2", seed: 2}, {tag: "seed 3", seed: 3}, {tag: "in the sandbox", seed: 4, away: true}]; }
     function test_random_presses(data) {
         failOnWarning(/Error|binding loop|undefined|Cannot|Unable/i);
         let state = data.seed * 7919;
         const next = below => { state = (state * 48271) % 2147483647; return state % below; }, seen = new Set(), pressed = [];
         const buttons = ["up", "down", "down", "left", "right", "right", "south", "south", "south", "west", "north", "east", "l", "r"];
-        hands(); online();
+        hands(); if (data.away) asked();
+        online();
         backend.profiles = {"": {codec: "pyrowave", fps: 120, fpsPreset: "fixed"}};
         backend.infos = {"192.0.2.10": {name: "STUDIO", mac: "02:00:00:00:00:01", sleep: true}};
         win.commands.exit = () => {};
@@ -833,6 +834,8 @@ TestCase {
             if (did === "ui-library-v3" || did === "refresh-library") { backend.snapshot("Studio PC", games(), "2"); backend.done(true); }
             else if (did === "stream") { backend.streamConnected(); backend.done(next(2) === 1); }
             else if (did) backend.done(next(2) === 1);
+            const ask = backend.actions?.asked; // Tsuki, or the user in its window, answers at some point
+            if (ask && next(2)) ask.action === "controllers" ? backend.asker.reply(false) : backend.asker.answer(next(4) > 0);
             backend.calibration.busy = false; backend.calibration.bandwidthReady = backend.calibration.endpoint !== "";
             wait(0); // the focus can move a moment later
             seen.add(win.route);
@@ -894,7 +897,7 @@ TestCase {
         const pads = hands(), gone = ["controllers", "calibrate", "tracing", "export", "folder", "update", "prerelease", "guide", "community"];
         win.openSettings();
         compare(rowKeys().filter(key => gone.includes(key)).join(), "");
-        verify(rowKeys().includes("sandbox") && rowKeys().includes("version") && rowKeys().includes("demo"));
+        verify(rowKeys().includes("tools") && rowKeys().includes("version") && rowKeys().includes("demo"));
         row("interface"); pad("right");
         compare(win.size, 110);
         verify(!pads.files.interface, "Tsuki keeps it");
@@ -1054,10 +1057,76 @@ TestCase {
         tsuki.finished("renamePc", true, {ep: "192.0.2.11", present: true, label: "Den"}); compare(win.pcName("192.0.2.11"), "Den");
         win.openSettings({kind: "pc", endpoint: "192.0.2.11", name: "Den"}); verify(rowKeys().includes("calibrate"));
         win.back();
-        const manager = backend.plugins; verify(win.plugins.elsewhere);
-        tryVerify(() => manager.loaded);
-        win.openSettings(); const key = rowKeys().find(key => key.includes("/")); row(key); pad("south");
-        compare(manager.shown, key.split("/")[0]); compare(manager.saves.length, 0);
+    }
+    // There, Tsuki changes the settings of plugins. The rows only say what is saved, and open its window
+    function test_sandbox_plugin_settings() {
+        const made = backend.plugins, page = item("settingsPage"), at = key => page.rows.find(row => row.key === key), again = () => { win.toTsuki.last = 0; };
+        const sound = "core.audio-output.xanderfrangos.buffer", graphs = "core.video-draw.xanderfrangos.graphs", scaler = "core.video-draw.xanderfrangos.scaler", pads = "core.controller-source.xanderfrangos.pads";
+        made.files = made.files.concat(["scaler/video-filter.xanderfrangos.scaler"]);
+        asked();
+        tryVerify(() => made.loaded);
+        win.openSettings();
+        const keys = rowKeys().filter(key => key.includes("/"));
+        compare(keys.filter(key => !key.includes("/tsuki")).join(), "");
+        compare(keys.length, 8, "one for each, and the menu's shortcut"); compare(at(sound + "/tsuki").text, "On · Automatic"); compare(at(graphs + "/tsuki").text, "On · Text and graphs");
+        compare(at(pads + "/tsuki shortcut").text, "Start+Select+L1+R1"); verify(!at("sandbox"));
+        for (const key of keys) {
+            again(); row(key); pad("left", "right", "west"); compare(page.hint, "Change in Tsuki");
+            const before = made.opened; pad("south", "south");
+            compare(made.opened, before + 1, "once"); compare(made.shown, key.split("/")[0]);
+        }
+        compare(made.saves.length, 0);
+        row(sound + "/tsuki"); again(); pad("south"); // the user changes it in Tsuki's window
+        made.settingsPages = made.settingsPages.map(p => p.id === sound ? Object.assign({}, p, {config: Object.assign({}, p.config, {buffer: "30 ms"})}) : p); made.changed();
+        compare(page.row.key, sound + "/tsuki", "stays on its row"); compare(page.row.text, "On · 30 ms");
+        const before = made.opened; row(graphs + "/tsuki"); pad("south"); wait(300);
+        compare(made.opened, before, "Tsuki skips one that comes too soon"); win.toTsuki.last -= 2000;
+        tryVerify(() => made.opened === before + 1, 1000); compare(made.shown, graphs);
+        // What was changed here is saved before Tsuki's window has the focus
+        again(); row("stats"); pad("right"); row(scaler + "/tsuki"); pad("south"); wait(200);
+        compare(saves().length, 1); compare(made.opened, before + 1);
+        backend.streamProfileChanged("", true); for (const ep of Object.keys(win.scopes.sent)) backend.streamProfileChanged(ep, true);
+        tryVerify(() => made.opened === before + 2, 1000);
+        again(); row("absolute"); pad("right"); row(sound + "/tsuki"); pad("south", "east"); wait(400);
+        compare(made.opened, before + 2, "not after leaving the page");
+    }
+    function test_sandbox_plugins_page() {
+        const made = backend.plugins, page = item("tsukiPage"), at = key => page.rows.find(row => row.key === key), to = key => { page.view.currentIndex = page.rows.findIndex(row => row.key === key); compare(page.row.key, key); };
+        asked();
+        tryVerify(() => made.loaded);
+        const other = {id: "core.video-draw.someone.frames", name: "<b>Frames</b>", contract: "video-draw/1", settings: [{key: "width", kind: "integer", label: "Width", help: "", min: 1, max: 9, default: 2, choices: []}, {key: "ink", kind: "color", label: "Ink", help: "", default: "red", choices: []}], config: {width: 3, ink: "red"}, overridden: ["width"], invalid: false};
+        made.settingsPages = made.settingsPages.concat([other, Object.assign({}, other, {id: "core.vrr", name: "VRR", invalid: true})]);
+        made.providers = made.providers.concat([{id: other.id, name: other.name, packaged: true}, {id: "core.vrr", name: "VRR", packaged: false}]);
+        win.go("plugins");
+        verify(page.visible && page.view.activeFocus && !item("pluginsPage").visible);
+        compare(page.sections.join(), "Timing,Scaling and picture,Audio,Controllers and menu,Stats and graphs,Other plugins,Built into Tsuki,More in Tsuki");
+        compare(at(other.id + "/tsuki").label, other.name); compare(at(other.id + "/tsuki").help, "Width: 3 · Ink: red"); compare(at("core.vrr/tsuki").text, "Can't be read");
+        to(other.id + "/tsuki"); pad("south"); compare(made.shown, other.id);
+        win.toTsuki.last = 0; to("manage"); pad("south"); verify(sheetRows().includes("Switch")); pad("east"); compare(made.switched.length, 0);
+        pad("south", "south"); compare(JSON.stringify(made.switched), "[true]");
+        pad("east"); compare(win.route, "pcs");
+        win.toTsuki.last = 0; win.help(); verify(item("sheet").text.includes("Tsuki's launcher tools")); verify(!sheetRows().includes("Setup guide in the browser"));
+        choose("Tsuki's launcher"); choose("Switch"); tryVerify(() => made.switched.length === 2); compare(JSON.stringify(made.switched), "[true,false]");
+        made.openBuiltIn = undefined; compare(win.canSwitch, false);
+    }
+    function test_plugins_that_cant_be_read_data() { return [{tag: "here", away: false}, {tag: "in the sandbox", away: true}]; }
+    function test_plugins_that_cant_be_read(data) {
+        const made = backend.plugins, at = key => item("settingsPage").rows.find(row => row.key === key);
+        made.broken = true; if (data.away) asked();
+        win.openSettings();
+        if (!win.plugins.unread) compare(at("plugins").text, "Reading...");
+        tryVerify(() => win.plugins.unread); compare(at("plugins").text, "Could not be read"); verify(at("size"), "the rest still works");
+        row("plugins");
+        if (data.away) { pad("south"); compare(made.opened, 1); compare(made.shown, ""); return; }
+        made.broken = false; pad("south"); tryVerify(() => made.loaded); verify(!at("plugins"));
+    }
+    function test_other_plugin_settings() { // what the in-stream menu changed, and a kind of setting that isn't known here
+        const made = backend.plugins, sound = "core.audio-output.xanderfrangos.buffer", reads = () => backend.calls.filter(call => call === "plugins state").length;
+        tryVerify(() => made.loaded);
+        made.settingsPages = made.settingsPages.map(p => p.id === sound ? Object.assign({}, p, {settings: p.settings.concat([{key: "tone", kind: "curve", label: "Tone", help: "", default: "flat", choices: []}]), config: Object.assign({}, p.config, {tone: "flat"})}) : p);
+        win.openSettings(); row(sound + "/tone"); compare(item("settingsPage").row.kind, "text"); pad("left", "right", "south", "west"); compare(made.saves.length, 0); pad("east");
+        open(); const before = reads(); win.play("2"); backend.streamConnected(); compare(reads(), before); backend.done(true);
+        tryVerify(() => reads() === before + 1);
     }
     function test_other_rows() {
         pad("north");

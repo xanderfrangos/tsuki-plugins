@@ -2,7 +2,7 @@
 
 Review and implementation plan · 2027-01-01, revised the same day after checking it against the code · Windows and Linux
 
-**Done first:** in the sandbox, a game's saved settings could be erased. Next, make the Gamepad UI's settings honest and put Plugins back on the toolbar, and after that use Tsuki's per-game settings in both modes. The last one needs a small fix in Tsuki first, or games set to Automatic bitrate stream at 8 Mbps. Nothing here changes the user's sandbox setting.
+**Done:** in the sandbox, a game's saved settings can no longer be erased, the Gamepad UI's settings are honest, and Plugins is back on the toolbar. Next, use Tsuki's per-game settings in both modes. That needs a small fix in Tsuki first, or games set to Automatic bitrate stream at 8 Mbps. Nothing here changes the user's sandbox setting.
 
 ## Scope and delivery order
 
@@ -13,7 +13,7 @@ Use the fork to judge **how the supported features should work**, not as a check
 | Order | Deliverable | Ready to merge when… |
 |---|---|---|
 | 1 | **Done:** stop erasing a game's settings (§2, first part) | Leaving a game's settings during a save and opening another game keeps both games' settings. |
-| 2 | Honest settings rows and the Plugins button (§1) | A controller can reach every installed settings page; no sandbox control asks for the same value twice. |
+| 2 | **Done:** honest settings rows and the Plugins button (§1) | A controller can reach every installed settings page; no sandbox control asks for the same value twice. |
 | 3 | Automatic bitrate in Tsuki, then shared game profiles (§2) | The displayed game profile matches the next launch in both modes, including Automatic bitrate and after a failed save. |
 | 4 | Menu feedback and controller sharing (§3) | Every edit says whether it is waiting, refused or saved; a stale request cannot trigger another reconnect. |
 | 5 | Scaler messages and the paired switch (§4) | A user can tell why the scaler or pacing isn't working, and where to fix it. |
@@ -29,7 +29,7 @@ Orders 1 and 2 don't need anything from Tsuki, so don't wait for §6 to ship the
 
 | Area | Sandbox today | Native today | Next outcome |
 |---|---|---|---|
-| Gamepad UI | Our plugins' settings are in Settings, but look editable while edits open Tsuki's window. Plugins button hidden, so other plugins' pages can't be reached. | Inline settings and plugin manager already exist. | Same entry points and summaries; no pretend switches or stale values. |
+| Gamepad UI | Settings and the Plugins page have one row for each plugin, which says what is saved and opens Tsuki's window. | Inline settings and plugin manager. | Done. |
 | PC/game settings | Tsuki keeps game patches; one outstanding launcher action. | Helper keeps a separate `games.json`; Tsuki can still apply a patch. | One effective profile, even without the helper. |
 | Controllers | Tsuki orders and hides pads; sharing is reviewed. | SDL handles order, identification, battery and reconnects. | Explain sharing vs identification. |
 | Menu | Approved navigation, stats, selected live fields, end and reconnect requests. Says nothing when a request is refused. | Direct plugin edits; bitrate, V-Sync and VRR reconnect via Gamepad UI helper. | Show what was saved and when it takes effect. |
@@ -38,6 +38,8 @@ Orders 1 and 2 don't need anything from Tsuki, so don't wait for §6 to ship the
 | Graphs / audio | Viewer measurements with permission; audio in its own worker. | Local timing exports and shared audio counters; same worker boundary. | Fix the sound counters; otherwise leave alone. |
 
 ## 1. Restore a controller-first settings path
+
+**Done.** In the sandbox, [SettingsRows.qml](../plugins/gamepad-ui/qml/SettingsRows.qml) has one row for each plugin, and [TsukiPlugins.qml](../plugins/gamepad-ui/qml/TsukiPlugins.qml) is the Plugins page, also for plugins from others. `inTsuki()` in `Main.qml` waits for our saves and for Tsuki's two seconds before it opens a window. Without the sandbox, the settings of plugins are read again after each stream. The launcher starts in the real sandbox on Windows, but opening Tsuki's windows from it was only tried with the made-up Tsuki from the tests, and nothing on the Deck. What follows is how it was before, and the plan for it.
 
 [Main.qml](../plugins/gamepad-ui/qml/Main.qml) hides Plugins when `isolated`. [SettingsRows.qml](../plugins/gamepad-ui/qml/SettingsRows.qml) still builds ordinary toggles, pickers and numbers for our plugins. [PluginStore.set](../plugins/gamepad-ui/qml/PluginStore.qml) redirects the **write** to `showSettings(id)`. Three things go wrong:
 

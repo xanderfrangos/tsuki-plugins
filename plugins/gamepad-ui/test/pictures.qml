@@ -113,6 +113,23 @@ TestCase {
         win.go("plugins");
         key("down");
         shot("plugins");
+        const trail = win.trail;
+        backend.actions = backend.asker; win.isolated = true; // in Tsuki's sandbox
+        win.trail = ["pcs"]; win.go("plugins");
+        shot("sandbox-plugins");
+        large("sandbox-plugins");
+        for (let i = 0; i < 3; ++i) keyClick(Qt.Key_PageDown);
+        shot("sandbox-plugins-menu");
+        for (let i = 0; i < 5; ++i) keyClick(Qt.Key_PageDown);
+        shot("sandbox-plugins-more");
+        key("south");
+        shot("sandbox-switch");
+        key("east"); key("north");
+        for (let i = 0; i < 3; ++i) keyClick(Qt.Key_PageDown);
+        shot("sandbox-settings");
+        large("sandbox-settings");
+        backend.actions = null; win.isolated = false;
+        win.trail = trail; win.focusPage();
         mocks.updates.pendingVersion = "9.0"; mocks.updates.stateName = "Available";
         findChild(win.contentItem, "pluginsPage").addRepository("");
         shot("text-pad");
